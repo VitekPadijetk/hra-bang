@@ -45,7 +45,7 @@ module.exports = function registerDebugHandlers(socket, ctx, withRoom) {
         room.gameState.vosCardData = vosCardData;
         room.gameState.adCardData = adCardData;
         ctx.glog.openGame(room);
-        room.gameState._onEvent = (evt) => ctx.glog.rule(room, evt);
+        ctx.attachRuleSink(room, room.gameState);   // serverový log + kronika
         room.gameState.setupDebugGame(playerCount, names, debugRoles, options);
         room.gameState.logEvent('gamestart', {
             players: room.gameState.players.map(p => ({ n: p.name, role: p.role, ch: p.character || null, hp: p.health })),

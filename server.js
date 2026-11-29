@@ -159,6 +159,7 @@ io.on('connection', (socket) => {
     registerCharacterHandlers(socket, ctx, withRoom);
     registerDebugHandlers(socket, ctx, withRoom);
     registerMenuHandlers(socket, ctx);
+    ctx.registerChronicleSocket(socket);   // chronicle_sync (server/chronicle.js)
 });
 
 

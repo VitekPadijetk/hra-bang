@@ -4,6 +4,9 @@
 // broadcastLobbyList, emitIntro, runIntroSequence } z ctx. Bez listenu.
 module.exports = function installLifecycle(ctx) {
     const { cardData, dodgeCityCardData, highNoonCardData, fistfulCardData, wwsCardData, gearCardData, vosCardData, adCardData, GameState, broadcastRoom, broadcastLobbyList, emitIntro, runIntroSequence } = ctx;
+    // Sink událostí (serverový log + kronika). Instaluje ho rooms.js; ctx bez místností
+    // (testy lifecycle) si ho doinstaluje tady.
+    if (!ctx.attachRuleSink) require('./chronicle.js')(ctx);
 
     // ── Čekání na assety rozšíření ──────────────────────────────────────────
     // Art rozšíření se stahuje líně (game.js loadExpansionAssets), takže hráč, který
@@ -73,7 +76,7 @@ module.exports = function installLifecycle(ctx) {
         gs.gearCardData = gearCardData;
         // Log hry otevři a napoj sink JEŠTĚ PŘED setupem, ať se zachytí i výběr rolí/postav.
         ctx.glog.openGame(room);
-        gs._onEvent = (evt) => ctx.glog.rule(room, evt);
+        ctx.attachRuleSink(room, gs);   // serverový log + kronika (server/chronicle.js)
         const names = room.players.map(p => p.name);
         gs.setupGame(room.maxPlayers, names, room.options || {});
         gs.logEvent('gamestart', {
@@ -170,7 +173,7 @@ module.exports = function installLifecycle(ctx) {
         room.gameState.gearCardData = gearCardData;
         // Nová hra ve stejné místnosti → nový log (openGame zavře předchozí) + sink před setupem.
         ctx.glog.openGame(room);
-        room.gameState._onEvent = (evt) => ctx.glog.rule(room, evt);
+        ctx.attachRuleSink(room, room.gameState);   // serverový log + kronika
         room.gameState.setupNextGame(playerNames, prevSurvivorChars, room.options || {}, nextSheriffName, prevSurvivorHealth);
         room.gameState.logEvent('gamestart', {
             players: room.gameState.players.map(p => ({ n: p.name, role: p.role, ch: p.character || null, hp: p.health })),

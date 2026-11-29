@@ -1,6 +1,24 @@
 # Kronika (veřejný herní log ve hře) — implementační plán
 
-**Stav (2026-11-29): K1 a K2 hotové.** Dál K3 (server).
+**Stav (2026-11-29): K1, K2 a K3 hotové.** Dál K4 (klient).
+
+Poznámky z K3 (server/chronicle.js, jak to nakonec je):
+- **Sink nastavuje jen `ctx.attachRuleSink(room, gs)`** (startGame, startNextGame, debug start) –
+  otevře `room.chronicle` a rozdvojí událost do `glog.rule` a `chronicleRecord`. Chronicle instaluje
+  `rooms.js` (a lifecycle, když ctx místnosti nemá). Události jiného `gs` než otevřeného se ignorují.
+- **Tvar v `room_update.chronicle`** (všem stejný, divákovi přírůstek kanálem):
+  přírůstek `{ gid, from, seq, entries, patches, seats, names }`, celá `{ gid, full: true, seq,
+  entries, seats, names }`. `seq` = délka kroniky po aplikaci, `entries[i].seq === i`.
+  `seats` = pid → aktuální sedadlo, `names` = pid → jméno. `patches` = už odeslané výstřely
+  s novým výsledkem (nahradit podle `seq`).
+- **Klient (K4):** `full` → nahradit; přírůstek s jiným `gid` nebo `from ≠ délka` → když
+  `seq === délka`, je to duplikát (debug hra = jeden socket za všechna místa) a ignoruje se,
+  jinak `socket.emit('chronicle_sync')` → odpověď `chronicle_full` (stejný tvar jako `full`).
+- Celá kronika nese **jen už odeslané** záznamy (`sent`), takže nový divák nepředběhne animace.
+  Rejoin = nový socketId → první broadcast mu pošle `full` sám (server si pamatuje `peers`).
+- Kolo (`round`) roste na `turn` hráče `firstPlayerIndex` (šerif / ve 3 hráčích pomocník);
+  `owner` = pid hráče na tahu. Strop 1500 (`CHRONICLE_MAX`): pak se už jen doplňují výsledky.
+- Testy: `test/server.chronicle.test.js`.
 
 Poznámky z K1: sedadla v událostech jsou pole `wi` (k `who`), `ti` (k `target`), `bi` (k `by`/`killer`); bez nich se `pid` dohledá jménem. Přibyl druh `draw` (čip Ostatní). `lifelost` je zatím `null` (duplikát `damage`). Nabídky okna úniku („může …") se nezapisují.
 

@@ -17,6 +17,10 @@ module.exports = function installRoomService(ctx) {
         system() {}, error() {}, clientLog() {}, actorLabel: () => '',
     };
 
+    // Kronika (veřejný herní log, server/chronicle.js) – broadcast z ní bere přírůstek
+    // a swapRoomSeats ji přemapovává, takže patří ke každému ctx s místnostmi.
+    require('./chronicle.js')(ctx);
+
     const rooms = new Map();
     let roomCounter = 1;
 
@@ -224,6 +228,7 @@ module.exports = function installRoomService(ctx) {
         list[j] = tmp;
         list.forEach((p, k) => { p.playerIdx = k; });
         ctx.swapLedgerSeats?.(room, i, j);
+        ctx.swapChronicleSeats(room, i, j);
         room._quipSnap = null;
         if (room._quipTurn) {
             const t = room._quipTurn[i];
@@ -243,18 +248,23 @@ module.exports = function installRoomService(ctx) {
         // dřív, než se stav aplikuje (odkrytí karty High Noon – server/anim.js). Fronta
         // animací na klientu drží pořadí příjmu, takže stačí emitovat před stavem.
         if (typeof ctx.beforeBroadcast === 'function') ctx.beforeBroadcast(room);
+        // Kronika: přírůstek od posledního broadcastu (jen tudy – K6, pořadí vůči animacím).
+        // Socket bez návaznosti (rejoin, nový hráč) dostane celou kroniku.
+        const chron = ctx.chronicleFrame(room);
         room.players.forEach(p => {
             const s = io.sockets.sockets.get(p.socketId);
             if (s) {
                 const idx = p.playerIdx;
-                s.emit('room_update', { ...roomPayload(room, idx), myIndex: idx });
+                s.emit('room_update', { ...roomPayload(room, idx), myIndex: idx,
+                                        chronicle: chron ? chron.forSocket(p.socketId) : null });
             }
         });
         // Divák nesedí u stolu, takže vidí jen veřejné informace – jinak by si stačilo
         // otevřít hru ve druhé záložce jako divák a číst spoluhráčům karty. Výjimka je
         // hra jen botů: není komu podvádět a smysl sledování je vidět, co boti drží.
         io.to(room.id + '_spectators').emit('room_update',
-            { ...roomPayload(room, null, !!room.options?.botGame), myIndex: null });
+            { ...roomPayload(room, null, !!room.options?.botGame), myIndex: null,
+              chronicle: chron ? chron.delta : null });
         // Výhra hru vyřadí ze seznamu běžících (getGameList), fáze místnosti se ale nemění,
         // takže by se o tom seznam „Sledovat" i počítadlo v menu dozvěděly až při změně
         // jiné místnosti. Jednou za hru (nová hra = nový gameState).

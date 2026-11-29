@@ -199,8 +199,10 @@ module.exports = function registerLobbyHandlers(socket, ctx, withRoom) {
         leaveSpectate(socket);   // přepnutí mezi hrami: ať nekouká do dvou najednou
         socket.join(roomId + '_spectators');
         // Divák vidí jen veřejné informace (viz redactState v server/rooms.js).
+        // Nový divák: celá (už odeslaná) kronika, dál mu chodí přírůstky kanálem diváků.
         socket.emit('room_update',
-            { ...roomPayload(room, null, !!room.options?.botGame), myIndex: null });
+            { ...roomPayload(room, null, !!room.options?.botGame), myIndex: null,
+              chronicle: ctx.chronicleFull(room) });
     });
 
     // Konec sledování. Bez odhlášení z kanálu by divákovi chodily další room_update
@@ -224,7 +226,8 @@ module.exports = function registerLobbyHandlers(socket, ctx, withRoom) {
         socket.join(room.id + '_spectators');
         startGame(room);                    // botGame → přeskočí intro (lifecycle)
         // Hra jen botů: divák vidí všechno, není komu podvádět.
-        socket.emit('room_update', { ...roomPayload(room, null, true), myIndex: null });
+        socket.emit('room_update', { ...roomPayload(room, null, true), myIndex: null,
+                                     chronicle: ctx.chronicleFull(room) });
         broadcastLobbyList();
         ctx.glog.system(`Spuštěna hra ${n} botů (divák ${socket.id})`);
     });
