@@ -1,6 +1,8 @@
 # Kronika (veřejný herní log ve hře) — implementační plán
 
-**Stav (2026-11-28): návrh, nic se ještě neimplementovalo.**
+**Stav (2026-11-29): K1 hotová** (`core/chronicle.js` + `test/chronicle.test.js`, včetně strukturálního testu „každý typ `logEvent` je v `CHRONICLE_TYPES`" – přesunut z K2). Dál K2.
+
+Poznámky z K1: sedadla v událostech jsou pole `wi` (k `who`), `ti` (k `target`), `bi` (k `by`/`killer`); bez nich se `pid` dohledá jménem. Přibyl druh `draw` (čip Ostatní). `lifelost` je zatím `null` (duplikát `damage`). Nabídky okna úniku („může …") se nezapisují.
 
 Cíl: hráč si během hry otevře panel, kde vidí, **kdo na koho střílel, co se zahrálo
 a jak to dopadlo**, a může to filtrovat: kdo střílel na hráče X, na koho střílel
