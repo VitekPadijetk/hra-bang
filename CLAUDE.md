@@ -37,6 +37,7 @@ něj se chyba zopakuje.
 | [sit-a-assety.md](docs/pravidla/sit-a-assety.md) | Redakce stavu (co klient smí vidět) a bandwidth (WebP, komprese, cache) |
 | [udoli-stinu.md](docs/pravidla/udoli-stinu.md) | Údolí stínů: fronta výstřelů, kolečko voleb (Tornádo/Poker/Divoká banda), Duch (ve hře s nulou životů), okno úniku (Útěk, Mick), Henry Block (pozastavená akce), Obětavý skok, bot, zátěž a rozložení (řada Pokeru, přepínač Dvojité rány) |
 | [ozbrojeni.md](docs/pravidla/ozbrojeni.md) | Ozbrojení a nebezpeční: žetony nabití (zásoba, tři cesty, `AD_PLACE`, platba s akcí), zbraně a kontext výstřelu, Šíp/Paklíč/Bič/Squaw, Bomba, Stepní běžec, Julie Cutter, Al Preacher, Ms. Abigail, Doroty/LVK (`AD_KINDS`), zátěž a mobil |
+| [kronika.md](docs/pravidla/kronika.md) | Kronika (veřejný herní log ve hře): `core/chronicle.js` (whitelist událostí, redakce), sběr a přírůstky `server/chronicle.js`, panel `chronicle.js` (vedle chatu, filtry, tečka) |
 
 **Nová sekce patří do `docs/pravidla/`, ne sem** — sem jen řádek do téhle tabulky.
 Výjimka: pravidlo, na které musí člověk narazit, i když ho nehledá (jako redakce stavu
@@ -94,6 +95,7 @@ přečti si tam jeho řádek.
 | `view/screens.js` | Konec hry, výběr postav, překryvná okna (vlastní hloubka!). |
 | `view/menuDom.js` + `menu.css` | Nové HTML menu ([docs/menu-ui-plan.md](docs/menu-ui-plan.md)); `view/menu.js` = staré Phaser menu. |
 | `view/gameMenu.js` | Herní menu ☰ a pauza. |
+| `chat.js` / `chronicle.js` | Chat a Kronika – DOM panely zprava, vzájemně se vylučují. |
 
 ### Čisté helpery (`core/`) — izomorfní, testované, bez Phaseru/DOM
 | Soubor | Co rozhoduje |

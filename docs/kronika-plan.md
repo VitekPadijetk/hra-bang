@@ -1,6 +1,11 @@
 # Kronika (veřejný herní log ve hře) — implementační plán
 
-**Stav (2026-11-29): K1, K2 a K3 hotové.** Dál K4 (klient).
+**Stav (2026-11-29): K1–K4 hotové** (K4 čeká na ruční ověření v prohlížeči). Dál K5 (záložka „Kdo → koho").
+
+Poznámky z K4 (chronicle.js, jak to nakonec je): popis v [pravidla/kronika.md](pravidla/kronika.md).
+Odchylky od §4: oddělovač „Kolo N · tah X" kreslí klient sám podle `round|owner` (zůstává
+i při filtru hráče), klik na jméno střelce nastaví „Kdo", na jméno cíle „Na koho" (místo
+Shiftu), v `localStorage` se pamatují jen čipy (pid platí jen pro jednu hru).
 
 Poznámky z K3 (server/chronicle.js, jak to nakonec je):
 - **Sink nastavuje jen `ctx.attachRuleSink(room, gs)`** (startGame, startNextGame, debug start) –

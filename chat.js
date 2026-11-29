@@ -141,6 +141,7 @@ function toggleChat() {
     if (!panel) return;
     App.chatOpen = !App.chatOpen;
     if (App.chatOpen) {
+        if (typeof closeChronicle === 'function') closeChronicle();   // Kronika a chat se vylučují (pravý okraj)
         panel.classList.add('open');
         document.getElementById('chat-icon').textContent = '✕';
         App.chatUnread = 0;
@@ -193,4 +194,5 @@ function showOrHideChat(inGame) {
         if (btn) btn.style.display = 'none';
         if (panel) { panel.classList.remove('open'); App.chatOpen = false; }
     }
+    if (typeof showOrHideChronicle === 'function') showOrHideChronicle(inGame);   // chronicle.js
 }

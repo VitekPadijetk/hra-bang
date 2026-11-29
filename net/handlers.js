@@ -4154,6 +4154,8 @@ function _applyRoomUpdate(payload) {
     // „přeletěla" přes stůl na nové místo. Domovské pozice proto zahoď.
     if (_prevViewIdx !== myIndex && typeof resetBoardSlides === 'function') resetBoardSlides();
     App.spectating = (myIndex === null);
+    // Kronika (chronicle.js): přírůstek jde s tímhle stavem, tedy až za frontou animací.
+    if (typeof applyChronicle === 'function') applyChronicle(payload.chronicle);
 
     // Fistful – Ranč: označené karty patří jedné fázi, s odchodem z ní se zahodí (jinak by
     // se starý výběr nabalil na příští Ranč, kde už ta ID nikdo nemá).
