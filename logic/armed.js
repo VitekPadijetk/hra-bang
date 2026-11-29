@@ -426,6 +426,7 @@ const ArmedMixin = {
             const t = a.queue.shift();
             const tp = this.players[t];
             if (!isInPlay(tp) || isVosGhost(tp) || this._apacheImmune(t, this._massAttackSuit, originatorIdx)) continue;
+            this._chronEnsureShot(originatorIdx, t, this._massAttackName || 'Šíp', null, true);
             this.pendingResponse = {
                 active: true, originatorIdx, targetIdx: t,
                 requiredCard: CardType.BANG, sourceCard: CardType.INDIANS,
@@ -437,6 +438,7 @@ const ArmedMixin = {
             return;
         }
         this._adArrow = null;
+        this._chronShotDone();
         if (this.pendingResponse) this.pendingResponse.active = false;
         this.phase = "PLAY";
         this._processSpecialQueue();
@@ -712,6 +714,7 @@ const ArmedMixin = {
         this.logEvent('ad_use', { who: p.name, card: 'Bedna', msg: 'účinkuje jako Vedle!' });
         if (this.phase === "BARREL_DRAW") {
             const pb = this.pendingBarrelCheck;
+            this.logEvent('respond', { who: p.name, wi: playerIdx, card: 'Bedna', outcome: 'vedle' });
             this.pendingBarrelCheck = null;
             this.missesPlayed = 0;
             this._adShotCanceled({ targetIdx: pb.targetIdx, originatorIdx: pb.attackerIdx, vos: pb.vos });
@@ -730,7 +733,10 @@ const ArmedMixin = {
         // RESPOND: jako zahrané Vedle! (bez karty – nic se neodhazuje, Molly nelíže).
         const pr = this.pendingResponse;
         this.missesPlayed = (this.missesPlayed || 0) + 1;
-        if (this.missesPlayed < (this.missesRequired || 1)) return true;
+        const _partial = this.missesPlayed < (this.missesRequired || 1);
+        this.logEvent('respond', { who: p.name, wi: playerIdx, card: 'Bedna', outcome: 'vedle',
+                                   ...(_partial ? { partial: true } : {}) });
+        if (_partial) return true;
         this._vosBackfireCheck(pr, playerIdx);
         this._adShotCanceled(pr);
         pr.partialMisses = [];
@@ -938,6 +944,7 @@ const ArmedMixin = {
         const pr = this.pendingResponse;
         this.logEvent('special', { who: p.name, card: 'Ms. Abigail', target: this.players[pr.originatorIdx]?.name,
                                    msg: `ignoruje: ${pr.sourceCardName || 'BANG!'}` });
+        this.logEvent('shot_end', { who: p.name, wi: playerIdx, outcome: 'unik', note: 'Ms. Abigail' });
         pr.partialMisses = [];
         this.missesPlayed = 0;
         this.missesRequired = 1;

@@ -25,6 +25,7 @@ const ResponseMixin = {
             if (!pdd || pdd.playerIdx !== playerIdx) return false;
 
             this.deck.discard(p.hand.splice(cardIdx, 1)[0]);
+            this._logLastLifeSave(playerIdx, card.name);
             this.checkSuzyLafayette(p);
             // Reakce na KARTU Pivo (Madam Yto, Limonádový Jim – _onBeerCardPlayed).
             // Do fronty se musí dostat DŘÍV, než ji některá z cest níž dobere.
@@ -54,6 +55,7 @@ const ResponseMixin = {
             if (!pnd || pnd.playerIdx !== playerIdx) return false;
 
             this.deck.discard(p.hand.splice(cardIdx, 1)[0]);
+            this._logLastLifeSave(playerIdx, card.name);
             this.checkSuzyLafayette(p);
             // Reakce na KARTU Pivo (Madam Yto, Limonádový Jim – _onBeerCardPlayed).
             // Do fronty se musí dostat DŘÍV, než ji některá z cest níž dobere.
@@ -73,6 +75,7 @@ const ResponseMixin = {
             if (pr.ricochet) return false;
 
             this.deck.discard(p.hand.splice(cardIdx, 1)[0]);
+            this._logLastLifeSave(playerIdx, card.name);
             // Molly Stark: Pivo zahrané mimo její tah je taky „zahraná karta z ruky",
             // takže si za něj lízne. V Duelu se náhrada odloží až na jeho konec (stejně
             // jako u Bang!) – zachráněný Duel končí hned v _advanceAfterLastLifeSave,
@@ -93,6 +96,12 @@ const ResponseMixin = {
         return false;
     },
 
+    // Kronika: záchrana posledního života (životy se nehýbou – zásah a záchrana se ruší).
+    _logLastLifeSave(playerIdx, card) {
+        this.logEvent('heal', { who: this.players[playerIdx]?.name, wi: playerIdx, card,
+                                msg: 'záchrana posledního života' });
+    },
+
     // ── SID KETCHUM záchrana při posledním životě ──────────────────────────────
     sidLastLifeSave(playerIdx, cardIdx1, cardIdx2) {
         const p = this.players[playerIdx];
@@ -108,6 +117,7 @@ const ResponseMixin = {
         indices.forEach(idx => {
             if (p.hand[idx]) this.deck.discard(p.hand.splice(idx, 1)[0]);
         });
+        this._logLastLifeSave(playerIdx, 'Sid Ketchum');
         this.checkSuzyLafayette(p);
 
         if (this.phase === "DYNAMITE_DAMAGE") {
@@ -193,6 +203,9 @@ const ResponseMixin = {
     _advanceAfterLastLifeSave(playerIdx) {
         const pr = this.pendingResponse;
         if (!pr) return;
+        // Kronika: zásah to byl – poslední život jen vrátila záchrana.
+        this.logEvent('shot_end', { who: this.players[playerIdx]?.name, wi: playerIdx, outcome: 'zasah',
+                                    note: 'zachránil poslední život' });
         pr.active = false;
         pr.responded.push(playerIdx);
         this._adShotEnd();   // Ozbrojení – Big Fifty: výstřel doběhl
@@ -284,11 +297,13 @@ const ResponseMixin = {
                 }
             }
             if (_save === 'SAVED') {
+                this.logEvent('shot_end', { who: player.name, wi: playerIdx, outcome: 'zachranen' });
                 // Údolí stínů – Obětavý skok: ztrátě života někdo zabránil. Zásahem to
                 // tedy nebylo – žádná Odměna, Brokovnice, Bart Cassidy, El Gringo ani
                 // valoun; obrana jinak končí úplně stejně (konec Duelu, další cíl
                 // Kulometu, série Fistfulu).
             } else if (this.pendingResponse.ricochet) {
+                this.logEvent('shot_end', { who: player.name, wi: playerIdx, outcome: 'zasah', note: 'karta zničena' });
                 // Fistful – Odražená střela: hráč neuhnul → místo zásahu se zničí zasažená
                 // karta na jeho stole (životy se nehýbou, takže se nic z toho, co na zásah
                 // navazuje, nespouští – ani Bart Cassidy, ani El Gringo, ani smrt).
@@ -352,6 +367,7 @@ const ResponseMixin = {
                 this.deck.discard(esc);
                 this.logEvent('special', { who: player.name, card: esc.name,
                                            msg: `vyhýbá se: ${this.pendingResponse.sourceCardName || 'BANG!'}` });
+                this.logEvent('shot_end', { who: player.name, wi: playerIdx, outcome: 'unik' });
                 // Molly Stark: dobrovolně zahraná karta mimo tah (R13).
                 this._mollyPlayedOutOfTurn(playerIdx, false);
                 this.pendingResponse.partialMisses = [];
@@ -433,6 +449,10 @@ const ResponseMixin = {
                     this.missesPlayed = (this.missesPlayed || 0) + 1;
                     this._mollyPlayedOutOfTurn(playerIdx, false);   // Molly: lízne za každé Vedle! mimo tah
                     const required = this.missesRequired || 1;
+                    // Kronika: obrana (Úhyb má vlastní výsledek kvůli líznutí).
+                    this.logEvent('respond', { who: player.name, wi: playerIdx, card: playedCard.name,
+                        outcome: playedCard.type === CardType.UHYB ? 'uhyb' : 'vedle',
+                        ...(this.missesPlayed < required ? { partial: true } : {}) });
                     if (this.missesPlayed < required) {
                         // Suzy Lafayette: „jakmile nemá v ruce karty, hned si jednu lízne" –
                         // platí i UPROSTŘED obrany. Proti Slabovi (2× Vedle!) jí zahráním
@@ -454,6 +474,9 @@ const ResponseMixin = {
                     this.missesRequired = 1;
                     this.checkSuzyLafayette(player);
                 } else {
+                    // Kronika: BANG! v Duelu (výměna, rozhodne zranění) / proti Indiánům.
+                    this.logEvent('respond', { who: player.name, wi: playerIdx, card: playedCard.name,
+                        ...(this.pendingResponse.sourceCard === CardType.DUEL ? { duel: true } : { outcome: 'ubranil' }) });
                     this.deck.discard(playedCard);
                     if (this.pendingResponse.sourceCard !== CardType.DUEL) {
                         this.checkSuzyLafayette(player);
@@ -474,6 +497,8 @@ const ResponseMixin = {
     _respondAdvance(playerIdx, respondedWithCard) {
         // Ozbrojení a nebezpeční – Big Fifty: výstřel doběhl, cíli se vrací schopnost.
         this._adShotEnd();
+        // Kronika: výstřel doběhl (výměna v Duelu ještě ne).
+        if (!(this.pendingResponse.sourceCard === CardType.DUEL && respondedWithCard)) this._chronShotDone();
         if (this.pendingResponse.sourceCard === CardType.DUEL) {
             if (respondedWithCard) {
                 if (playerIdx === this.pendingResponse.originatorIdx) {

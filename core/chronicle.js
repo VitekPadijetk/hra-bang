@@ -3,6 +3,7 @@
 //
 //   toPublicEntry(evt, ctx)        -> veřejný záznam, nebo null (WHITELIST podle typu)
 //   attachOutcome(entries, entry)  -> doplní výsledek do výstřelu se stejným shotId
+//   appendEntry(entries, entry)    -> zapíše záznam (+ výsledek do výstřelu) – sběrač serveru
 //   filterChronicle(entries, f)    -> filtr kdo / na koho / karta / druhy / „kolem hráče"
 //   shotMatrix(entries, opts)      -> { [actor]: { [target]: { shots, hits } } }
 //   cardsSeen(entries)             -> seřazený seznam karet, které v kronice padly
@@ -16,8 +17,13 @@
 // Identita hráče (rozhodnutí K4): záznam nese `pid` (sedadlo při startu hry), nikdy
 // aktuální sedadlo ani jméno. Převod dělá `ctx.pidOf(seat, name)` – volající (server)
 // zná mapu sedadlo → pid. Událost může nést sedadla polí `wi` (k `who`), `ti`
-// (k `target`) a `bi` (k `by` / `killer`); bez nich se zkusí jméno (fáze K2 sedadla
-// doplní všude, jméno je jen záloha).
+// (k `target`) a `bi` (k `by` / `killer`). Od fáze K2 je doplňuje sám `gs.logEvent`
+// (podle jména, když je volající nepředal); jméno tady je jen záloha.
+//
+// Výstřely (K2): `bang` nese `shotId`; obrana `respond`, zranění `damage` a výslovný
+// konec `shot_end` (zrušeno / únik / zachráněn) nesou tentýž `shotId` – přiřazuje ho
+// `gs._chronShotTag` (logic.js). `shot_end` je druh `outcome`: jen doplní výsledek do
+// výstřelu, sám se do kroniky nezapisuje (appendEntry).
 
 if (typeof roleNameCz === 'undefined' && typeof require === 'function') {
     globalThis.roleNameCz = require('./roles.js').roleNameCz;
@@ -36,20 +42,23 @@ const CHRONICLE_CHIPS = [
     { key: 'ostatni', label: 'Ostatní', kinds: ['check', 'event', 'econ', 'ability', 'draw'] },
 ];
 
-// Výsledky výstřelu (plán 2.3).
-const SHOT_OUTCOMES = ['vedle', 'barel', 'uhyb', 'zasah', 'zruseno', 'unik'];
+// Výsledky výstřelu (plán 2.3). `ubranil` = obrana jinou kartou než Vedle! (BANG! proti
+// Indiánům), `zachranen` = ztrátě života zabránil jiný hráč (Obětavý skok).
+const SHOT_OUTCOMES = ['vedle', 'barel', 'uhyb', 'ubranil', 'zasah', 'zruseno', 'unik', 'zachranen'];
 
 // ── Klasifikace karet ze `special` ──────────────────────────────────────────
-// Co je výstřel (filtr „Střelba", matice kdo → koho).
-const SHOT_CARDS = new Set(['Kulomet', 'Indiáni!', 'Duel', 'Julie Cutter', 'Evelyn Shebang',
-    'Mexicali Kid']);
+// Výstřely hlásí VŽDY událost `bang` (i každý cíl Kulometu/Indiánů a Duel – K2), takže
+// `special` těchto karet je jen „zahrál kartu" (Kulomet, Indiáni) nebo by výstřel
+// zdvojil (Duel – ten se zahodí, výstřel s cílem nese `bang`).
+const SHOT_DUP_CARDS = new Set(['Duel']);
 
 // Schopnosti postav, které chodí jako `special` (filtr „Ostatní", ne „Karty").
 const ABILITY_NAMES = new Set(['Gary Looter', 'Rez', 'Bass Greeves', 'Frankie Canton',
     'Al Preacher', 'Ms. Abigail', 'Uncle Will', 'Johnny Kisch', 'Claus the Saint',
     'Sid Ketchum', 'Pretty Luzena', 'Jacky Murieta', 'Josh McCloud', 'Raddie Snake',
     'Dutch Will', 'Madam Yto', 'Limonádový Jim', 'Henry Block', 'John Pain',
-    'Youl Grinner', 'Flint Westwood', 'Teren Kill', 'Lee Van Kliff', 'Stepní běžec']);
+    'Youl Grinner', 'Flint Westwood', 'Teren Kill', 'Lee Van Kliff', 'Stepní běžec',
+    'Julie Cutter', 'Evelyn Shebang']);
 
 // U kterých `special` je pole `taken` VEŘEJNÁ karta (odhoz, sejmutí, karta ze stolu).
 // Všude jinde se jméno zahodí – typicky karta braná z cizí ruky (Flint Westwood,
@@ -113,7 +122,7 @@ const CHRONICLE_TYPES = {
         const { card, rest } = splitCardName(e.cardName || e.card || 'BANG!');
         return {
             kind: 'shot', actor: _pid(c, e.wi, e.who), target: _pid(c, e.ti, e.target),
-            card, shotId: e.shotId,
+            card, shotId: e.shotId, via: e.via || null,
             note: joinNote(rest, e.aim ? `zaměřeno: ${e.aim}` : null,
                            e.second ? `i na ${e.second}` : null),
         };
@@ -139,10 +148,10 @@ const CHRONICLE_TYPES = {
             };
         }
         const { card, rest } = splitCardName(e.cardName || e.card);
+        if (SHOT_DUP_CARDS.has(card) && target != null && !e.msg) return null;
         const takenOk = PUBLIC_TAKEN.has(card) || PUBLIC_TAKEN.has(e.card);
         let kind = 'play';
-        if (SHOT_CARDS.has(card)) kind = 'shot';
-        else if (ABILITY_NAMES.has(card)) kind = 'ability';
+        if (ABILITY_NAMES.has(card)) kind = 'ability';
         else if (e.taken && target != null && !takenOk) kind = 'steal';
         return {
             kind, actor, target, card, shotId: e.shotId,
@@ -157,18 +166,30 @@ const CHRONICLE_TYPES = {
         card: e.cardName || e.card || null, note: e.up ? 's vylepšením' : null,
     }),
 
-    // Fáze K2 – obrana. `outcome` může poslat volající; jinak se odvodí z karty.
+    // Obrana. `outcome` posílá volající; bez něj se odvodí z karty. Výměna BANG! v Duelu
+    // (`duel`) výsledek nemá – rozhodne až zranění. `partial` = první ze dvou Vedle!.
     respond: (e, c) => {
         const card = e.cardName || e.card || null;
         let outcome = e.outcome || null;
-        if (!outcome) {
+        if (e.duel) outcome = null;
+        else if (!outcome) {
             if (!card && !e.defended) return null;      // „neubránil se" řeší `damage`
             outcome = card === 'Barel' ? 'barel' : 'vedle';
         }
         return {
             kind: 'defend', actor: _pid(c, e.wi, e.who), target: _pid(c, e.ti, e.target),
             card, shotId: e.shotId, outcome,
+            note: e.duel ? 'v duelu' : (e.partial ? 'první Vedle! ze dvou' : null),
         };
+    },
+
+    // Konec výstřelu bez obrany kartou i bez zranění: Apache Kid (zrušeno), Útěk / Mick /
+    // Ms. Abigail (únik), Obětavý skok (zachráněn), záchrana posledního života a zničená
+    // karta Odražené střely (zásah). Do kroniky se nezapisuje – jen doplní výsledek.
+    shot_end: (e, c) => {
+        if (e.shotId == null || !e.outcome) return null;
+        return { kind: 'outcome', target: _pid(c, e.wi, e.who), shotId: e.shotId,
+                 outcome: e.outcome, note: e.note || null };
     },
 
     damage: (e, c) => ({
@@ -182,10 +203,12 @@ const CHRONICLE_TYPES = {
         hp: e.hp != null ? `→${e.hp}` : null,
     }),
 
-    // Fáze K2 – léčení (Pivo, Saloon, Doc Holyday…).
+    // Léčení – jediný trychtýř `gs._heal` (+ Greg Digger a záchrana posledního života).
+    // Kartu většinou nese předchozí záznam (play / special / gear).
     heal: (e, c) => ({
         kind: 'heal', actor: _pid(c, e.bi, e.by), target: _pid(c, e.wi, e.who),
         card: e.cardName || e.card || null, hp: e.hp != null ? String(e.hp) : null,
+        note: e.msg || null,
     }),
 
     // Role jen tady – v okamžiku smrti je veřejná.
@@ -232,8 +255,8 @@ const CHRONICLE_TYPES = {
 
     reshuffle: () => ({ kind: 'event', card: null, note: 'balíček promíchán' }),
 
+    // Léčení z vybavení hlásí `gs._heal` vlastní událostí `heal` – tady je vždy `econ`.
     gear: (e, c) => {
-        const healed = (typeof e.heal === 'number' && e.heal > 0) || e.heal === true;
         let note = e.msg || null;
         switch (e.act) {
             case 'buy':   note = joinNote(`koupil za ${e.cost}`, e.mode || null); break;
@@ -248,7 +271,7 @@ const CHRONICLE_TYPES = {
         }
         if (typeof e.heal === 'number' && e.heal > 0) note = joinNote(note, `+${e.heal} život`);
         return {
-            kind: healed ? 'heal' : 'econ', actor: _pid(c, e.wi, e.who),
+            kind: 'econ', actor: _pid(c, e.wi, e.who),
             target: _pid(c, e.ti, e.target),
             card: e.card || GEAR_ACT_LABEL[e.act] || null, note,
         };
@@ -298,11 +321,12 @@ function toPublicEntry(evt, ctx) {
     return out;
 }
 
-// Obrana / zranění se stejným `shotId` doplní výsledek do záznamu výstřelu.
-// Vrací upravený výstřel (server ho pošle jako patch, když už odešel), jinak null.
+// Obrana / zranění / konec výstřelu se stejným `shotId` doplní výsledek do záznamu
+// výstřelu. Vrací upravený výstřel (server ho pošle jako patch, když už odešel), jinak null.
 function attachOutcome(entries, entry) {
     if (!entry || entry.shotId == null || !Array.isArray(entries)) return null;
-    if (entry.kind !== 'defend' && entry.kind !== 'damage') return null;
+    if (entry.kind !== 'defend' && entry.kind !== 'damage' && entry.kind !== 'outcome') return null;
+    if (entry.kind === 'defend' && !entry.outcome) return null;   // výměna v Duelu
     for (let i = entries.length - 1; i >= 0; i--) {
         const s = entries[i];
         if (s.kind !== 'shot' || s.shotId !== entry.shotId) continue;
@@ -312,10 +336,22 @@ function attachOutcome(entries, entry) {
         } else {
             if (s.outcome === 'zasah') return null;   // zásah má přednost
             s.outcome = entry.outcome || 'vedle';
+            if (entry.kind === 'outcome' && entry.note) s.note = joinNote(s.note, entry.note);
         }
         return s;
     }
     return null;
+}
+
+// Zápis záznamu sběračem: doplní výsledek do výstřelu a záznam připíše – kromě druhu
+// `outcome` (konec výstřelu), který nese jen výsledek. Vrací { pushed, patched }:
+// `patched` = výstřel, jehož výsledek se změnil (server ho pošle jako patch).
+function appendEntry(entries, entry) {
+    if (!entry || !Array.isArray(entries)) return { pushed: null, patched: null };
+    const patched = attachOutcome(entries, entry);
+    if (entry.kind === 'outcome') return { pushed: null, patched };
+    entries.push(entry);
+    return { pushed: entry, patched };
 }
 
 // Filtr. `kinds` = povolené druhy (pole); `involves` = hráč je actor NEBO target.
@@ -363,8 +399,8 @@ const KIND_ICON = {
 };
 
 const OUTCOME_TEXT = {
-    vedle: '✗ Vedle!', barel: '✗ Barel', uhyb: '✗ Úhyb', zasah: '💥 zásah',
-    zruseno: '⊘ zrušeno', unik: '↷ únik',
+    vedle: '✗ Vedle!', barel: '✗ Barel', uhyb: '✗ Úhyb', ubranil: '✗ ubránil', zasah: '💥 zásah',
+    zruseno: '⊘ zrušeno', unik: '↷ únik', zachranen: '✚ zachráněn',
 };
 
 function _cardsWord(n) {
@@ -413,7 +449,7 @@ function formatEntry(entry, names) {
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         CHRONICLE_KINDS, CHRONICLE_CHIPS, SHOT_OUTCOMES, CHRONICLE_TYPES,
-        toPublicEntry, attachOutcome, filterChronicle, shotMatrix, cardsSeen, formatEntry,
+        toPublicEntry, attachOutcome, appendEntry, filterChronicle, shotMatrix, cardsSeen, formatEntry,
         splitCardName,
     };
 }

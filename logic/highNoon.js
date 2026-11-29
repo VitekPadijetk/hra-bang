@@ -390,7 +390,9 @@ const HighNoonMixin = {
         this.players.forEach((p, i) => {
             if (i === idx || p.health <= 0) return;
             if (hasAbility(p, "Greg Digger")) {
+                const before = p.health;
                 p.health = Math.min(p.health + 2, p.maxHealth);
+                if (p.health > before) this._logHeal(p, before, { card: 'Greg Digger' });
             }
             if (hasAbility(p, "Herb Hunter")) {
                 this.specialActionQueue.push({ type: 'KILL_REWARD', playerIdx: i, cardsNeeded: 2 });

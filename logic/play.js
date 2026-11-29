@@ -295,8 +295,8 @@ const PlayMixin = {
         // Divoký západ – Lee Van Kliff: paměť poslední hnědé karty (i karty, která je
         // kartou Bang! jen pod Zúčtováním / u Calamity Janet, a bang-efektu Úderu).
         this._markBrownPlayed(attackerIdx, card, { asBang: true });
-        this.logEvent('bang', { who: attacker.name, target: target.name, card: card.name,
-                                ...(aimCard ? { aim: aimCard.name } : {}) });
+        this.logEvent('bang', { who: attacker.name, wi: attackerIdx, target: target.name, ti: targetIdx,
+                                card: card.name, ...(aimCard ? { aim: aimCard.name } : {}) });
         this.deck.discard(attacker.hand.splice(cardIdx, 1)[0]);
         // Dvojitá rána jde do odhozu hned za kartou BANG! (zahrané jsou obě, do limitu se
         // počítá jen BANG! – Madam Zuzaně ale obě, jsou to dvě zahrané karty).
@@ -319,6 +319,7 @@ const PlayMixin = {
 
         // Apache Kid: kárový Bang!/bang-efekt na něj nemá efekt (Bang! se „zahrál" naprázdno).
         if (this._apacheImmune(targetIdx, this._effSuit(card), attackerIdx)) {
+            this.logEvent('shot_end', { who: target.name, wi: targetIdx, outcome: 'zruseno', note: 'Apache Kid' });
             this._adShotEnd();   // Ozbrojení – Big Fifty: výstřel se neodehrál
             this.phase = "PLAY";
             this._processSpecialQueue();
@@ -358,6 +359,8 @@ const PlayMixin = {
     // `vos` = kontext Údolí stínů ({ bangCard, shotgun } – Odměna a Brokovnice se ptají až
     // při zásahu). Protahuje se stejně jako `ricochet`; bez rozšíření se do stavu nepíše.
     _beginBangResolution(attackerIdx, targetIdx, isEffect = false, sourceName = null, ricochet = null, missesNeeded = null, vos = null) {
+        // Kronika: výstřel, který se neohlásil sám (bang-efekty, Odstřelovač, LVK…).
+        this._chronEnsureShot(attackerIdx, targetIdx, sourceName);
         const attacker = this.players[attackerIdx];
         const target = this.players[targetIdx];
         const needed = missesNeeded ||
@@ -772,6 +775,7 @@ const PlayMixin = {
         }
 
         if (nextTarget === originatorIdx || loopCount >= this.players.length) {
+            this._chronShotDone();
             this.pendingResponse.active = false;
             this.phase = "PLAY";
             this._processSpecialQueue();
@@ -800,6 +804,8 @@ const PlayMixin = {
 
         // UI: skutečně zahraná karta (Houfnice se chová jako Kulomet, ale jmenuje se jinak).
         const sourceName = this._massAttackName || sourceCard;
+        // Kronika: každý cíl hromadného útoku je samostatný výstřel (vlastní výsledek).
+        this._chronEnsureShot(originatorIdx, nextTarget, sourceName, null, true);
 
         if (barrelChecksLeft > 0) {
             this.pendingBarrelCheck = {

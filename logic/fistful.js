@@ -834,6 +834,7 @@ const FistfulMixin = {
 
         // Apache Kid: kárový Bang! na něj nemá efekt ani přes Odraženou střelu (R3).
         if (this._apacheImmune(targetIdx, this._effSuit(card), attackerIdx)) {
+            this.logEvent('shot_end', { who: target.name, wi: targetIdx, outcome: 'zruseno', note: 'Apache Kid' });
             this.phase = "PLAY";
             this._processSpecialQueue();
             return;

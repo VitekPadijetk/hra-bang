@@ -396,6 +396,10 @@ class GameState {
         this.pendingUhybDraw = null;
         this.pendingElGringoSteal = null;
         this.turnId = 0;   // monotonní ID tahu (zelené karty: nelze aktivovat ve stejném tahu)
+        // Kronika (docs/kronika-plan.md, K2): rozehraný výstřel, ke kterému se přiřadí
+        // obrana / zranění (`shotId`). Vede ho jen logEvent (`_chronShotTag`).
+        this._shotSeq = 0;
+        this._shotCur = null;
         // Dodge City – „odhoď další kartu" (cíl se volí PŘED zaplacením další karty).
         this.pendingDiscardAnother = null;
         this.pendingVeraCopy = null;   // Vera Custer – čeká na volbu kopírované postavy
@@ -597,7 +601,15 @@ class GameState {
         if (!player || !isInPlay(player) || player._shadow || isVosGhost(player) || amount <= 0) return 0;
         const before = player.health;
         player.health = Math.min(player.health + amount, player.maxHealth);
+        if (player.health > before) this._logHeal(player, before);
         return player.health - before;
+    }
+
+    // Kronika: léčení. Jméno karty / schopnosti nese předchozí záznam (play, special,
+    // gear) – sem se nepředává, ať se nemusí měnit dvacet volání `_heal`.
+    _logHeal(player, before, extra = null) {
+        this.logEvent('heal', { who: player.name, wi: this.players.indexOf(player),
+                                hp: `${before}→${player.health}`, ...(extra || {}) });
     }
 
     discardCard(cardIdx) {
@@ -735,7 +747,7 @@ class GameState {
         this.pendingDorothy = null;
         const cp = this.players[this.currentPlayerIndex];
         if (cp) cp._playedThisTurn = 0;
-        this.logEvent('turn', { who: cp?.name, role: cp?.role, hp: cp?.health, max: cp?.maxHealth, hand: cp?.hand?.length });
+        this.logEvent('turn', { who: cp?.name, wi: this.currentPlayerIndex, role: cp?.role, hp: cp?.health, max: cp?.maxHealth, hand: cp?.hand?.length });
         // High Noon: odkrytí události (šerif) a Pravé poledne se vyhodnocují PŘED
         // kontrolami na Dynamit/Vězení. Když si start tahu vyžádá rozhodnutí hráče,
         // pokračuje se až z _resumeBeginTurn (viz logic/highNoon.js).
@@ -921,11 +933,79 @@ class GameState {
     // Strukturovaná herní událost → injektovaný sink `_onEvent` (nastaví server v
     // lifecycle.js; zapíše ji do logu hry). V prohlížeči/testech je _onEvent undefined →
     // no-op. Funkce se přes JSON.stringify neserializuje, takže neuniká do klienta.
+    //
+    // Kronika (veřejný log ve hře, docs/kronika-plan.md) z týchž událostí potřebuje dvě
+    // věci navíc, které tu logEvent doplní sám, ať se o ně ~180 volání nemusí starat:
+    //   • sedadla `wi`/`ti`/`bi` (k `who`/`target`/`by`|`killer`) – když je volající
+    //     nepředal, dohledají se podle jména (jména jsou v místnosti unikátní);
+    //   • `shotId` – spojuje výstřel s obranou a zraněním (`_chronShotTag`).
     logEvent(type, data) {
         if (!this._onEvent) return;
         try {
-            this._onEvent(Object.assign({ ev: type, turn: this.turnId, phase: this.phase }, data || {}));
+            const d = Object.assign({}, data || {});
+            if (d.wi === undefined) d.wi = this._seatOfName(d.who);
+            if (d.ti === undefined) d.ti = this._seatOfName(d.target);
+            if (d.bi === undefined) d.bi = this._seatOfName(d.by !== undefined ? d.by : d.killer);
+            for (const k of ['wi', 'ti', 'bi']) if (d[k] == null) delete d[k];
+            this._chronShotTag(type, d);
+            this._onEvent(Object.assign({ ev: type, turn: this.turnId, phase: this.phase }, d));
         } catch (_) { /* logování nesmí shodit pravidla */ }
+    }
+
+    // Kronika: zajisti otevřený výstřel `attackerIdx → targetIdx`. Cesty, které výstřel
+    // samy nehlásí (bang-efekty, Odstřelovač, opakování LVK, hromadné útoky, Duel…),
+    // projdou `_beginBangResolution` / `_advanceMassAttack` / `_startDuel` a tady se
+    // jim událost `bang` doplní. `force` = vždy nový výstřel (další cíl hromadného útoku).
+    _chronEnsureShot(attackerIdx, targetIdx, card, extra = null, force = false) {
+        const a = attackerIdx == null ? null : attackerIdx;
+        const c = this._shotCur;
+        if (!force && c && c.attackerIdx === a && c.targetIdx === targetIdx) return;
+        this.logEvent('bang', { who: a == null ? null : this.players[a]?.name, wi: a,
+                                target: this.players[targetIdx]?.name, ti: targetIdx,
+                                card: card || 'BANG!', ...(extra || {}) });
+    }
+
+    // Kronika: výstřel skončil bez výsledku, který by se dal přiřadit (pojistka, ať se
+    // starý výstřel nepřilepí k pozdější obraně téhož cíle).
+    _chronShotDone() { this._shotCur = null; }
+
+    // Sedadlo hráče podle jména, jen když je jméno jednoznačné (jinak undefined).
+    _seatOfName(name) {
+        if (typeof name !== 'string' || !name) return undefined;
+        let found;
+        for (let i = 0; i < this.players.length; i++) {
+            if (this.players[i]?.name !== name) continue;
+            if (found !== undefined) return undefined;
+            found = i;
+        }
+        return found;
+    }
+
+    // Kronika – výstřel a jeho výsledek. Výstřel otevře událost `bang` (a `special`
+    // s `shot: true` – Duel); obrana (`respond`), zranění (`damage`) nebo výslovný konec
+    // (`shot_end`: zrušeno / únik / zachráněn) dostanou jeho `shotId` a výstřel uzavřou.
+    // Přiřazuje se jen k CÍLI výstřelu (u Duelu i ke střelci) – cokoli jiného (dynamit,
+    // Indiáni po skončení výstřelu…) shotId nedostane. Uzavírá i začátek tahu, aby se
+    // starý výstřel nepřilepil k pozdější události. Odpovědi v Duelu výstřel neuzavírají
+    // (rozhodne až zranění).
+    _chronShotTag(type, d) {
+        if (type === 'turn') { this._shotCur = null; return; }
+        if (type === 'bang' || (type === 'special' && d.shot)) {
+            const id = this._shotSeq = (this._shotSeq || 0) + 1;
+            this._shotCur = { id, attackerIdx: d.wi != null ? d.wi : null,
+                              targetIdx: d.ti != null ? d.ti : null, duel: !!d.duel };
+            d.shotId = id;
+            return;
+        }
+        const cur = this._shotCur;
+        if (!cur || d.shotId != null) return;
+        if (type !== 'damage' && type !== 'respond' && type !== 'shot_end') return;
+        const mine = d.wi != null && (d.wi === cur.targetIdx || (cur.duel && d.wi === cur.attackerIdx));
+        if (!mine) return;
+        if (type === 'respond' && cur.duel) return;   // výměna BANG! v Duelu – rozhodne zásah
+        d.shotId = cur.id;
+        if (type === 'respond' && d.partial) return;  // první z několika Vedle! (Slab)
+        this._shotCur = null;
     }
 }
 

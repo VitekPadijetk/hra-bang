@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const {
     CHRONICLE_TYPES, CHRONICLE_CHIPS, CHRONICLE_KINDS,
-    toPublicEntry, attachOutcome, filterChronicle, shotMatrix, cardsSeen, formatEntry,
+    toPublicEntry, attachOutcome, appendEntry, filterChronicle, shotMatrix, cardsSeen, formatEntry,
     splitCardName,
 } = require('../core/chronicle.js');
 
@@ -43,10 +43,14 @@ describe('mapování událostí', () => {
         assert.match(e.note, /Barel/);
     });
 
-    test('Kulomet / Duel / Indiáni! jsou výstřel, schopnost je ability', () => {
-        assert.strictEqual(E('special', { who: 'Anna', card: 'Kulomet' }).kind, 'shot');
-        assert.strictEqual(E('special', { who: 'Anna', card: 'Duel', target: 'Bob' }).kind, 'shot');
-        assert.strictEqual(E('special', { who: 'Anna', card: 'Indiáni!' }).kind, 'shot');
+    test('Kulomet / Indiáni! jsou zahraná karta (výstřely nese bang), Duel se nezdvojuje', () => {
+        assert.strictEqual(E('special', { who: 'Anna', card: 'Kulomet' }).kind, 'play');
+        assert.strictEqual(E('special', { who: 'Anna', card: 'Indiáni!' }).kind, 'play');
+        assert.strictEqual(E('special', { who: 'Anna', card: 'Duel', target: 'Bob' }), null);
+        const d = E('bang', { who: 'Anna', target: 'Bob', card: 'Duel', duel: true, shotId: 3 });
+        assert.strictEqual(d.kind, 'shot');
+        assert.strictEqual(d.shotId, 3);
+        assert.strictEqual(E('special', { who: 'Anna', card: 'Evelyn Shebang', target: 'Bob' }).kind, 'ability');
         const s = E('special', { who: 'Anna', card: 'Sid Ketchum (záchrana 2 kartami)' });
         assert.strictEqual(s.kind, 'ability');
         assert.strictEqual(s.card, 'Sid Ketchum');
@@ -165,6 +169,36 @@ describe('výsledek výstřelu', () => {
         assert.strictEqual(list[0].outcome, 'zasah');
     });
 
+    test('shot_end jen doplní výsledek, sám se nezapisuje (appendEntry)', () => {
+        const list = [];
+        appendEntry(list, E('bang', { who: 'Anna', target: 'Bob', card: 'BANG!', shotId: 4 }));
+        const r = appendEntry(list, E('shot_end', { who: 'Bob', outcome: 'unik', shotId: 4 }));
+        assert.strictEqual(r.pushed, null);
+        assert.strictEqual(r.patched, list[0]);
+        assert.strictEqual(list.length, 1);
+        assert.strictEqual(list[0].outcome, 'unik');
+        assert.strictEqual(E('shot_end', { who: 'Bob', outcome: 'unik' }), null);   // bez výstřelu nic
+    });
+
+    test('výměna BANG! v Duelu výsledek nemá – rozhodne zranění', () => {
+        const list = [];
+        appendEntry(list, E('bang', { who: 'Anna', target: 'Bob', card: 'Duel', duel: true, shotId: 5 }));
+        const d = E('respond', { who: 'Bob', card: 'BANG!', duel: true, shotId: 5 });
+        assert.strictEqual(d.outcome, undefined);
+        assert.strictEqual(appendEntry(list, d).patched, null);
+        appendEntry(list, E('damage', { who: 'Anna', hp: '3→2', shotId: 5 }));
+        assert.strictEqual(list[0].outcome, 'zasah');
+    });
+
+    test('první Vedle! ze dvou (Slab) a pak zásah = zásah', () => {
+        const list = [];
+        appendEntry(list, E('bang', { who: 'Anna', target: 'Bob', card: 'BANG!', shotId: 6 }));
+        appendEntry(list, E('respond', { who: 'Bob', card: 'Vedle!', outcome: 'vedle', partial: true, shotId: 6 }));
+        assert.strictEqual(list[0].outcome, 'vedle');
+        appendEntry(list, E('damage', { who: 'Bob', hp: '2→1', shotId: 6 }));
+        assert.strictEqual(list[0].outcome, 'zasah');
+    });
+
     test('bez shotId / cizí shotId se nic nemění', () => {
         const list = [E('bang', { who: 'Anna', target: 'Bob', card: 'BANG!', shotId: 1 })];
         assert.strictEqual(attachOutcome(list, E('damage', { who: 'Bob', hp: '3→2' })), null);
@@ -178,7 +212,7 @@ describe('filtry a matice', () => {
         E('turn', { who: 'Anna' }),
         Object.assign(E('bang', { who: 'Anna', target: 'Bob', card: 'BANG!' }), { outcome: 'zasah' }),
         Object.assign(E('bang', { who: 'Anna', target: 'Cyril', card: 'BANG!' }), { outcome: 'vedle' }),
-        E('special', { who: 'Anna', card: 'Duel', target: 'Bob' }),
+        E('bang', { who: 'Anna', target: 'Bob', card: 'Duel', duel: true }),
         E('play', { who: 'Anna', card: 'Hostinec' }),
         E('turn', { who: 'Bob' }),
         Object.assign(E('bang', { who: 'Bob', target: 'Anna', card: 'BANG!' }), { outcome: 'zasah' }),

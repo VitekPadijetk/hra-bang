@@ -1,8 +1,30 @@
 # Kronika (veřejný herní log ve hře) — implementační plán
 
-**Stav (2026-11-29): K1 hotová** (`core/chronicle.js` + `test/chronicle.test.js`, včetně strukturálního testu „každý typ `logEvent` je v `CHRONICLE_TYPES`" – přesunut z K2). Dál K2.
+**Stav (2026-11-29): K1 a K2 hotové.** Dál K3 (server).
 
 Poznámky z K1: sedadla v událostech jsou pole `wi` (k `who`), `ti` (k `target`), `bi` (k `by`/`killer`); bez nich se `pid` dohledá jménem. Přibyl druh `draw` (čip Ostatní). `lifelost` je zatím `null` (duplikát `damage`). Nabídky okna úniku („může …") se nezapisují.
+
+Poznámky z K2 (jak to nakonec je – liší se od §3.3 tím, že je to centralizované):
+- **`gs.logEvent` doplňuje sedadla sám** (`_seatOfName`: podle jména, jen když je jednoznačné –
+  jména jsou v místnosti unikátní). Explicitně je předávají jen klíčová volání (`bang`, `damage`,
+  `death`, `turn`, `respond`, `heal`, `shot_end`).
+- **`shotId` přiřazuje `gs._chronShotTag`** (logic.js) z registru `gs._shotCur` – volající ho
+  nikde neplní. Výstřel otevře `bang`; obranu `respond`, zranění `damage` a konec `shot_end`
+  přiřadí jen k CÍLI výstřelu (u Duelu i ke střelci) a výstřel tím uzavřou. Uzavírá i `turn`,
+  konec obrany (`_respondAdvance` → `_chronShotDone`) a konec hromadného útoku.
+- **Cesty bez vlastní události `bang`** (bang-efekty, Odstřelovač, LVK, každý cíl Kulometu /
+  Indiánů / Šípu, Duel) dostanou výstřel z `_chronEnsureShot` v `_beginBangResolution`,
+  `_advanceMassAttack`, `_adArrowNext` a `_startDuel`. `special` Kulometu/Indiánů je proto
+  druh `play` a `special` Duelu se do kroniky nedává (zdvojil by výstřel).
+- **Nový typ `shot_end`** = druh `outcome`: jen doplní výsledek (`appendEntry` ho nezapíše).
+  Posílá ho Apache Kid (zruseno), únik `_evadeUndo` / Útěk / Ms. Abigail (unik), Obětavý skok
+  (zachranen), záchrana posledního života, Odražená střela a duch na nule (zasah).
+- Výsledky navíc: `ubranil` (BANG! proti Indiánům), `zachranen`. Výměna BANG! v Duelu je
+  `respond` s `duel: true` bez výsledku; první Vedle! proti Slabovi `partial: true`.
+- **Léčení má jediný trychtýř `gs._heal` → `_logHeal`** (+ Greg Digger, `_logLastLifeSave`
+  u Piva/Sida). `gear` je proto vždy `econ`.
+- Zátěž: `test/chronicle.load.test.js` (`CHRON_REP=60` = ~720 her bez jediného výstřelu bez
+  výsledku); pravidla `test/chronicle.rules.test.js`.
 
 Cíl: hráč si během hry otevře panel, kde vidí, **kdo na koho střílel, co se zahrálo
 a jak to dopadlo**, a může to filtrovat: kdo střílel na hráče X, na koho střílel

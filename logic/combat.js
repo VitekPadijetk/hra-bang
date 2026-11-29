@@ -7,7 +7,13 @@ const CombatMixin = {
     // (handlePlayerDeath) – u Duelu se tím vědomě nic nemění (plán §2.5).
     handleDamage(targetIdx, attackerIdx = null, opts = null) {
         let target = this.players[targetIdx];
-        if (!target || target.health <= 0) return;
+        if (!target) return;
+        if (target.health <= 0) {
+            // Duch (Město duchů) na nule: zásah ho míjí. Kronika: výstřel dopadl, ale bez
+            // ztráty života (jinak by zůstal bez výsledku).
+            this.logEvent('shot_end', { who: target.name, wi: targetIdx, outcome: 'zasah', note: 'bez ztráty života' });
+            return;
+        }
 
         target.health--;
         target.stats.damageTaken++;
@@ -16,7 +22,8 @@ const CombatMixin = {
         }
 
         const attName = attackerIdx !== null ? this.players[attackerIdx]?.name : null;
-        this.logEvent('damage', { who: target.name, hp: `${target.health + 1}→${target.health}`, by: attName });
+        this.logEvent('damage', { who: target.name, wi: targetIdx, hp: `${target.health + 1}→${target.health}`,
+                                  by: attName, bi: attackerIdx });
 
         // Zlatá horečka: valoun za KAŽDÉ způsobené zranění – jedna karta, která zraní víc
         // hráčů, jich přinese víc (Kulomet v 5 hráčích a třech zásazích = 3 valouny).
@@ -163,7 +170,9 @@ const CombatMixin = {
         this.players.forEach((p, idx) => {
             if (idx === deadIdx || !staysInPlay(p)) return;
             if (hasAbility(p, "Greg Digger") && p.health > 0) {
+                const before = p.health;
                 p.health = Math.min(p.health + 2, p.maxHealth);
+                if (p.health > before) this._logHeal(p, before, { card: 'Greg Digger' });
             }
             if (hasAbility(p, "Herb Hunter")) {
                 this.specialActionQueue.push({ type: 'KILL_REWARD', playerIdx: idx, cardsNeeded: 2 });
@@ -227,7 +236,8 @@ const CombatMixin = {
         // stejná podmínka jako u fronty KILL_REWARD výš, jinak by log sliboval karty mrtvému.
         else if (deadPlayer.role === "Outlaw" && killerIdx !== null && killerIdx !== deadIdx) deathReward = `${killerName} +3 karty`;
         else if (deadPlayer.role === "Deputy" && this.players[killerIdx]?.role === "Sheriff") deathReward = `Šerif ${killerName} ztrácí všechny karty`;
-        this.logEvent('death', { who: deadPlayer.name, role: deadPlayer.role, killer: killerName, reward: deathReward });
+        this.logEvent('death', { who: deadPlayer.name, wi: deadIdx, role: deadPlayer.role, killer: killerName,
+                                 bi: killerIdx, reward: deathReward });
 
         this.checkWinCondition();
 

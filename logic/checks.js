@@ -348,6 +348,14 @@ const ChecksMixin = {
             if (check.roulette) { this._rouletteBarrelResult(check, suit === Suits.HEARTS); return; }
             if (suit === Suits.HEARTS) {
                 const attacker = this.players[check.attackerIdx];
+                // Kronika: obrana Barelem / Jourdonnaisem. Proti dvojité obraně (Slab,
+                // Odstřelovač) je to jen první ze dvou Vedle! – `partial`.
+                const _neededLog = check.missesNeeded ||
+                    ((!check.bangEffect && hasAbility(attacker, "Slab the Killer")) ? 2 : 1);
+                this.logEvent('respond', { who: p.name, wi: check.playerIdx,
+                    card: check.reason === 'JOURDONNAIS' ? 'Jourdonnais' : 'Barel', outcome: 'barel',
+                    ...((_neededLog > 1 && (this.missesPlayed || 0) < 1 && check.sourceCard !== CardType.GATLING)
+                        ? { partial: true } : {}) });
                 // Kolik karet Vedle! si útok žádá celkem. Obvykle to nese sám check
                 // (`missesNeeded` – Odstřelovač z Fistfulu = 2); dopočet ze Slaba the Killer
                 // je záloha pro cesty, které check staví bez něj (Kulomet).

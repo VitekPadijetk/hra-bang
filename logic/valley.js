@@ -538,6 +538,7 @@ const ValleyMixin = {
         // Apache Kid: kárový efekt BANG! ho míjí (karta je 2♠, kárová být jen nemůže –
         // pojistka pro budoucí změny barvy).
         if (this._apacheImmune(firstIdx, this._effSuit(card), attackerIdx)) {
+            this.logEvent('shot_end', { who: this.players[firstIdx]?.name, wi: firstIdx, outcome: 'zruseno', note: 'Apache Kid' });
             this.phase = "PLAY";
             this._processSpecialQueue();
             return true;
@@ -707,6 +708,8 @@ const ValleyMixin = {
     // Začátek duelu. `evadable` = smí se cíl duelu vyhnout (Komplic ze Zlaté horečky ne).
     // `card` = karta Duel (Ms. Abigail ji smí ignorovat, je-li J–A – viz _vosEvadeGate).
     _startDuel(pr, evadable = true, card = null) {
+        // Kronika: Duel je výstřel se dvěma stranami – výsledek rozhodne zranění.
+        this._chronEnsureShot(pr.originatorIdx, pr.targetIdx, 'Duel', { duel: true }, true);
         if (evadable && this._vosEvadeGate(pr.originatorIdx, pr.targetIdx, 'Duel',
                 { kind: 'DUEL', pr }, card)) return true;
         this.pendingResponse = pr;
@@ -751,6 +754,8 @@ const ValleyMixin = {
     // Únik se povedl (Útěk, Mick – a Ms. Abigail, logic/armed.js): efekt nenastal.
     // Vyložená karta jde ze stolu cíle do odhozu; vrací { card, boardIdx } pro animaci.
     _evadeUndo(pe) {
+        // Kronika: byl-li to výstřel na tohoto hráče, uhnul mu (jinak se nic nepřiřadí).
+        this.logEvent('shot_end', { who: this.players[pe.targetIdx]?.name, wi: pe.targetIdx, outcome: 'unik' });
         let placed = null;
         if (pe.resume.kind === 'PLACE') {
             const t = this.players[pe.targetIdx];
