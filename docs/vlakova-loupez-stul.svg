@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080" font-family="Georgia, serif">
+  <!-- Schéma stolu na desktopu (jeviště 1920×1080, 8 hráčů) s pásem vlaku.
+       Soupeři a moje zóna jsou jen obrysy; pás vlaku, balíčky a volné místo jsou ve skutečných
+       souřadnicích (core/layout.js, ověřeno nad tableRects z test/positions.test.js). -->
+  <defs>
+    <pattern id="ties" width="11" height="8" patternUnits="userSpaceOnUse">
+      <rect x="2" y="0" width="5" height="8" fill="#6b4a2f"/>
+    </pattern>
+  </defs>
+  <rect width="1920" height="1080" fill="#3a2716"/>
+  <text x="960" y="1062" text-anchor="middle" font-size="22" fill="#c9b08a">Desktop, 8 hráčů – schéma (obrysy soupeřů jsou přibližné, pás vlaku a balíčky ve skutečných souřadnicích)</text>
+
+  <!-- Soupeři nahoře: spodek 2. řady stolu = y 363 -->
+  <g fill="#5a3f27" stroke="#8a6a48" stroke-width="2">
+    <rect x="430" y="20" width="280" height="343" rx="10"/>
+    <rect x="820" y="20" width="280" height="343" rx="10"/>
+    <rect x="1210" y="20" width="280" height="343" rx="10"/>
+  </g>
+  <g fill="#c9b08a" font-size="24" text-anchor="middle">
+    <text x="570" y="200">soupeř</text><text x="960" y="200">soupeř</text><text x="1350" y="200">soupeř</text>
+  </g>
+  <!-- Soupeři po stranách -->
+  <g fill="#5a3f27" stroke="#8a6a48" stroke-width="2">
+    <rect x="20" y="120" width="373" height="240" rx="10"/>
+    <rect x="20" y="545" width="373" height="240" rx="10"/>
+    <rect x="1528" y="70" width="372" height="240" rx="10"/>
+    <rect x="1528" y="492" width="372" height="240" rx="10"/>
+  </g>
+  <g fill="#c9b08a" font-size="24" text-anchor="middle">
+    <text x="206" y="246">soupeř</text><text x="206" y="671">soupeř</text>
+    <text x="1714" y="196">soupeř</text><text x="1714" y="618">soupeř</text>
+  </g>
+  <line x1="395" y1="363" x2="1525" y2="363" stroke="#e0a050" stroke-dasharray="8 6" stroke-width="2"/>
+  <text x="1130" y="357" font-size="18" fill="#e0a050">y 363 – spodek 2. řady stolu horních soupeřů</text>
+
+  <!-- Volné místo pro vlak: x 395–1115, y 366–454 -->
+  <rect x="395" y="366" width="720" height="88" fill="none" stroke="#7fd07f" stroke-width="2" stroke-dasharray="4 4"/>
+
+  <!-- ═══ PÁS VLAKU: x 400–1110, y 368–452; 8 stanic → 12 sloupců po 55 px od x 448 ═══ -->
+  <rect x="400" y="368" width="710" height="84" rx="8" fill="#2a1c10" stroke="#e0a050" stroke-width="3"/>
+  <!-- balíček vagonů (rub) -->
+  <g>
+    <rect x="404" y="383" width="38" height="58" rx="4" fill="#6b2e1e" stroke="#d9b37a" stroke-width="2"/>
+    <rect x="407" y="380" width="38" height="58" rx="4" fill="#7a3624" stroke="#d9b37a" stroke-width="2"/>
+    <text x="426" y="414" font-size="20" text-anchor="middle" fill="#f0d9a8">🚃</text>
+  </g>
+  <!-- cedule stanic (sloupce 3–10) -->
+  <g font-family="Arial, sans-serif" font-size="14" font-weight="bold" text-anchor="middle">
+    <g fill="#c99a5b" stroke="#5a3a1a" stroke-width="1.5">
+      <rect x="616" y="372" width="49" height="26" rx="4"/><rect x="671" y="372" width="49" height="26" rx="4"/>
+      <rect x="726" y="372" width="49" height="26" rx="4"/><rect x="781" y="372" width="49" height="26" rx="4"/>
+      <rect x="836" y="372" width="49" height="26" rx="4"/><rect x="891" y="372" width="49" height="26" rx="4"/>
+      <rect x="946" y="372" width="49" height="26" rx="4"/><rect x="1001" y="372" width="49" height="26" rx="4"/>
+    </g>
+    <g fill="#2a1608">
+      <text x="640" y="390">BANG!</text><text x="695" y="391">♠</text><text x="750" y="390">Pivo</text>
+      <text x="805" y="390">10–A</text><text x="860" y="390">2–9</text><text x="915" y="391" fill="#a01818">♥</text>
+      <text x="970" y="390">Modrá</text><text x="1025" y="390">2 k.</text>
+    </g>
+  </g>
+  <!-- kolej -->
+  <rect x="448" y="434" width="606" height="8" fill="url(#ties)"/>
+  <line x1="448" y1="436" x2="1054" y2="436" stroke="#b8b0a0" stroke-width="2"/>
+  <line x1="448" y1="441" x2="1054" y2="441" stroke="#b8b0a0" stroke-width="2"/>
+  <!-- tečkované spojnice stanice → dvojice -->
+  <g stroke="#8a6a48" stroke-dasharray="2 3">
+    <line x1="640" y1="399" x2="640" y2="407"/><line x1="695" y1="399" x2="695" y2="407"/>
+    <line x1="750" y1="399" x2="750" y2="407"/><line x1="805" y1="399" x2="805" y2="407"/>
+  </g>
+  <!-- vlak uprostřed hry: lokomotiva pod 4. stanicí (pos = 3), vagony pod 3., 2. a 1. -->
+  <g>
+    <!-- vagon pod BANG! – v mém tahu ho můžu zaplatit → zelený obrys -->
+    <rect x="614" y="408" width="53" height="24" rx="3" fill="#8a3a22" stroke="#7fe07f" stroke-width="3"/>
+    <rect x="669" y="408" width="53" height="24" rx="3" fill="#2f5a7a"/>
+    <rect x="724" y="408" width="53" height="24" rx="3" fill="#6a5a2a"/>
+    <!-- lokomotiva -->
+    <path d="M781 432 L781 412 L812 412 L812 404 L820 404 L820 412 L834 412 L834 432 Z" fill="#202020" stroke="#d9b37a" stroke-width="1.5"/>
+    <g fill="#111" stroke="#c9b08a" stroke-width="1">
+      <circle cx="624" cy="433" r="4"/><circle cx="657" cy="433" r="4"/>
+      <circle cx="679" cy="433" r="4"/><circle cx="712" cy="433" r="4"/>
+      <circle cx="734" cy="433" r="4"/><circle cx="767" cy="433" r="4"/>
+      <circle cx="790" cy="433" r="4"/><circle cx="806" cy="433" r="5"/><circle cx="824" cy="433" r="5"/>
+    </g>
+  </g>
+  <!-- konečná (sloupec 11) -->
+  <line x1="1062" y1="372" x2="1062" y2="448" stroke="#e0a050" stroke-width="4"/>
+  <text x="1086" y="410" font-family="Arial, sans-serif" font-size="12" font-weight="bold" fill="#e0a050" text-anchor="middle" transform="rotate(90 1086 410)">KONEČNÁ</text>
+
+  <!-- popisky pásu -->
+  <g font-size="18" fill="#f0d9a8">
+    <text x="400" y="478">↑ balíček vagonů</text>
+    <text x="470" y="500">3 sloupce pro čekající vagony (vlevo od 1. stanice)</text>
+  </g>
+
+  <!-- Balíčky uprostřed: vrch plného balíčku y 455 -->
+  <g stroke="#d9b37a" stroke-width="2">
+    <rect x="821" y="465" width="98" height="150" rx="6" fill="#7a3624"/>
+    <rect x="1001" y="465" width="98" height="150" rx="6" fill="#efe2c4"/>
+    <rect x="1121" y="465" width="98" height="150" rx="6" fill="#40566a"/>
+    <rect x="1231" y="465" width="98" height="150" rx="6" fill="#efe2c4"/>
+    <rect x="1336" y="465" width="98" height="150" rx="6" fill="#8a6a20"/>
+  </g>
+  <g font-size="17" text-anchor="middle" fill="#2a1608">
+    <text x="870" y="545" fill="#f0d9a8">balíček</text><text x="1050" y="545">odhoz</text>
+    <text x="1170" y="545" fill="#f0d9a8">HN</text><text x="1280" y="545">událost</text>
+    <text x="1385" y="545" fill="#f0d9a8">vybavení</text>
+  </g>
+
+  <!-- Moje zóna -->
+  <g fill="#5a3f27" stroke="#8a6a48" stroke-width="2">
+    <rect x="300" y="690" width="460" height="370" rx="10"/>
+    <rect x="791" y="880" width="117" height="180" rx="6"/>
+    <rect x="991" y="880" width="117" height="180" rx="6"/>
+    <rect x="1150" y="880" width="740" height="180" rx="10"/>
+  </g>
+  <g fill="#c9b08a" font-size="22" text-anchor="middle">
+    <text x="530" y="880">můj stůl (2 řady)</text><text x="850" y="975">role</text><text x="1050" y="975">životy</text>
+    <text x="1520" y="975">moje ruka</text>
+  </g>
+  <g stroke="#d9b37a" stroke-width="2" fill="#6b4a2f">
+    <rect x="690" y="769" width="260" height="62" rx="8"/>
+    <rect x="1140" y="769" width="360" height="62" rx="8"/>
+    <rect x="1150" y="695" width="340" height="62" rx="8" fill="#3d5a2a"/>
+  </g>
+  <g fill="#f0d9a8" font-size="20" text-anchor="middle" font-family="Arial, sans-serif">
+    <text x="820" y="807">UKONČIT TAH</text><text x="1320" y="807">schopnost</text>
+    <text x="1320" y="733">🚂 VLAK (okno)</text>
+  </g>
+</svg>
