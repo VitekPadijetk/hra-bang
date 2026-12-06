@@ -318,13 +318,12 @@ function _menuSoonCard(e) {
         `<span class="bu-check-hint">${e.hint}</span></span></button>`;
 }
 
-// `opts.soonToggle` (jen debug hra S16): chystaná rozšíření jdou zapnout, ať se dá
-// zkoušet rozpracovaná fáze, než karta v menu přestane být „již brzy".
+// `opts.soonToggle` (jen debug hra S16): chystaná rozšíření s kostrou v kódu (`e.debug`)
+// jdou zapnout, ať se dá zkoušet rozpracovaná fáze, než karta v menu přestane být „již brzy".
 function _menuExpansionGrid(act, exps, opts = {}) {
-    const soon = opts.soonToggle
-        ? MENU_EXPANSIONS_SOON.map(e => _menuCheck('bu-check', act, e.key, e.label,
-            e.hint + ' · rozpracované, jen debug', !!exps[e.key]))
-        : MENU_EXPANSIONS_SOON.map(_menuSoonCard);
+    const soon = MENU_EXPANSIONS_SOON.map(e => (opts.soonToggle && e.debug)
+        ? _menuCheck('bu-check', act, e.key, e.label, e.hint + ' · rozpracované, jen debug', !!exps[e.key])
+        : _menuSoonCard(e));
     return '<div class="bu-checks">' +
         MENU_EXPANSIONS.map(e => _menuCheck('bu-check', act, e.key, e.label, e.hint, !!exps[e.key])).join('') +
         soon.join('') +

@@ -89,8 +89,14 @@ const MENU_EXPANSIONS = [
 // Rozšíření, která se teprve chystají – v mřížce leží jako neklikatelná karta „již brzy".
 // Schválně MIMO MENU_EXPANSIONS: do emptyExpansions() ani do options.expansions, které čte
 // server, se tak nedostanou. Až rozšíření půjde zapnout, přestěhuje se o řádek výš.
-// (Teď žádné – Ozbrojení a nebezpeční se v A1 přestěhovalo výš.)
-const MENU_EXPANSIONS_SOON = [];
+// `debug: true` = rozšíření už má v kódu aspoň kostru, takže ho debug hra (S16) nabídne
+// k zapnutí; bez příznaku je „již brzy" i tam (server by klíč stejně zahodil).
+const MENU_EXPANSIONS_SOON = [
+    // Plán: docs/vlakova-loupez-plan.md.
+    { key: 'vlakova_loupez', label: 'Velká vlaková loupež', hint: 'Vlak projíždí stanicemi; 16 vagonů, 16 karet a 8 postav' },
+    // Bonusové postavy Dynamite Boxu čekají tady (docs/udoli-stinu-plan.md, příloha A).
+    { key: 'nejhledanejsi', label: 'Nejhledanější', hint: '5 bonusových postav: Annie Versary, Emiliano a tři z Dynamite Boxu' },
+];
 
 // Výchozí (všechna vypnutá) sada příznaků rozšíření – pro všechny obrazovky i reset po založení.
 function emptyExpansions() {

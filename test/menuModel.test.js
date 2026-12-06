@@ -87,6 +87,15 @@ test('MENU_EXPANSIONS_SOON: chystané rozšíření se nedá zapnout ani poslat 
     assert.ok(M.MENU_EXPANSIONS_SOON.every(x => x.label && x.hint));
 });
 
+test('MENU_EXPANSIONS_SOON: Velká vlaková loupež a Nejhledanější zatím bez kostry', () => {
+    // Bez `debug` je karta „již brzy" i v debug hře – v kódu zatím nic není.
+    for (const k of ['vlakova_loupez', 'nejhledanejsi']) {
+        const e = M.MENU_EXPANSIONS_SOON.find(x => x.key === k);
+        assert.ok(e, k);
+        assert.ok(!e.debug, `${k} nemá kostru, debug hra ho nesmí nabízet`);
+    }
+});
+
 test('přibalené karty: jen High Noon bez Fistfulu', () => {
     assert.equal(M.hnExtraVisible({ high_noon: true }), true);
     assert.equal(M.hnExtraVisible({ high_noon: true, fistful: true }), false);
