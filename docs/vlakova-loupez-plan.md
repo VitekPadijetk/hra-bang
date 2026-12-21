@@ -412,7 +412,7 @@ Hráč si v nastavení volí, jak se vlak (a obchod Zlaté horečky) ukáže:
 | Varianta | Co je na stole | Cena |
 |---|---|---|
 | **A. Celý stůl** (výchozí na PC) | všechno jako ve fyzické hře: **řada karet stanic a pod ní řada karet vlaku** (lokomotiva + vagony, celé karty), vedle **obchod Zlaté horečky** (rub + 3 nabídky lícem nahoru) | celá scéna se rovnoměrně zmenší, a to tím víc, čím víc toho v pásu je (tabulka níž) |
-| **B. Kompaktní** (výchozí a jediná na mobilu) | souvislý pás z ořezů karet vlaku, tlačítka **„🚂 VLAK"** a **„💰 OBCHOD"**, celé karty v překryvném okně | nic se nezmenšuje |
+| **B. Kompaktní** (výchozí na mobilu) | souvislý pás z ořezů karet vlaku, tlačítka **„🚂 VLAK"** a **„💰 OBCHOD"**, celé karty v překryvném okně | nic se nezmenšuje |
 
 Nastavení je **čistě zobrazovací a osobní**: pravidla ani server se ho netýkají, každý
 hráč u stolu může mít jiné. Ukládá se jako `bangTableMode` (`'full'` | `'compact'`)
@@ -540,9 +540,14 @@ stanic (`animateCardFlip` ve vlně). Nákup v obchodě letí z políčka nabídk
 přijede z rubu balíčku vybavení s překlopením. Všechny pozice berou animace z
 `tableBand`/`trainSlots`, takže kód je pro obě varianty jeden.
 
-**Mobil:** režim A se tam nenabízí. Kompaktní řada soupeřů (y 12–440) se zmenšovat
-nedá, protože už teď je na hraně čitelnosti, a stůl na telefonu by po oddálení o 0,82
-nebyl k použití. Volba se na mobilu v nastavení ukáže zašedlá s vysvětlením.
+**Mobil:** režim A jde zapnout i tam, jen není výchozí. Na mobilu je to dokonce
+jednodušší: soupeři sedí v jedné kompaktní řadě nahoře (y 12–440), takže se posune
+**celá řada** a pás vznikne mezi ní a balíčky (vrch 455) přes celou šířku jeviště, i při
+4 hráčích. Pás potřebuje ~260 px a volných je jen 15, takže `D ≈ 255` a scéna se oddálí
+asi na **0,81**. Na telefonu je to znát (karty soupeřů jsou na mobilu už tak malé). Proto
+u volby v nastavení stojí poznámka „na malém displeji budou karty drobné – celé je ukáže
+podržení prstu". Ruka (y 962, měřítko 0,46) se oddálí stejně jako všechno ostatní, takže
+zůstane největší věcí na obrazovce.
 
 **Pořadí:** mechanismus režimu A **nezávisí na vlaku**. Dá se postavit a vyzkoušet
 předem na obchodu Zlaté horečky, který ve hře už je (fáze S0–S1, §8). Vlak pak do
@@ -999,7 +1004,7 @@ sejmutí, pak flip lokomotivy na pásu.
 | `test/gtr.chars.test.js` | 8 postav |
 | `test/gtr.load.test.js` | zátěž: hra jen botů 3–8 hráčů, samo i se vším, invariant „vagon nikdy v ruce ani v odhozu" po každé akci, vlak vždy ≤ 3 vagony a `pos ≤ N` mimo rozjetou konečnou; vlastní soubor kvůli paralelnímu běhu (vzor `test/vos.load.test.js`) |
 | `test/positions.test.js` | `trainStrip`, `trainWidget`, `trainOverlay` (§2.13 B) |
-| `test/tableBand.test.js` | režim A (§2.13 A): `tableBand` pro 3–8 hráčů × {nic, obchod, vlak, vlak + obchod} × pět variant jeviště. Invarianty: pás minul posunutou horní skupinu, dolní soupeře, řadu balíčků (i High Noon + Fistful + Divoký západ vedle sebe), zásobu žetonů, řadu Pokeru a hokynářství; s `D = 0` je rozložení **identické** s dnešním (porovnání všech pozic); posunuli se právě soupeři s kotvou nad 400; `computeStage` nejdřív spotřebuje volné `dy`; nic nevyčuhuje z jeviště |
+| `test/tableBand.test.js` | režim A (§2.13 A): `tableBand` pro 3–8 hráčů × {nic, obchod, vlak, vlak + obchod} × pět variant jeviště × oba profily (desktop i mobil). Invarianty: pás minul posunutou horní skupinu, dolní soupeře, řadu balíčků (i High Noon + Fistful + Divoký západ vedle sebe), zásobu žetonů, řadu Pokeru a hokynářství; s `D = 0` je rozložení **identické** s dnešním (porovnání všech pozic); posunuli se právě soupeři s kotvou nad 400; `computeStage` nejdřív spotřebuje volné `dy`; nic nevyčuhuje z jeviště |
 | `test/server.*.test.js` | guard, akce, redakce, počet eventů |
 
 Hru stavět ručně (`mkGame`/`mkCard`). Pro deterministický vlak nastavit `gtrStations`,
@@ -1011,7 +1016,7 @@ Hru stavět ručně (`mkGame`/`mkCard`). Pro deterministický vlak nastavit `gtr
 
 | Fáze | Obsah | Hratelné |
 |---|---|---|
-| **S0 celý stůl: mechanismus** (nezávislé na vlaku, jde udělat hned) | nastavení `bangTableMode` (menu Nastavení + ☰, zašedlé na mobilu), `tableBand`, `computeStage(…, extraTop)`, `_tableShift` v positions.js, `eventStack: 'horizontal'` v režimu A, audit pevných `y < 400`, přepočet při změně klíče `(režim, hráči, rozšíření)`, `test/tableBand.test.js` | ve hře beze změny (pás je prázdný, `D = 0`) |
+| **S0 celý stůl: mechanismus** (nezávislé na vlaku, jde udělat hned) | nastavení `bangTableMode` (menu Nastavení + ☰; na mobilu s poznámkou o drobných kartách), `tableBand`, `computeStage(…, extraTop)`, `_tableShift` v positions.js, `eventStack: 'horizontal'` v režimu A, audit pevných `y < 400`, přepočet při změně klíče `(režim, hráči, rozšíření)`, `test/tableBand.test.js` | ve hře beze změny (pás je prázdný, `D = 0`) |
 | **S1 celý stůl: obchod Zlaté horečky** | 3 nabídky + rub v pásu, `gearBuyClick` sdílený s oknem, animace nákupu z políčka nabídky, tlačítko „💰 OBCHOD" v režimu B; **prosba o ověření v prohlížeči** (oddálení, posun horních soupeřů, intro) | Zlatá horečka hratelná v obou režimech |
 | **V0 kostra** | data, `CardType`, postavy jako jmenovky, zapnutí (`debug: true` v `MENU_EXPANSIONS_SOON`), mixin + zrcadlo, stav vlaku, setup, `Deck` (balíček vagonů, přesměrování odhozu), posun na začátku šerifova tahu, konečná **jen s restartem** (bez efektu), režim A: řada stanic a řada vlaku v pásu; režim B: pás z ořezů + tabulka (obojí statické, bez animací), loader se štítky, redakce | debug: vlak jezdí |
 | **V1 braní** | `gtr_take`, platba, posun zdarma, limit, doplňování, „nikdy do ruky", trvalé vagony, platební lišta (režim A) a okno „Vlak" (režim B) nad jednou komponentou, animace `gtr_advance`/`gtr_take`/`gtr_to_rail_deck`, bot bere vagony, kronika | debug: vagony se berou |
@@ -1034,7 +1039,6 @@ a push, a po renderu prosba o ověření v prohlížeči.
 - **Zmenšování jednotlivých prvků** v režimu A – oddaluje se celá scéna jedním poměrem
   (§2.13 A). Zmenšovat zvlášť soupeře, ruku nebo tlačítka by rozbilo invarianty
   rozložení a měřítka animací (`startScale`/`endScale`).
-- **Režim A na mobilu** – kompaktní řada soupeřů zmenšovat nejde (§2.13 A).
 - **Kouř, záblesky, zvuk pískání** – úroveň animací zůstává jako dosud (posun, otočení,
   překlopení).
 - **Mezinárodní jména stanic** – platí česká (data je nesou jako `nameEn` jen pro
@@ -1070,9 +1074,9 @@ a push, a po renderu prosba o ověření v prohlížeči.
 | **R20** | Pokladna / Jimmy Texas a Expresní vůz | Přerušený tah **je konec tahu**, líznou si | „Na konci svého tahu" |
 | **R21** | Výchozí stav okna „Vlak" (režim B) | Otevírá se **jen na vyžádání** (klik, tlačítko). Na konečné (šance vzít vagon) **samo**. V režimu A se místo okna ukáže platební lišta nad pásem | Ve vlastním tahu se většinou hraje jinak. Na konečné je to jediná otázka, kterou hra klade |
 | **R22** | Kde žije nastavení „Stůl" | **Osobní, v localStorage** (`bangTableMode`), ne v nastavení místnosti | Mění jen zobrazení. Každý hráč může mít jiný monitor |
-| **R23** | Výchozí hodnota | **PC: celý stůl (A), mobil: kompaktní (B)**; na mobilu se A nenabízí | Uživatel chce „jako ve skutečnosti". Na mobilu by oddálená scéna nebyla k použití |
+| **R23** | Výchozí hodnota | **PC: celý stůl (A), mobil: kompaktní (B)**; na mobilu jde A zapnout ručně | Uživatel chce „jako ve skutečnosti". Na telefonu je oddálená scéna drobná, takže tam je A jen na přání (rozhodl uživatel) |
 | **R24** | Jak se v režimu A zmenšuje | **Celá scéna jedním poměrem** (vyšší jeviště), žádné zmenšování jednotlivých prvků | Platí dál všechny invarianty rozložení, měřítka animací i zoom. Mění se jediné číslo |
-| **R25** | Co se v režimu A posune | **Soupeři s kotvou nad y 400 jako celek**. Balíčky událostí High Noon + Fistful se řadí vedle sebe | Rovný řez stolem nejde (měřeno, §2.13 A). Posun po místech u stolu je jedno místo v kódu |
+| **R25** | Co se v režimu A posune | **Soupeři s kotvou nad y 400 jako celek** (na mobilu celá kompaktní řada). Balíčky událostí High Noon + Fistful se řadí vedle sebe | Rovný řez stolem nejde (měřeno, §2.13 A). Posun po místech u stolu je jedno místo v kódu |
 | **R26** | Platí režim A i pro Zlatou horečku bez vlaku | **Ano**, a staví se jako první (S0–S1) | Mechanismus je stejný a jde vyzkoušet hned, bez assetů vlaku |
 
 ### Uživatel
