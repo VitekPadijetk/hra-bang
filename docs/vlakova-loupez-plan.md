@@ -405,7 +405,157 @@ konci tahu odhodí ruku, odchází ze hry ztrátou karty, bez odměny a bez Vult
 `redactState` v [server/rooms.js](../server/rooms.js) + test v `test/server.rooms.test.js`
 (vzor redakce `gearDeck`).
 
-### 2.13 Vzhled na stole: rozložení
+### 2.13 Vzhled na stole: dvě varianty (nastavení „Stůl")
+
+Hráč si v nastavení volí, jak se vlak (a obchod Zlaté horečky) ukáže:
+
+| Varianta | Co je na stole | Cena |
+|---|---|---|
+| **A. Celý stůl** (výchozí na PC) | všechno jako ve fyzické hře: **řada karet stanic a pod ní řada karet vlaku** (lokomotiva + vagony, celé karty), vedle **obchod Zlaté horečky** (rub + 3 nabídky lícem nahoru) | celá scéna se rovnoměrně zmenší, a to tím víc, čím víc toho v pásu je (tabulka níž) |
+| **B. Kompaktní** (výchozí a jediná na mobilu) | souvislý pás z ořezů karet vlaku, tlačítka **„🚂 VLAK"** a **„💰 OBCHOD"**, celé karty v překryvném okně | nic se nezmenšuje |
+
+Nastavení je **čistě zobrazovací a osobní**: pravidla ani server se ho netýkají, každý
+hráč u stolu může mít jiné. Ukládá se jako `bangTableMode` (`'full'` | `'compact'`)
+v localStorage, stejně jako přepínač PC/mobil (`bangUiMode`). Přepnout jde v menu
+Nastavení i za hry v herním menu ☰. Přepíná se za běhu jako `setUiMode` (game.js):
+`applyStage()` → přepočet jeviště a `renderUI()`.
+
+#### A. Celý stůl
+
+**Princip: pás uprostřed stolu, horní polovina se odsune, celek se oddálí.** Nic se
+nezmenšuje zvlášť. Jeviště jen naroste o výšku `D`, kterou pás potřebuje, a kamera ho
+celé zobrazí. Všechno ostatní se tak zmenší jedním poměrem `1080 / (1080 + D)`: soupeři,
+moje zóna, balíčky, tlačítka, texty. Všechny dnešní invarianty rozložení i animace
+zůstávají v platnosti, protože se pracuje pořád ve stejných souřadnicích.
+
+**Kde jde stolem řez.** Ověřeno skriptem nad skutečnými pozicemi (desktop 16:9, soupeři
+s plnou rukou, 6 kartami na stole a 5 životy, 3–8 hráčů):
+
+- **Rovný vodorovný řez nejde.** Desky bočních soupeřů leží na výšku přes y 290–415,
+  takže by je každá přímka přeťala.
+- **Jde ale posun po celých místech u stolu:** soupeři s kotvou nad y 400 (všichni horní
+  a u 5–8 hráčů i horní boční) se posunou o `D` nahoru **jako celek**, se vším, co k nim
+  patří (stůl, ruka, portrét, životy, jmenovka). Ostatní zůstanou. Protože se posouvá
+  kotva, stačí na to jedno místo v `positions.js` (`_stretchAnchors` / nová
+  `_tableShift(anchor)`), ze kterého se odvozuje všechno ostatní.
+
+| Hráčů | Horní skupina končí na | Dolní skupina a balíčky začínají na | Šířka pásu |
+|---|---|---|---|
+| 3 | 363 | 455 (balíček) | **celé jeviště** (oba soupeři sedí nahoře) |
+| 4 | 363 | 455 (balíček) | **jen mezi bočními soupeři, x ≈ 400–1520** (sedí v půli výšky, y 326–900) |
+| 5 | 363 | 420 (portrét dolního bočního) | celé jeviště |
+| 6–7 | 407 (portrét horního bočního) | 445 | celé jeviště |
+| 8 | 396 | 456 | celé jeviště |
+
+Balíčky událostí High Noon + Fistful srovnané nad sebou mají vrch už na y 370, takže by
+pás uprostřed přetnuly. V režimu A se proto **řadí vedle sebe** (`eventStack:
+'horizontal'`, stejně jako dnes na mobilu): Fistful vlevo od dobíracího balíčku, Divoký
+západ o krok dál. Celá řada balíčků pak začíná na y 455.
+
+**Co je v pásu** (karty na výšku v měřítku balíčku `scaleDeck` 0,30, tj. 97 × 150 px,
+sloupec 105 px):
+
+```
+  pás vlaku (N + 5 sloupců)                                                  obchod (4 sloupce)
+  ┌────┬────┬────┬────┬────┬────┬────┬────┬────┬────┬────┬────┬────┐  ┌────┬────┬────┬────┐
+  │    │    │    │    │STAN│STAN│STAN│STAN│STAN│STAN│STAN│STAN│ ┃  │  │    │    │    │    │
+  │    │    │    │    │ 1  │ 2  │ 3  │ 4  │ 5  │ 6  │ 7  │ 8  │ ┃K │  │    │NAB.│NAB.│NAB.│
+  │rub │čeká│čeká│čeká├────┼────┼────┼────┤    │    │    │    │ ┃O │  │ rub│ 1  │ 2  │ 3  │
+  │vag.│    │    │    │VAG │VAG │VAG │LOKO│    │    │    │    │ ┃N │  │vyb.│    │    │    │
+  │    │    │    │    │    │    │    │    │    │    │    │    │ ┃E │  │    │    │    │    │
+  └────┴────┴────┴────┴────┴────┴────┴────┴────┴────┴────┴────┴────┘  └────┴────┴────┴────┘
+   řada stanic nahoře; řada vlaku o 100 px níž, takže vagon překryje spodní třetinu stanice
+   (cena v horní části karty stanice zůstane vidět, jako ve fyzické hře)
+```
+
+- **Výška pásu:** stanice 150 + posun řady vlaku 100 + popisky ≈ **260 px**.
+- **Šířka:** vlak má `N + 5` sloupců (balíček vagonů, 3 čekající, N stanic, konečná), tedy
+  8 hráčů 13 × 105 = 1365 px. Obchod má 4 sloupce + mezeru ≈ 450 px. Dohromady 1815 px:
+  vejde se to vedle sebe do 1880 px šířky jeviště.
+- **4 hráči** (pás jen ~1120 px): vlak sám se vejde (9 sloupců, 945 px). S obchodem vedle
+  ne, takže se oba zúží na měřítko ~0,23. Stohovat je pod sebe by stálo dalších 170 px
+  výšky a oddálilo by to celou scénu víc, než zúžení zmenší karty v pásu.
+- **Jen obchod** (Zlatá horečka bez vlaku): pás vysoký ~170 px. **Nic z toho:** `D = 0`
+  a stůl je pixelově dnešní.
+
+**Výsledné oddálení scény** (desktop 16:9, odhad z měření; přesná čísla dá geometrie
+`tableBand` a hlídá je test):
+
+| V pásu je | 3 hráči | 4 hráči | 5–8 hráčů |
+|---|---|---|---|
+| nic | 1,00 | 1,00 | 1,00 |
+| obchod | ~0,93 | ~0,93 | ~0,90 |
+| vlak | ~0,86 | ~0,86 | ~0,82 |
+| vlak + obchod | ~0,86 | ~0,90 (karty pásu 0,23) | ~0,82 |
+
+Při 0,82 má karta soupeře na monitoru 1080p asi 72 px místo dnešních 88. Podržení
+kurzoru (`startCardZoom`) ukáže kteroukoli kartu celou, takže čitelnost textu karty
+neutrpí. **Na vyšších displejích (16:10, 4:3) je nahoře a dole volné místo už dnes**
+(`computeStage` dává `dy`). Pás ho spotřebuje dřív, než začne scénu zmenšovat. Na 16:10
+(jeviště 1920 × 1200) je volných 120 px, takže se scéna oddálí jen o zbytek `D − 120`.
+Na 4:3 (1920 × 1440) se pás vejde celý a nic se nezmenší.
+
+**Jak se to postaví (vše čisté, v `core/layout.js`, testovatelné v Node):**
+
+- `tableBand(L, total, content)` → `{ D, rect, cols, trainScale, train: {...}, shop: {...} }`.
+  `content` = `{ train: N | 0, shop: bool }`. Vrací `D = 0`, když se nic nekreslí nebo
+  když je režim B.
+- `computeStage(vw, vh, extraTop = 0)`: návrhová výška je
+  `max(1080 + D, výška z poměru stran)`. Volné místo, které jeviště na vyšším displeji
+  má už dnes, se tak použije jako první. Horní okraj leží o `D` výš (`top − D`), dolní
+  zůstává. Kamera (applyStage v game.js) centruje na střed nové výšky.
+- `_tableShift(anchor)` v `positions.js`: kotva s `y < 400` dostane `y − D`. Všechny
+  pozice soupeře (stůl, ruka, portrét, životy, statusy, mrtvá role, Greygory, vybavení,
+  Lucky Duke) se odvozují od kotvy, takže se posunou samy.
+- **Audit pevných `y < 400`**, které nejsou soupeři (bannery fáze, info o kole, tlačítka
+  u horního okraje, intro): co se má držet horního okraje, se přepíše na
+  `stageTop() + offset`. Ostatní zůstává. Seznam vznikne grepem v rámci fáze S0.
+- `D` závisí na počtu hráčů a zapnutých rozšířeních. `applyStage()` se proto volá i tehdy,
+  když `room_update` změní klíč `(tableMode, total, gtr, zlata_horecka)`, typicky na
+  začátku hry a při další hře. Uprostřed hry se `D` nemění: vyřazený hráč místo
+  u stolu drží.
+- Intro cinematika drží pozice jako hotové souřadnice → po přepnutí režimu
+  `_introRelayoutPlaced()` (jako u `setUiMode`).
+- **Hokynářství zvedá balíčky o 120 px (`storeLift`), tedy přímo do pásu.** Celý pás
+  (vlak i obchod) proto po dobu cinematiky zprůhlední, stejně jako pás v režimu B (tween
+  souběžný s `animatePileLift`). Hlídá to invariant v `test/tableBand.test.js`: zvednutá
+  řada balíčků smí pás překrýt jen tehdy, když je pás skrytý.
+
+**Ovládání v režimu A (bez okna):**
+
+- **Vagon:** klik na zaplatitelný vagon (zelený obrys, jen u `!App.blockInput`) ho zvedne
+  a nad pásem se ukáže **platební lišta**. Je to tatáž komponenta jako spodek okna
+  „Vlak" z režimu B, jen ukotvená nad pásem: čím se dá zaplatit, „+ POSUNOUT ZDARMA"
+  s náhledem posunu a „ZRUŠIT". Platit jde i klikem rovnou na zvýrazněnou kartu v ruce.
+- **Obchod:** klik na nabídku = koupit. Nekoupitelná je zašedlá a důvod
+  (`gearBuyReason`) se ukáže v tooltipu. Nákupní logika se z `renderGearShopOverlay`
+  vytáhne do sdíleného `gearBuyClick(card)`, ať ji volají obě varianty.
+- Okno „Vlak" ani okno obchodu se v režimu A neotevírají (není co ukázat navíc).
+  Vodojem, Sancho, Benny, Vagon duchů a Plošinový vůz fungují stejně, jen se kliká
+  rovnou do pásu.
+
+**Animace v režimu A** (§2.15) jsou tytéž události, jen s jinými souřadnicemi. Odpadá
+krok „ořez se zvětší v celou kartu", karta už celá je. `gtr_restart` překlopí celé karty
+stanic (`animateCardFlip` ve vlně). Nákup v obchodě letí z políčka nabídky a nová nabídka
+přijede z rubu balíčku vybavení s překlopením. Všechny pozice berou animace z
+`tableBand`/`trainSlots`, takže kód je pro obě varianty jeden.
+
+**Mobil:** režim A se tam nenabízí. Kompaktní řada soupeřů (y 12–440) se zmenšovat
+nedá, protože už teď je na hraně čitelnosti, a stůl na telefonu by po oddálení o 0,82
+nebyl k použití. Volba se na mobilu v nastavení ukáže zašedlá s vysvětlením.
+
+**Pořadí:** mechanismus režimu A **nezávisí na vlaku**. Dá se postavit a vyzkoušet
+předem na obchodu Zlaté horečky, který ve hře už je (fáze S0–S1, §8). Vlak pak do
+hotového pásu jen přibude.
+
+Schéma: [`docs/vlakova-loupez-stul-cely.svg`](vlakova-loupez-stul-cely.svg) (8 hráčů,
+vlak + obchod).
+
+#### B. Kompaktní stůl (hybrid)
+
+Dosavadní návrh: pás z ořezů, mobilní tabulka a okno „Vlak". Navíc jsou tu **tlačítka
+„🚂 VLAK" a „💰 OBCHOD"** na levém konci pásu (na mobilu v tabulce). Dnes se obchod otevírá
+jen klikem na rub balíčku vybavení. To zůstane, tlačítko ho jen zviditelní.
 
 **Co je k dispozici.** Ověřeno skriptem nad `tableRects` z `test/positions.test.js`
 (soupeři s plným stolem i rukou, 3–8 hráčů, všechny tři balíčky událostí, obchod Zlaté
@@ -442,7 +592,7 @@ Ořez artu stanice by byl při 55 px nečitelný.
  y 465               [balíček] [odhoz]      [HN rub] [HN akt.] [vybavení]
 ```
 
-Celý stůl se 8 hráči a vlakem uprostřed hry (lokomotiva pod 4. stanicí) je ve schématu
+Stůl režimu B s 8 hráči a vlakem uprostřed hry (lokomotiva pod 4. stanicí) je ve schématu
 [`docs/vlakova-loupez-stul.svg`](vlakova-loupez-stul.svg). Pás vlaku, volné místo a balíčky
 jsou tam ve skutečných souřadnicích, obrysy soupeřů jen přibližně.
 
@@ -848,7 +998,8 @@ sejmutí, pak flip lokomotivy na pásu.
 | `test/gtr.cards.test.js` | každá hrací karta; „nejdřív doběhne efekt" (Suzy platí stanici poslední kartou → 1 líznutí po vzetí; Odškodnění po krádeži) |
 | `test/gtr.chars.test.js` | 8 postav |
 | `test/gtr.load.test.js` | zátěž: hra jen botů 3–8 hráčů, samo i se vším, invariant „vagon nikdy v ruce ani v odhozu" po každé akci, vlak vždy ≤ 3 vagony a `pos ≤ N` mimo rozjetou konečnou; vlastní soubor kvůli paralelnímu běhu (vzor `test/vos.load.test.js`) |
-| `test/positions.test.js` | `trainStrip`, `trainWidget`, `trainOverlay` (§2.13) |
+| `test/positions.test.js` | `trainStrip`, `trainWidget`, `trainOverlay` (§2.13 B) |
+| `test/tableBand.test.js` | režim A (§2.13 A): `tableBand` pro 3–8 hráčů × {nic, obchod, vlak, vlak + obchod} × pět variant jeviště. Invarianty: pás minul posunutou horní skupinu, dolní soupeře, řadu balíčků (i High Noon + Fistful + Divoký západ vedle sebe), zásobu žetonů, řadu Pokeru a hokynářství; s `D = 0` je rozložení **identické** s dnešním (porovnání všech pozic); posunuli se právě soupeři s kotvou nad 400; `computeStage` nejdřív spotřebuje volné `dy`; nic nevyčuhuje z jeviště |
 | `test/server.*.test.js` | guard, akce, redakce, počet eventů |
 
 Hru stavět ručně (`mkGame`/`mkCard`). Pro deterministický vlak nastavit `gtrStations`,
@@ -860,8 +1011,10 @@ Hru stavět ručně (`mkGame`/`mkCard`). Pro deterministický vlak nastavit `gtr
 
 | Fáze | Obsah | Hratelné |
 |---|---|---|
-| **V0 kostra** | data, `CardType`, postavy jako jmenovky, zapnutí (`debug: true` v `MENU_EXPANSIONS_SOON`), mixin + zrcadlo, stav vlaku, setup, `Deck` (balíček vagonů, přesměrování odhozu), posun na začátku šerifova tahu, konečná **jen s restartem** (bez efektu), pás + tabulka (statické, bez animací), loader se štítky, redakce | debug: vlak jezdí |
-| **V1 braní** | `gtr_take`, platba, posun zdarma, limit, doplňování, „nikdy do ruky", trvalé vagony, okno „Vlak", animace `gtr_advance`/`gtr_take`/`gtr_to_rail_deck`, bot bere vagony, kronika | debug: vagony se berou |
+| **S0 celý stůl: mechanismus** (nezávislé na vlaku, jde udělat hned) | nastavení `bangTableMode` (menu Nastavení + ☰, zašedlé na mobilu), `tableBand`, `computeStage(…, extraTop)`, `_tableShift` v positions.js, `eventStack: 'horizontal'` v režimu A, audit pevných `y < 400`, přepočet při změně klíče `(režim, hráči, rozšíření)`, `test/tableBand.test.js` | ve hře beze změny (pás je prázdný, `D = 0`) |
+| **S1 celý stůl: obchod Zlaté horečky** | 3 nabídky + rub v pásu, `gearBuyClick` sdílený s oknem, animace nákupu z políčka nabídky, tlačítko „💰 OBCHOD" v režimu B; **prosba o ověření v prohlížeči** (oddálení, posun horních soupeřů, intro) | Zlatá horečka hratelná v obou režimech |
+| **V0 kostra** | data, `CardType`, postavy jako jmenovky, zapnutí (`debug: true` v `MENU_EXPANSIONS_SOON`), mixin + zrcadlo, stav vlaku, setup, `Deck` (balíček vagonů, přesměrování odhozu), posun na začátku šerifova tahu, konečná **jen s restartem** (bez efektu), režim A: řada stanic a řada vlaku v pásu; režim B: pás z ořezů + tabulka (obojí statické, bez animací), loader se štítky, redakce | debug: vlak jezdí |
+| **V1 braní** | `gtr_take`, platba, posun zdarma, limit, doplňování, „nikdy do ruky", trvalé vagony, platební lišta (režim A) a okno „Vlak" (režim B) nad jednou komponentou, animace `gtr_advance`/`gtr_take`/`gtr_to_rail_deck`, bot bere vagony, kronika | debug: vagony se berou |
 | **V2 konečná** | Ironhorse, Leland (trychtýř `_storeDone`), šance na konečné, odložená výhra, `gtr_eotl_arrive`/`gtr_restart`, Příští stanice, Plnou parou vpřed, Vodojem; **přesun do `MENU_EXPANSIONS`** („rozpracované – vlak, bez většiny karet a postav") | běžná hra |
 | **V3 vagony** | „odhoď" vagony, reakce (Služební, Spací, Zavazadlový), nové fáze, bot | |
 | **V4 Vagon duchů** | sjednocení s Duchem z Údolí stínů | |
@@ -878,8 +1031,10 @@ a push, a po renderu prosba o ověření v prohlížeči.
 ## 9. Co plán vědomě nedělá
 
 - **Prázdnou kartu stanice** (vlastní stanice hráčů) – plán ji nepoužívá.
-- **Celé karty vlaku na stole** – nevejdou se (§2.13). Na stole jsou ořezy, celé karty
-  ukazuje zoom a okno „Vlak".
+- **Zmenšování jednotlivých prvků** v režimu A – oddaluje se celá scéna jedním poměrem
+  (§2.13 A). Zmenšovat zvlášť soupeře, ruku nebo tlačítka by rozbilo invarianty
+  rozložení a měřítka animací (`startScale`/`endScale`).
+- **Režim A na mobilu** – kompaktní řada soupeřů zmenšovat nejde (§2.13 A).
 - **Kouř, záblesky, zvuk pískání** – úroveň animací zůstává jako dosud (posun, otočení,
   překlopení).
 - **Mezinárodní jména stanic** – platí česká (data je nesou jako `nameEn` jen pro
@@ -913,7 +1068,12 @@ a push, a po renderu prosba o ověření v prohlížeči.
 | **R18** | Kam jdou vagony vyřazeného | **Pod balíček vagonů** (`Deck.discard` to udělá sám). Vulture Sam je bere do hry | Pravidla |
 | **R19** | Mapa pod Opuštěným dolem | Kouká na **dobírací balíček** | Doslovně „vrchní 2 karty z balíčku". Důl mění jen to, odkud se líže |
 | **R20** | Pokladna / Jimmy Texas a Expresní vůz | Přerušený tah **je konec tahu**, líznou si | „Na konci svého tahu" |
-| **R21** | Výchozí stav okna „Vlak" | Otevírá se **jen na vyžádání** (klik, tlačítko). Na konečné (šance vzít vagon) **samo** | Ve vlastním tahu se většinou hraje jinak. Na konečné je to jediná otázka, kterou hra klade |
+| **R21** | Výchozí stav okna „Vlak" (režim B) | Otevírá se **jen na vyžádání** (klik, tlačítko). Na konečné (šance vzít vagon) **samo**. V režimu A se místo okna ukáže platební lišta nad pásem | Ve vlastním tahu se většinou hraje jinak. Na konečné je to jediná otázka, kterou hra klade |
+| **R22** | Kde žije nastavení „Stůl" | **Osobní, v localStorage** (`bangTableMode`), ne v nastavení místnosti | Mění jen zobrazení. Každý hráč může mít jiný monitor |
+| **R23** | Výchozí hodnota | **PC: celý stůl (A), mobil: kompaktní (B)**; na mobilu se A nenabízí | Uživatel chce „jako ve skutečnosti". Na mobilu by oddálená scéna nebyla k použití |
+| **R24** | Jak se v režimu A zmenšuje | **Celá scéna jedním poměrem** (vyšší jeviště), žádné zmenšování jednotlivých prvků | Platí dál všechny invarianty rozložení, měřítka animací i zoom. Mění se jediné číslo |
+| **R25** | Co se v režimu A posune | **Soupeři s kotvou nad y 400 jako celek**. Balíčky událostí High Noon + Fistful se řadí vedle sebe | Rovný řez stolem nejde (měřeno, §2.13 A). Posun po místech u stolu je jedno místo v kódu |
+| **R26** | Platí režim A i pro Zlatou horečku bez vlaku | **Ano**, a staví se jako první (S0–S1) | Mechanismus je stejný a jde vyzkoušet hned, bez assetů vlaku |
 
 ### Uživatel
 
