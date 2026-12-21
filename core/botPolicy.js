@@ -2179,7 +2179,12 @@ function _decideBotActionRun(state, myIndex, beliefs) {
                 if (tgt) return { event: 'draw_card', payload: { source: 'opponent_hand', sourceIdx: tgt.idx } };
             }
             // Pat Brennan: místo lízání vezmi hodnotnou kartu ze STOLU nepřítele (zbraň/modrou).
-            if (ds.cardsDrawn === 0 && opts.includes('board')) {
+            // Jen s kartou Bang! v ruce: bez ní mu zbraň ani modrá karta nepomůže a karty
+            // potřebuje z balíčku. Jinak se dva Patové (nebo Pat a Vera Custer, která ho
+            // kopíruje) ve dvou zacyklí: berou si Rev. Carabine pořád dokola, nikdo nelíže
+            // a hra nikdy neskončí (zátěž Dodge City, ~1 hra z 800).
+            if (ds.cardsDrawn === 0 && opts.includes('board') &&
+                me.hand.some(c => playsAsBang(state, me, c))) {
                 const tgt = rankEnemies(state, myIndex, beliefs, false).find(e => {
                     const p = state.players[e.idx];
                     if (henryFires(state, e.idx, myIndex)) return false;

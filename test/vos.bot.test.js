@@ -149,6 +149,7 @@ test('bot Pat Brennan: Henrymu ze stolu nebere, radši z balíčku', () => {
     const mk = (vos) => {
         const g = mkTable({ vos, me: 'Pat Brennan' });
         g.players[1].weapon = new Card(88900, 'Schofield', CardType.WEAPON, 'CLUBS', 'J', { range: 2 });
+        give(g, 0, CardType.BANG, { name: 'Bang!' });   // bez karty Bang! ze stolu nebere vůbec
         g.phase = 'DRAW';
         g.drawPhaseState = { playerIdx: 0, cardsDrawn: 0, cardsNeeded: 2,
                              options: ['deck', 'board'], isStartOfTurn: true, drawId: 1, active: true };

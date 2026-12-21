@@ -40,8 +40,13 @@ test('Údolí stínů (F1): hra jen botů doběhne 3–8 hráčů, samo i se vš
     COMBOS.push({ n: 4, all: true }, { n: 7, all: true }, { n: 5, all: true }, { n: 8, all: true });
 
     const seen = new Set();
+    const MUST_SEE = ['Tomahawk', 'Poslední pivo', 'Chřestýš', 'Odměna', 'Lemat', 'Brokovnice',
+                      'sejmutí Chřestýše', 'odhoz Brokovnice', 'líznutí za Odměnu'];
+    // Odhoz za Brokovnici je vzácný (padne v ~15–25 % her), takže ho 10 her občas minulo
+    // a test náhodně padal (~1 běh ze 40). Chybí-li něco, dohrají se hry navíc, dokud se
+    // to neobjeví – nejvýš 12, pak už je výpadek skutečný (pravděpodobnost náhody ~0,05 %).
     try {
-        COMBOS.forEach(({ n, all }, ci) => {
+        const play = ({ n, all }, ci) => {
             const gs = new GameState();
             gs.cardData = cardData;
             gs.dodgeCityCardData = dodgeCityCardData;
@@ -69,11 +74,14 @@ test('Údolí stínů (F1): hra jen botů doběhne 3–8 hráčů, samo i se vš
             const guard = pumpToWinner(ctx, room);
             assert.ok(gs.winner, `${tag} doběhla (guard=${guard}, phase=${gs.phase})`);
             assert.ok(guard < 8000, `${tag} nebyla patologicky dlouhá (guard=${guard})`);
-        });
+        };
+        COMBOS.forEach(play);
+        for (let extra = 0; extra < 12 && !MUST_SEE.every(w => seen.has(w)); extra++) {
+            play({ n: 3 + (extra % 6), all: false }, COMBOS.length + extra);
+        }
     } finally { ctx.glog.system = origSystem; }
     assert.equal(stalls, 0, 'policy nikdy nepotřebovala nouzovou akci s Údolím stínů');
-    for (const what of ['Tomahawk', 'Poslední pivo', 'Chřestýš', 'Odměna', 'Lemat', 'Brokovnice',
-                        'sejmutí Chřestýše', 'odhoz Brokovnice', 'líznutí za Odměnu']) {
+    for (const what of MUST_SEE) {
         assert.ok(seen.has(what), `v zátěži se ani jednou neobjevilo: ${what}`);
     }
 });

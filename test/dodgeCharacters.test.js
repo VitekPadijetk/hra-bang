@@ -56,6 +56,28 @@ test('Pat Brennan: normální lízání (2 z balíčku) stále funguje', () => {
     assert.equal(g.phase, 'PLAY');
 });
 
+// Zátěž Dodge City (~1 hra z 800): ve dvou zůstali Pat Brennan a Vera Custer, která ho
+// kopíruje, oba bez karty Bang!. Bot vždycky bral soupeři ze stolu Rev. Carabine, takže si
+// ji podávali dokola, nikdo nelízal z balíčku a hra neskončila. Bez karty Bang! se líže.
+test('bot Pat Brennan: bez karty Bang! v ruce líže z balíčku, s ní bere zbraň ze stolu', () => {
+    const { decideBotAction } = require('../core/botPolicy.js');
+    const mk = (withBang) => {
+        const g = mkGame([{ role: 'Renegade', character: 'Pat Brennan' }, { role: 'Sheriff', character: 'Vera Custer' }]);
+        g.players[1].weapon = mkCard(CardType.WEAPON, { id: 820, name: 'Rev. Carabine', props: { range: 4 } });
+        give(g, 0, CardType.MISSED, { name: 'Vedle!' });
+        if (withBang) give(g, 0, CardType.BANG, { name: 'Bang!' });
+        g.startDrawPhase();
+        return g;
+    };
+    const beliefs = { 1: { Sheriff: 1 } };
+    const a = decideBotAction(mk(false), 0, beliefs);
+    assert.equal(a.event, 'draw_card');
+    assert.equal(a.payload.source, 'deck');
+    const b = decideBotAction(mk(true), 0, beliefs);
+    assert.equal(b.payload.source, 'board', 'kontrola: s kartou Bang! zbraň bere');
+    assert.equal(b.payload.area, 'weapon');
+});
+
 // ── Konec tahu / limit ruky ──────────────────────────────────────────────────
 test('Sean Mallory drží až 10 karet (neodhazuje na počet životů)', () => {
     const g = mkGame([{ role: 'Sheriff', character: 'Sean Mallory', health: 3 }, { role: 'Outlaw' }]);
