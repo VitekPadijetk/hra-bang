@@ -9,6 +9,8 @@
 // se tady require-uje i se zrcadly rozšíření, která do něj registrují.
 if (typeof phaseDescriptor === 'undefined' && typeof require === 'function') {
     globalThis.phaseDescriptor = require('./phases.js').phaseDescriptor;
+    // Fáze rozšíření se registrují při načtení jejich zrcadel.
+    require('./highNoon.js'); require('./goldRush.js'); require('./valley.js'); require('./armed.js');
 }
 
 // ── pendingActor — kdo a jaké rozhodnutí hra očekává ─────────────────────────

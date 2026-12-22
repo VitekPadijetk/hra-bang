@@ -464,6 +464,66 @@ function vosRepeatOk(card) {
     return k ? k.lvk : true;
 }
 
+// ── Fáze Údolí stínů – registr fází (core/phases.js) ──
+if ((typeof registerPhase === 'undefined' || typeof phaseActorBy === 'undefined') && typeof require === 'function') {
+    const __ph = require('./phases.js');
+    globalThis.registerPhase = __ph.registerPhase;
+    globalThis.phaseActorBy = __ph.phaseActorBy;
+}
+(function () {
+    const by = phaseActorBy;
+    // Brokovnice: zasažený odhazuje kartu dle své volby. Buntline Special odhazuje stejnou fází.
+    registerPhase('SHOTGUN_DISCARD', {
+        actor: by('pendingShotgun'),
+        text: 'Brokovnice – odhazuje kartu',
+        label: state => state.pendingShotgun?.label ? state.pendingShotgun.label + ' – odhazuje kartu' : 'Brokovnice – odhazuje kartu',
+    });
+    // Limonádový Jim: za cizí Pivo odhodí kartu za +1 život, nebo odmítne.
+    registerPhase('LEMONADE_OFFER', { actor: by('pendingLemonade'), text: 'Limonádový Jim – rozmýšlí, jestli si za kartu doplní život' });
+    // Okno úniku: cíl karty se rozmýšlí, jestli se vyhne (Útěk / Mick, Ms. Abigail).
+    registerPhase('EVADE_OFFER', {
+        actor: by('pendingEvade', 'targetIdx'),
+        text: 'rozmýšlí, jestli se vyhne',
+        label(state) {
+            const pe = state.pendingEvade;
+            if (!pe?.cardName) return this.text;
+            return (pe.abigail ? 'Ms. Abigail – rozmýšlí, jestli ignoruje kartu '
+                               : 'rozmýšlí, jestli se vyhne kartě ') + pe.cardName;
+        },
+    });
+    // Okno záchrany: zachránce se rozmýšlí, jestli zahraje Obětavý skok. KDO to je, vidí
+    // jen on sám (redactState mu jedinému nechá `saverIdx`) – ostatním vyjde null (R4).
+    registerPhase('SAVE_OFFER', {
+        actor: s => s.pendingSave && s.pendingSave.saverIdx != null ? { idx: s.pendingSave.saverIdx } : null,
+        text: 'Obětavý skok – rozmýšlí, jestli zachrání',
+        label(state) {
+            const v = state.players?.[state.pendingSave?.victimIdx];
+            return v ? `Obětavý skok – rozmýšlí, jestli zachrání hráče ${v.name}` : this.text;
+        },
+    });
+    // …a odměna: zachránce volí 2 karty z ruky zachráněného, nebo z balíčku (veřejné).
+    registerPhase('SAVE_REWARD', { actor: by('pendingSaveReward', 'saverIdx'), text: 'Obětavý skok – vybírá odměnu' });
+    // Kolečko voleb: Divoká banda (odhoz), Tornádo (karty pro souseda) a Poker (karta lícem
+    // dolů) vybírají z ruky VŠICHNI NARÁZ (`pendingVosRound.waiting`) – actor vrací prvního
+    // z nich (popisek, log, pauza), celý seznam dává `parallel`.
+    const vosRound = {
+        actor(s) {
+            const idx = s.pendingVosRound ? (s.pendingVosRound.waiting || [])[0] : null;
+            return idx != null ? { idx } : null;
+        },
+        parallel: s => s.pendingVosRound ? (s.pendingVosRound.waiting || []) : null,
+    };
+    registerPhase('BANDIDOS_DISCARD', Object.assign({ text: 'Divoká banda – odhazuje BANG!, nebo 2 karty' }, vosRound));
+    registerPhase('TORNADO_PICK',     Object.assign({ text: 'Tornádo – vybírá karty pro souseda po levici' }, vosRound));
+    registerPhase('POKER_PICK',       Object.assign({ text: 'Poker – vykládá kartu lícem dolů' }, vosRound));
+    // Výběr z vyložených karet Pokeru dělá jen hráč, který Poker zahrál.
+    registerPhase('POKER_TAKE', {
+        actor: s => s.pendingVosRound && s.pendingVosRound.playerIdx != null ? { idx: s.pendingVosRound.playerIdx } : null,
+        text: 'Poker – bere si z vyložených karet',
+    });
+
+})();
+
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = { vosOn, VOS_CARDS_READY, vosReadyCards, VOS_MARK_READY, hasDuchCard, isVosGhost, staysInPlay,
                        VOS_KINDS, vosDorothyOk, vosRepeatOk,

@@ -459,6 +459,36 @@ function gearHeldCard(state) {
     return null;
 }
 
+// ── Fáze Zlaté horečky – registr fází (core/phases.js) ──
+if ((typeof registerPhase === 'undefined' || typeof phaseActorBy === 'undefined') && typeof require === 'function') {
+    const __ph = require('./phases.js');
+    globalThis.registerPhase = __ph.registerPhase;
+    globalThis.phaseActorBy = __ph.phaseActorBy;
+}
+(function () {
+    const by = phaseActorBy;
+    // Hnědé vybavení s volbou (Panák): kupující vybírá, komu efekt patří.
+    registerPhase('GEAR_TARGET', {
+        actor: by('pendingGearTarget'),
+        text: 'vybírá, komu vybavení pomůže',
+        label(state) {
+            const pg = state.pendingGearTarget;
+            // Wanted se vykládá na CIZÍ stůl, takže „komu pomůže" by lhalo.
+            if (pg?.card) return `${pg.cardName} – vybírá, na koho ho zahraje`;
+            // Láhev / Komplic zahraná „jako" jiná karta.
+            if (pg?.mode) return `${pg.cardName} jako ${GEAR_MODE_LABEL[pg.mode] || pg.mode} – vybírá cíl`;
+            return this.text;
+        },
+    });
+    // Josh McCloud si lízl Láhev / Komplice: způsob se volí až teď.
+    registerPhase('GEAR_MODE',     { actor: by('pendingGearMode'),     text: 'vybírá, jak vybavení zahraje' });
+    // Dutch Will: odhoz jedné z právě líznutých karet (fáze 1).
+    registerPhase('DUTCH_DISCARD', { actor: by('pendingDutchDiscard'), text: 'Dutch Will – odhazuje líznutou kartu' });
+    registerPhase('BOOTS_DRAW',    { actor: by('pendingBootsDraw'),    text: 'Boty – líže za zranění' });
+    registerPhase('YTO_DRAW',      { actor: by('pendingYtoDraw'),      text: 'Madam Yto – líže za Pivo' });
+
+})();
+
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = { gearHeldCard, goldRushOn, gearOf, hasGearFor, gearOnFor, gearCostFor, gearJudgeBlocks, gearLawOpts,
                        LUZENA_DISCOUNT, luzenaFree, JACKY_COST, jackyExtraBangs, jackyMurietaOk,

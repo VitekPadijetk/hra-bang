@@ -72,6 +72,32 @@ function judgeBlocksFor(state, card) {
     return !!card.green || !!card.dangerous || JUDGE_BLOCKED_TYPES.includes(card.type);   // + Nebezpečné karty
 }
 
+// ── Fáze High Noonu a A Fistful of Cards – registr fází (core/phases.js) ──
+if ((typeof registerPhase === 'undefined' || typeof phaseActorBy === 'undefined') && typeof require === 'function') {
+    const __ph = require('./phases.js');
+    globalThis.registerPhase = __ph.registerPhase;
+    globalThis.phaseActorBy = __ph.phaseActorBy;
+}
+(function () {
+    const by = phaseActorBy;
+    // High Noon
+    registerPhase('NOON_DAMAGE',    { actor: by('pendingNoonDamage'),  text: 'Pravé poledne – ztrácí život' });
+    registerPhase('HANDCUFFS_SUIT', { actor: by('pendingHandcuffs'),   text: 'Želízka – volí barvu' });
+    registerPhase('NEW_IDENTITY',   { actor: by('pendingNewIdentity'), text: 'Nová identita – rozmýšlí si postavu' });
+
+    // A Fistful of Cards
+    // Claus "The Saint": rozdává po jedné kartě ostatním hráčům.
+    registerPhase('CLAUS_GIVE', {
+        actor: s => s.clausState ? { idx: s.currentPlayerIndex } : null,
+        text: 'Claus the Saint – rozděluje karty',
+    });
+    registerPhase('PEYOTE',           { actor: by('pendingPeyote'),   text: 'Peyote – hádá barvu' });
+    registerPhase('RANCH',            { actor: by('pendingRanch'),    text: 'Ranč – vyměňuje karty' });
+    registerPhase('BLOOD_BROTHERS',   { actor: by('pendingBlood'),    text: 'Pokrevní bratři – rozdává život' });
+    registerPhase('ROULETTE_DISCARD', { actor: by('pendingRoulette'), text: 'Ruská ruleta – odhazuje Vedle!' });
+
+})();
+
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = { eventActive, bangLimitFor, bangBlockedFor, beerBlockedFor, effSuit, suitBlockedFor,
                        boardDeadFor, judgeBlocksFor };

@@ -19,8 +19,13 @@
 //   text            'vybírá postavu'           čekací štítek
 //   label?(state, pa) -> string                štítek podle stavu (jinak `text`)
 //
+// Kde fáze leží: základní hra a Divoký západ tady, rozšíření s vlastním zrcadlem v core/
+// u sebe – High Noon a Fistful v core/highNoon.js, Zlatá horečka v core/goldRush.js,
+// Údolí stínů v core/valley.js, Ozbrojení v core/armed.js.
+//
 // Izomorfní: v prohlížeči <script> PŘED ostatními core/* (zrcadla rozšíření do něj
-// registrují), v Node require. Nic nerequiruje.
+// registrují), v Node require. Nic nerequiruje. Kdo v Node potřebuje VŠECHNY fáze,
+// require-uje core/pending.js (ten natáhne i zrcadla rozšíření).
 
 const _PHASES = new Map();
 
@@ -51,11 +56,16 @@ function phaseSourceLabel(pr) {
     return pr?.sourceCardName || pr?.sourceCard || null;
 }
 
+// Nejčastější tvar aktéra: `state[field][key]`, dokud `state[field]` existuje.
+// Sdílí ho i zrcadla rozšíření (core/*.js), která do registru zapisují svoje fáze.
+function phaseActorBy(field, key = 'playerIdx') {
+    return s => s[field] ? { idx: s[field][key] } : null;
+}
+
 // ── Fáze ─────────────────────────────────────────────────────────────────────
 // (IIFE: v prohlížeči sdílí <script> globální scope, pomocné `by` nesmí uniknout.)
 (function () {
-    // Nejčastější tvar: aktér je `state[field][key]`, dokud `state[field]` existuje.
-    const by = (field, key = 'playerIdx') => s => s[field] ? { idx: s[field][key] } : null;
+    const by = phaseActorBy;
 
     // ── Základní hra ──
     registerPhase('CHARACTER_SELECT', {
@@ -183,120 +193,8 @@ function phaseSourceLabel(pr) {
     // Greygory Deck: nechat si dvojici postav, nebo líznout novou?
     registerPhase('GREYGORY_OFFER', { actor: by('pendingGreygory'), text: 'Greygory Deck – vybírá si postavy' });
 
-    // ── High Noon ── (přesune se do core/highNoon.js)
-    registerPhase('NOON_DAMAGE',    { actor: by('pendingNoonDamage'),  text: 'Pravé poledne – ztrácí život' });
-    registerPhase('HANDCUFFS_SUIT', { actor: by('pendingHandcuffs'),   text: 'Želízka – volí barvu' });
-    registerPhase('NEW_IDENTITY',   { actor: by('pendingNewIdentity'), text: 'Nová identita – rozmýšlí si postavu' });
-
-    // ── A Fistful of Cards ── (přesune se do core/highNoon.js)
-    // Claus "The Saint": rozdává po jedné kartě ostatním hráčům.
-    registerPhase('CLAUS_GIVE', {
-        actor: s => s.clausState ? { idx: s.currentPlayerIndex } : null,
-        text: 'Claus the Saint – rozděluje karty',
-    });
-    registerPhase('PEYOTE',           { actor: by('pendingPeyote'),   text: 'Peyote – hádá barvu' });
-    registerPhase('RANCH',            { actor: by('pendingRanch'),    text: 'Ranč – vyměňuje karty' });
-    registerPhase('BLOOD_BROTHERS',   { actor: by('pendingBlood'),    text: 'Pokrevní bratři – rozdává život' });
-    registerPhase('ROULETTE_DISCARD', { actor: by('pendingRoulette'), text: 'Ruská ruleta – odhazuje Vedle!' });
-
-    // ── Zlatá horečka ── (přesune se do core/goldRush.js)
-    // Režimy Láhve a Komplice – jen pro popisek (kopie GEAR_MODE_LABEL, zmizí přesunem).
-    const GEAR_MODE_NAMES = {
-        PANIC: 'Panika!', BEER: 'Pivo', BANG: 'BANG!',
-        STORE: 'Hokynářství', DUEL: 'Duel', CAT_BALOU: 'Cat Balou',
-    };
-    // Hnědé vybavení s volbou (Panák): kupující vybírá, komu efekt patří.
-    registerPhase('GEAR_TARGET', {
-        actor: by('pendingGearTarget'),
-        text: 'vybírá, komu vybavení pomůže',
-        label(state) {
-            const pg = state.pendingGearTarget;
-            // Wanted se vykládá na CIZÍ stůl, takže „komu pomůže" by lhalo.
-            if (pg?.card) return `${pg.cardName} – vybírá, na koho ho zahraje`;
-            // Láhev / Komplic zahraná „jako" jiná karta.
-            if (pg?.mode) return `${pg.cardName} jako ${GEAR_MODE_NAMES[pg.mode] || pg.mode} – vybírá cíl`;
-            return this.text;
-        },
-    });
-    // Josh McCloud si lízl Láhev / Komplice: způsob se volí až teď.
-    registerPhase('GEAR_MODE',     { actor: by('pendingGearMode'),     text: 'vybírá, jak vybavení zahraje' });
-    // Dutch Will: odhoz jedné z právě líznutých karet (fáze 1).
-    registerPhase('DUTCH_DISCARD', { actor: by('pendingDutchDiscard'), text: 'Dutch Will – odhazuje líznutou kartu' });
-    registerPhase('BOOTS_DRAW',    { actor: by('pendingBootsDraw'),    text: 'Boty – líže za zranění' });
-    registerPhase('YTO_DRAW',      { actor: by('pendingYtoDraw'),      text: 'Madam Yto – líže za Pivo' });
-
-    // ── Údolí stínů ── (přesune se do core/valley.js)
-    // Brokovnice: zasažený odhazuje kartu dle své volby. Buntline Special odhazuje stejnou fází.
-    registerPhase('SHOTGUN_DISCARD', {
-        actor: by('pendingShotgun'),
-        text: 'Brokovnice – odhazuje kartu',
-        label: state => state.pendingShotgun?.label ? state.pendingShotgun.label + ' – odhazuje kartu' : 'Brokovnice – odhazuje kartu',
-    });
-    // Limonádový Jim: za cizí Pivo odhodí kartu za +1 život, nebo odmítne.
-    registerPhase('LEMONADE_OFFER', { actor: by('pendingLemonade'), text: 'Limonádový Jim – rozmýšlí, jestli si za kartu doplní život' });
-    // Okno úniku: cíl karty se rozmýšlí, jestli se vyhne (Útěk / Mick, Ms. Abigail).
-    registerPhase('EVADE_OFFER', {
-        actor: by('pendingEvade', 'targetIdx'),
-        text: 'rozmýšlí, jestli se vyhne',
-        label(state) {
-            const pe = state.pendingEvade;
-            if (!pe?.cardName) return this.text;
-            return (pe.abigail ? 'Ms. Abigail – rozmýšlí, jestli ignoruje kartu '
-                               : 'rozmýšlí, jestli se vyhne kartě ') + pe.cardName;
-        },
-    });
-    // Okno záchrany: zachránce se rozmýšlí, jestli zahraje Obětavý skok. KDO to je, vidí
-    // jen on sám (redactState mu jedinému nechá `saverIdx`) – ostatním vyjde null (R4).
-    registerPhase('SAVE_OFFER', {
-        actor: s => s.pendingSave && s.pendingSave.saverIdx != null ? { idx: s.pendingSave.saverIdx } : null,
-        text: 'Obětavý skok – rozmýšlí, jestli zachrání',
-        label(state) {
-            const v = state.players?.[state.pendingSave?.victimIdx];
-            return v ? `Obětavý skok – rozmýšlí, jestli zachrání hráče ${v.name}` : this.text;
-        },
-    });
-    // …a odměna: zachránce volí 2 karty z ruky zachráněného, nebo z balíčku (veřejné).
-    registerPhase('SAVE_REWARD', { actor: by('pendingSaveReward', 'saverIdx'), text: 'Obětavý skok – vybírá odměnu' });
-    // Kolečko voleb: Divoká banda (odhoz), Tornádo (karty pro souseda) a Poker (karta lícem
-    // dolů) vybírají z ruky VŠICHNI NARÁZ (`pendingVosRound.waiting`) – actor vrací prvního
-    // z nich (popisek, log, pauza), celý seznam dává `parallel`.
-    const vosRound = {
-        actor(s) {
-            const idx = s.pendingVosRound ? (s.pendingVosRound.waiting || [])[0] : null;
-            return idx != null ? { idx } : null;
-        },
-        parallel: s => s.pendingVosRound ? (s.pendingVosRound.waiting || []) : null,
-    };
-    registerPhase('BANDIDOS_DISCARD', Object.assign({ text: 'Divoká banda – odhazuje BANG!, nebo 2 karty' }, vosRound));
-    registerPhase('TORNADO_PICK',     Object.assign({ text: 'Tornádo – vybírá karty pro souseda po levici' }, vosRound));
-    registerPhase('POKER_PICK',       Object.assign({ text: 'Poker – vykládá kartu lícem dolů' }, vosRound));
-    // Výběr z vyložených karet Pokeru dělá jen hráč, který Poker zahrál.
-    registerPhase('POKER_TAKE', {
-        actor: s => s.pendingVosRound && s.pendingVosRound.playerIdx != null ? { idx: s.pendingVosRound.playerIdx } : null,
-        text: 'Poker – bere si z vyložených karet',
-    });
-
-    // ── Ozbrojení a nebezpeční ── (přesune se do core/armed.js)
-    // Rozmístění žetonů nabití ze zásoby (klik na kartu/postavu): kolik ještě a proč
-    // (kopie AD_PLACE_REASON, zmizí přesunem).
-    registerPhase('AD_PLACE', {
-        actor: by('pendingAdPlace'),
-        text: 'rozmisťuje žetony nabití',
-        label(state) {
-            const pp = state.pendingAdPlace;
-            const why = { BLUE: 'za modrou kartu', DISCARD: 'za odhozené karty', RELOAD: 'Nabíjení',
-                          BASS: 'Bass Greeves', RINGO: 'Red Ringo' }[pp.reason];
-            return `rozmisťuje žetony nabití (${pp.left})${why ? ' – ' + why : ''}`;
-        },
-    });
-    // …a předání Bomby po červeném sejmutí (majitel klikne na hráče, komu ji pošle).
-    registerPhase('AD_BOMB_PASS',    { actor: by('pendingAdBombPass'),          text: 'Bomba – vybírá, komu ji pošle' });
-    // …a okno Stepního běžce: majitel karty rozhoduje, jestli se sejmutí zopakuje.
-    registerPhase('AD_REDRAW_OFFER', { actor: by('pendingAdRedraw', 'ownerIdx'), text: 'Stepní běžec – zopakuje sejmutí?' });
-    // …a okno Al Preachera: zaplatí 2 ⛁ a lízne si (i mimo svůj tah), nebo ne.
-    registerPhase('AD_AL_OFFER',     { actor: by('pendingAdAl'),                text: 'Al Preacher – lízne si za 2 ⛁?' });
 })();
 
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { registerPhase, phaseDescriptor, registeredPhases, registeredPhaseKinds, phaseSourceLabel };
+    module.exports = { registerPhase, phaseDescriptor, registeredPhases, registeredPhaseKinds, phaseSourceLabel, phaseActorBy };
 }

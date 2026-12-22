@@ -220,14 +220,14 @@ if (typeof isBrownCard === 'undefined' && typeof require === 'function') {
 // A Fistful of Cards – Právo západu: „drží hráče v tahu vynucená karta?" Stejným helperem
 // se ptá klient (rámeček, zašedlé tlačítko) i bot, jinak by se hra zasekla na tiše
 // odmítnutém „Ukončit tah". core/playability.js na logic.js nesahá, cyklus nevzniká.
-if (typeof lawForcedCard === 'undefined' && typeof require === 'function') {
-    globalThis.lawForcedCard = require('./core/playability.js').lawForcedCard;
-    globalThis.lawSelfShootOnly = require('./core/playability.js').lawSelfShootOnly;
-    globalThis.lawLocksOther = require('./core/playability.js').lawLocksOther;
-    globalThis.lawProtectedCard = require('./core/playability.js').lawProtectedCard;
-    globalThis.lawHandcuffsSuit = require('./core/playability.js').lawHandcuffsSuit;
-    globalThis.willPayOk = require('./core/playability.js').willPayOk;
-    globalThis.willOffer = require('./core/playability.js').willOffer;
+// Každé jméno zvlášť: zrcadla rozšíření (core/goldRush.js) si některá z nich vystaví
+// sama, takže „chybí první → doplň všechna" by zbytek přeskočilo.
+if (typeof require === 'function') {
+    const __law = require('./core/playability.js');
+    for (const k of ['lawForcedCard', 'lawSelfShootOnly', 'lawLocksOther', 'lawProtectedCard',
+                     'lawHandcuffsSuit', 'willPayOk', 'willOffer']) {
+        if (typeof globalThis[k] === 'undefined') globalThis[k] = __law[k];
+    }
 }
 // A Fistful of Cards – Ruská ruleta: „co se počítá za kartu Vedle!". Stejný helper si
 // bere klient (zvýraznění) i bot, takže se výčet nemůže rozejít se serverem.

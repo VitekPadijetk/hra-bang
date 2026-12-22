@@ -765,6 +765,33 @@ function adRepeatOk(card) {
     return k ? k.lvk : true;
 }
 
+// ── Fáze Ozbrojení a nebezpeční – registr fází (core/phases.js) ──
+if ((typeof registerPhase === 'undefined' || typeof phaseActorBy === 'undefined') && typeof require === 'function') {
+    const __ph = require('./phases.js');
+    globalThis.registerPhase = __ph.registerPhase;
+    globalThis.phaseActorBy = __ph.phaseActorBy;
+}
+(function () {
+    const by = phaseActorBy;
+    // Rozmístění žetonů nabití ze zásoby (klik na kartu/postavu): kolik ještě a proč.
+    // Do štítku jde z důvodu jen část před pomlčkou („Bass Greeves", ne celé vysvětlení).
+    registerPhase('AD_PLACE', {
+        actor: by('pendingAdPlace'),
+        text: 'rozmisťuje žetony nabití',
+        label(state) {
+            const pp = state.pendingAdPlace;
+            const why = AD_PLACE_REASON[pp.reason]?.split(' – ')[0];
+            return `rozmisťuje žetony nabití (${pp.left})${why ? ' – ' + why : ''}`;
+        },
+    });
+    // …a předání Bomby po červeném sejmutí (majitel klikne na hráče, komu ji pošle).
+    registerPhase('AD_BOMB_PASS',    { actor: by('pendingAdBombPass'),          text: 'Bomba – vybírá, komu ji pošle' });
+    // …a okno Stepního běžce: majitel karty rozhoduje, jestli se sejmutí zopakuje.
+    registerPhase('AD_REDRAW_OFFER', { actor: by('pendingAdRedraw', 'ownerIdx'), text: 'Stepní běžec – zopakuje sejmutí?' });
+    // …a okno Al Preachera: zaplatí 2 ⛁ a lízne si (i mimo svůj tah), nebo ne.
+    registerPhase('AD_AL_OFFER',     { actor: by('pendingAdAl'),                text: 'Al Preacher – lízne si za 2 ⛁?' });
+})();
+
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = { adOn, AD_CARDS_READY, adReadyCards, adDebugCards, AD_MARK_READY,
                        AD_LOAD_TOTAL, AD_LOAD_CAP, AD_ARM_LOADS,
