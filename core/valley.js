@@ -476,6 +476,7 @@ if ((typeof registerPhase === 'undefined' || typeof phaseActorBy === 'undefined'
     registerPhase('SHOTGUN_DISCARD', {
         actor: by('pendingShotgun'),
         text: 'Brokovnice – odhazuje kartu',
+        queueOwned: true,
         // Odhoz je povinný – nouzově se odhodí první karta v ruce.
         safeAction(s, idx) {
             const c = s.players[idx]?.hand?.[0];
@@ -485,6 +486,7 @@ if ((typeof registerPhase === 'undefined' || typeof phaseActorBy === 'undefined'
     });
     // Limonádový Jim: za cizí Pivo odhodí kartu za +1 život, nebo odmítne.
     registerPhase('LEMONADE_OFFER', { actor: by('pendingLemonade'), text: 'Limonádový Jim – rozmýšlí, jestli si za kartu doplní život',
+                                      queueOwned: true,
                                       // Nabídku jde vždycky odmítnout.
                                       safeAction: (s, idx) => ({ event: 'vos_lemonade', payload: { cardId: null, playerIdx: idx } }) });
     // Okno úniku: cíl karty se rozmýšlí, jestli se vyhne (Útěk / Mick, Ms. Abigail).

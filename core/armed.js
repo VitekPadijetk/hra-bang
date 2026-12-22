@@ -778,6 +778,7 @@ if ((typeof registerPhase === 'undefined' || typeof phaseActorBy === 'undefined'
     registerPhase('AD_PLACE', {
         actor: by('pendingAdPlace'),
         text: 'rozmisťuje žetony nabití',
+        queueOwned: true,
         label(state) {
             const pp = state.pendingAdPlace;
             const why = AD_PLACE_REASON[pp.reason]?.split(' – ')[0];
@@ -809,6 +810,7 @@ if ((typeof registerPhase === 'undefined' || typeof phaseActorBy === 'undefined'
                                        safeAction: () => ({ event: 'ad_redraw', payload: { redo: false } }) });
     // …a okno Al Preachera: zaplatí 2 ⛁ a lízne si (i mimo svůj tah), nebo ne.
     registerPhase('AD_AL_OFFER',     { actor: by('pendingAdAl'),                text: 'Al Preacher – lízne si za 2 ⛁?',
+                                       queueOwned: true,
                                        // Nelíznout si jde vždycky.
                                        safeAction: () => ({ event: 'ad_al', payload: { pay: null } }) });
 })();

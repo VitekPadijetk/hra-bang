@@ -18,6 +18,9 @@
 //   parallel?(state)-> [idx, …] | null         víc aktérů NARÁZ (kolečko voleb Údolí stínů)
 //   text            'vybírá postavu'           čekací štítek
 //   label?(state, pa) -> string                štítek podle stavu (jinak `text`)
+//   queueOwned?     true                       FÁZE FRONTY: vzniká jen z fronty odložených
+//                                              akcí, takže se jako „přerušená" nepamatuje
+//                                              (logic/characters.js, _processSpecialQueue).
 //   safeAction?(state, idx) -> { event, payload? } | null
 //                                              NOUZOVÁ AKCE: vždy postupující volba, kterou
 //                                              bot driver pošle, když se hra jen botů
@@ -178,10 +181,10 @@ function phaseActorBy(field, key = 'playerIdx') {
         },
     });
     // Odložená líznutí postav (fronta odložených akcí, logic/characters.js).
-    registerPhase('BART_DRAW',       { actor: by('pendingBartDraw'),      text: 'Bart Cassidy – líže za zranění' });
-    registerPhase('EL_GRINGO_STEAL', { actor: by('pendingElGringoSteal'), text: 'El Gringo – bere kartu' });
-    registerPhase('SUZY_DRAW',       { actor: by('pendingSuzyDraw'),      text: 'Suzy Lafayette – líže si kartu' });
-    registerPhase('UHYB_DRAW',       { actor: by('pendingUhybDraw'),      text: 'Úhyb – líže si kartu' });
+    registerPhase('BART_DRAW',       { actor: by('pendingBartDraw'),      text: 'Bart Cassidy – líže za zranění', queueOwned: true });
+    registerPhase('EL_GRINGO_STEAL', { actor: by('pendingElGringoSteal'), text: 'El Gringo – bere kartu',         queueOwned: true });
+    registerPhase('SUZY_DRAW',       { actor: by('pendingSuzyDraw'),      text: 'Suzy Lafayette – líže si kartu', queueOwned: true });
+    registerPhase('UHYB_DRAW',       { actor: by('pendingUhybDraw'),      text: 'Úhyb – líže si kartu',           queueOwned: true });
     // Dodge City – „odhoď další kartu": cíl se volí PŘED zaplacením, pak se čeká
     // jen na výběr ceny (DISCARD_ANOTHER). Následný steal/rvačka běží přes SELECTING_TARGET_CARD.
     registerPhase('DISCARD_ANOTHER', { actor: by('pendingDiscardAnother'), text: 'odhazuje další kartu' });

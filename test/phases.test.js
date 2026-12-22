@@ -45,6 +45,14 @@ test('každý descriptor má actor a štítek', () => {
     assert.ok(registeredPhaseKinds().includes('KEEP_CHOICE'), 'kinds navíc (KEEP_CHOICE) se počítají');
 });
 
+// Fáze fronty se po skončení nevracejí samy do sebe (logic/characters.js, interruptedPhase).
+// Seznam je vyjmenovaný natvrdo: přidat fázi do fronty je vědomé rozhodnutí, ne vedlejší efekt.
+test('fáze fronty (queueOwned) jsou právě tyhle', () => {
+    const owned = registeredPhases().filter(p => phaseDescriptor(p).queueOwned).sort();
+    assert.deepEqual(owned, ['AD_AL_OFFER', 'AD_PLACE', 'BART_DRAW', 'BOOTS_DRAW', 'EL_GRINGO_STEAL',
+                             'LEMONADE_OFFER', 'SHOTGUN_DISCARD', 'SUZY_DRAW', 'UHYB_DRAW', 'YTO_DRAW']);
+});
+
 test('stejnou fázi nejde zaregistrovat dvakrát', () => {
     assert.throws(() => registerPhase('PLAY', { actor: () => null, text: 'x' }), /dvakrát/);
 });

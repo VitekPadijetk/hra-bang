@@ -267,8 +267,9 @@ const CharactersMixin = {
         if (this.phase === "DRAW" && this.drawPhaseState?.active) return true;
 
         // (Fáze, které samy patří frontě, se jako „přerušená" nepamatují – po jejich konci
-        // by se hra vrátila do fáze, na kterou už nic nečeká.)
-        if (this.phase !== "BART_DRAW" && this.phase !== "BOOTS_DRAW" && this.phase !== "YTO_DRAW" && this.phase !== "EL_GRINGO_STEAL" && this.phase !== "SUZY_DRAW" && this.phase !== "UHYB_DRAW" && this.phase !== "SHOTGUN_DISCARD" && this.phase !== "LEMONADE_OFFER" && this.phase !== "AD_PLACE" && this.phase !== "AD_AL_OFFER") {
+        // by se hra vrátila do fáze, na kterou už nic nečeká. Říká to descriptor fáze:
+        // `queueOwned` v registru fází, core/phases.js.)
+        if (!phaseDescriptor(this.phase)?.queueOwned) {
             this.interruptedPhase = this.phase;
         }
 

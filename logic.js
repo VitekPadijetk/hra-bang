@@ -206,6 +206,10 @@ if (typeof evaluateWinner === 'undefined' && typeof require === 'function') {
 if (typeof pendingActor === 'undefined' && typeof require === 'function') {
     globalThis.pendingActor = require('./core/pending.js').pendingActor;
 }
+// Registr fází (core/phases.js): co fáze znamená – třeba že patří frontě (`queueOwned`).
+if (typeof phaseDescriptor === 'undefined' && typeof require === 'function') {
+    globalThis.phaseDescriptor = require('./core/phases.js').phaseDescriptor;
+}
 // „Je to modrá karta?" (José Delgado) – jediný zdroj pravdy pro server, klient i bota.
 if (typeof isBlueCard === 'undefined' && typeof require === 'function') {
     globalThis.isBlueCard = require('./core/cardRules.js').isBlueCard;

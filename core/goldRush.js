@@ -489,8 +489,8 @@ if ((typeof registerPhase === 'undefined' || typeof phaseActorBy === 'undefined'
     registerPhase('GEAR_MODE',     { actor: by('pendingGearMode'),     text: 'vybírá, jak vybavení zahraje' });
     // Dutch Will: odhoz jedné z právě líznutých karet (fáze 1).
     registerPhase('DUTCH_DISCARD', { actor: by('pendingDutchDiscard'), text: 'Dutch Will – odhazuje líznutou kartu' });
-    registerPhase('BOOTS_DRAW',    { actor: by('pendingBootsDraw'),    text: 'Boty – líže za zranění' });
-    registerPhase('YTO_DRAW',      { actor: by('pendingYtoDraw'),      text: 'Madam Yto – líže za Pivo' });
+    registerPhase('BOOTS_DRAW',    { actor: by('pendingBootsDraw'),    text: 'Boty – líže za zranění',   queueOwned: true });
+    registerPhase('YTO_DRAW',      { actor: by('pendingYtoDraw'),      text: 'Madam Yto – líže za Pivo', queueOwned: true });
 
 })();
 
