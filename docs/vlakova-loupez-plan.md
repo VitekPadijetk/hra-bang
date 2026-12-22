@@ -4,7 +4,7 @@ Podklad: [`docs/vlakova-loupez.md`](vlakova-loupez.md) (texty všech 16 vagonů,
 lokomotivy, 16 hracích karet a 8 postav, česká a mezinárodní upřesnění, rozdíly vydání,
 co pravidla neřeší).
 
-**Stav (2026-12-22): hotové fáze V0 (kostra), V1 (braní), V2 (konečná), V3 (vagony) , V4 (Vagon duchů), V5 (všech 15 druhů hracích karet, `GTR_KINDS`) a V6 (všech 8 postav); na řadě V7 (spolupráce s ostatními rozšířeními, zátěž se vším, mobil, ladění bota).** Rozšíření jde
+**Stav (2026-12-22): hotové fáze V0 (kostra), V1 (braní), V2 (konečná), V3 (vagony) , V4 (Vagon duchů), V5 (všech 15 druhů hracích karet, `GTR_KINDS`), V6 (všech 8 postav) a V7a (tabulka spolupráce §2.17 jako testy); na řadě zbytek V7 (zátěž se vším, mobil, ladění bota).** Rozšíření jde
 zapnout v běžné hře (`MENU_EXPANSIONS`, klíč `vlakova_loupez`, nápověda „Rozpracované…"):
 vlak se postaví, šerif ho na začátku tahu posouvá a na konečné hráč na tahu dostane šanci
 vzít vagon, pak proběhne efekt lokomotivy (Ironhorse = BANG! na všechny bez útočníka,
@@ -798,7 +798,7 @@ Letící karty startují ve velikosti zdroje a dosedají ve velikosti cíle
 |---|---|
 | **Dodge City** | Pat Brennan ukradne vagon do hry (`_gtrTake`); José Delgado vagon nikdy (není v ruce); Belle Star vypíná cizí vagony; Apache Kid: Ironhorse nemá barvu, takže ho zasáhne; Elena Fuente stanici Dodgeville nezaplatí (R8); Chuck Wengam s Vagonem duchů a nulou životů schopnost nepoužije (nesmí ztratit život); Vera Custer smí kopírovat nové postavy |
 | **High Noon** | Kocovina: schopnosti nových postav neplatí (ani Zippy, Sancho, Benny); Požehnání/Prokletí: barvy stanic a sejmutí přes `_effSuit`; Daltonové: vagon je modrá karta, smí se odhodit (jde pod balíček vagonů); Město duchů: duch smí ve svém tahu vagon vzít, Tombrock nezaplatí; událost se odkryje **před** posunem vlaku (R2) |
-| **Fistful** | Soudce: vzít vagon smí (není to vyložení karty z ruky, R10); Laso: vagony bez efektu; Vendeta: na tahu navíc se vlak neposouvá (R3); Odražená střela: smí zničit vagon (jde pod balíček vagonů); Opuštěný důl: Mapa kouká na dobírací balíček (R19); Léčka: Plošinový/Vyhlídkový vůz nic nemění (vzdálenost je 1) |
+| **Fistful** | Soudce: vzít vagon smí (není to vyložení karty z ruky, R10); Laso: vagony bez efektu; Vendeta: na tahu navíc se vlak neposouvá (R3); Odražená střela: smí zničit vagon (jde pod balíček vagonů); Opuštěný důl: Mapa kouká na dobírací balíček (R19); Léčka: vagony se počítají od jedničky dál jako Mustang/Hledí (konvence hry, docs/pravidla/fistful-udalosti.md); Odstřelovač: dvě karty BANG! → Soukromý vůz chrání (`sniperTargetOk`) |
 | **Divoký západ** | Sacagaway: nic nového; Zuřivá Doroty / Lee Van Kliff: tabulka `GTR_KINDS` (vzor `AD_KINDS`) říká, co smí poručit a zopakovat (Výhybka, Vlaková loupež, Příští stanice ano; Plnou parou vpřed a Vodojem ne, R13); Lady Růže: pole se sedadlem do `SEAT_KEYS`; Hřbitov / Helena: vagony zůstávají ležet |
 | **Zlatá horečka** | vybavení není karta ve hře (stanice, Výhybka, Vlaková loupež, Cirkusácký vagon ho nevidí); Ironhorse nikdo nezpůsobil, takže valoun způsobiteli nikdo; stín (Stínoví pistolníci) Tombrock nezaplatí |
 | **Údolí stínů** | Vagon duchů = Duch (§2.11); Henry Block střílí na toho, kdo mu Osobním vozem / Vagonem s uhlím vozem bere vagon nebo kartu (stejné body háku jako Odškodnění); Obětavý skok platí na Ironhorse a Nejhledanějšího, ne na Tombrock (R9); Útěk/Mick Defender: Vlaková loupež, Revolver s nožem a Výhybka jsou hnědé karty na jediný cíl, takže okno úniku se otevře (karta jde v `opts.card`); vagony ne (R10) |
@@ -1282,8 +1282,9 @@ a push, a po renderu prosba o ověření v prohlížeči.
   jsou Pytle (Apache Kid, Ms. Abigail). Bez cíle jde `play_card`, s cílem `play_special`
   (cíl `gtrBagTargetOk` = sdílené `repeatAimOk` s LVK); klient volí akci podle deskriptoru
   (`core/selection.js`).
-- **Nesrovnáno:** Soukromý vůz se dál hlídá jen v `playBang` (Odstřelovač, Doc Holyday
-  a zelené karty ho neruší) – poznámka u V3 to slibovala srovnat ve V5, zůstává na V7.
+- **Srovnáno ve V7a:** Soukromý vůz hlídá `playBang` a Odstřelovač (`sniperTargetOk`
+  v core/playability.js – server, nabídka, bot i zvýraznění cíle). Doc Holyday a zelené
+  karty kartou BANG! nejsou, ty ho neruší (text karty).
 
 **Co se ve V6 odchýlilo od tabulky (průběžně):**
 
@@ -1337,6 +1338,15 @@ a push, a po renderu prosba o ověření v prohlížeči.
   odkud se hraje. Okno konečné `renderGtrBlazeOverlay`. Bot (`gtrBotBlazeWrap`): ze
   škodlivého efektu vyjme sebe / spojence s nejmíň životy, z prospěšného nepřítele.
   Nápověda v menu (core/menuModel.js) už nelže „bez postav", „rozpracované" drží do V8.
+
+
+**Co se ve V7 odchýlilo od tabulky (průběžně):**
+
+- **V7a – tabulka §2.17 jako testy** (`test/gtr.compat.test.js`; řádky, které už měly
+  testy z fází V1–V6, se neopakují). Kód držel všude kromě Odstřelovače se Soukromým vozem
+  (viz výš). Dvě opravy tabulky: **Léčka** vagony nevypíná – modifikátory se v celé hře
+  počítají od jedničky dál; **okno úniku** neotevřou Osobní vůz a Vagon s uhlím (R10),
+  Zavazadlový vůz „jako Panika / Cat Balou" ano (je to použití té karty, V3).
 
 ---
 

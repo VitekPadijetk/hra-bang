@@ -270,6 +270,7 @@ if (typeof bangCardFromHand === 'undefined' && typeof require === 'function') {
     globalThis.ricochetTargetOk = __pl.ricochetTargetOk;
     globalThis.ricochetAvailable = __pl.ricochetAvailable;
     globalThis.sniperOffer = __pl.sniperOffer;
+    globalThis.sniperTargetOk = __pl.sniperTargetOk;
     // Divoký západ – Lee Van Kliff: „je co opakovat, je čím zaplatit a je na koho".
     // Deskriptor `_lastBrown` staví server, ale ptá se na něj i klient a bot.
     globalThis.lvkRepeat = __pl.lvkRepeat;

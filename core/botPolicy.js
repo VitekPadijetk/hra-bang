@@ -73,6 +73,11 @@ if (typeof require === 'function') {
     if (typeof rouletteDiscardable === 'undefined') {
         globalThis.rouletteDiscardable = require('./playability.js').rouletteDiscardable;
     }
+    // Cíl Odstřelovače (i se Soukromým vozem) – vlastní guard: sniperOffer už mohl
+    // nastavit logic.js a blok níž by se pak přeskočil.
+    if (typeof sniperTargetOk === 'undefined') {
+        globalThis.sniperTargetOk = require('./playability.js').sniperTargetOk;
+    }
     // Odstřelovač a Odražená střela (Fistful) – tytéž helpery jako server i klient.
     if (typeof sniperOffer === 'undefined') {
         const __pl2 = require('./playability.js');
@@ -1587,7 +1592,7 @@ function forcedLawIntent(state, myIndex, beliefs, card, cardIdx) {
             // takže dnes naráz aktivní být nemůžou a tahle větev je nedosažitelná.
             if (!bangAtPlayerOk(state, me, myIndex, card)) {
                 if (sniperOffer(state, me, myIndex, card)) {
-                    const st = pick(i => alive(i) && computeCanHit(state, myIndex, i));
+                    const st = pick(i => alive(i) && sniperTargetOk(state, myIndex, i));
                     if (st !== -1) return { event: 'sniper_choose', payload: { cardIdx, targetIdx: st } };
                 }
                 if (ricochetOffer(state, me, myIndex, card)) {
@@ -1773,7 +1778,7 @@ function decidePlay(state, myIndex, beliefs) {
             // Vedle! nemá. Přebíjí obyčejný výstřel (vyšší skóre).
             if (sniperOffer(state, me, myIndex, card)) {
                 const st = shootTargets(state, myIndex, beliefs)
-                    .find(e => e.hand <= 2 && computeCanHit(state, myIndex, e.idx));
+                    .find(e => e.hand <= 2 && sniperTargetOk(state, myIndex, e.idx));
                 if (st) consider(56 + (5 - Math.min(st.health, 5)),
                     { event: 'sniper_choose', payload: { cardIdx: i, targetIdx: st.idx } });
             }

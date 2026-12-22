@@ -752,9 +752,8 @@ const FistfulMixin = {
         // událost, moje fáze PLAY, druhá karta Bang! v ruce, volný limit, Kazatel, Želízka
         // i Právo západu. Cíl se pak ověřuje zvlášť (dostřel + je vůbec ve hře).
         if (!sniperOffer(this, player, pIdx, card)) return;
-        const target = this.players[targetIdx];
-        if (!target || targetIdx === pIdx || !isInPlay(target)) return;
-        if (!computeCanHit(this, pIdx, targetIdx)) return;
+        // Cíl: ve hře, v dostřelu a nechráněný Soukromým vozem (Velká vlaková loupež).
+        if (!sniperTargetOk(this, pIdx, targetIdx)) return;
 
         this.pendingDiscardAnother = {
             playerIdx: pIdx,

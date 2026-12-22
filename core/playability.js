@@ -966,7 +966,17 @@ function sniperOffer(state, me, myIndex, card) {
     const other = (me.hand || []).some(c => c && c.id !== card.id &&
         !lawProtectedCard(state, me, myIndex, c) && bangCardFromHand(state, me, myIndex, c));
     if (!other) return false;
-    return state.players.some((p, i) => i !== myIndex && isInPlay(p) && computeCanHit(state, myIndex, i));
+    return state.players.some((p, i) => sniperTargetOk(state, myIndex, i));
+}
+
+// Smí Odstřelovač mířit na hráče `targetIdx`? Jiný hráč ve hře v dostřelu – a protože
+// jsou to dvě KARTY BANG!, chrání před nimi i Soukromý vůz (Velká vlaková loupež: „Pokud
+// nemáš v ruce žádné karty, nemůžeš být cílem karet BANG!"). Ptá se server (startSniper),
+// nabídka výš, klient (zvýraznění cíle) i bot.
+function sniperTargetOk(state, myIndex, targetIdx) {
+    const p = state.players[targetIdx];
+    if (targetIdx === myIndex || !p || !isInPlay(p)) return false;
+    return computeCanHit(state, myIndex, targetIdx) && !gtrPrivateShield(state, myIndex, targetIdx);
 }
 
 // ── Divoký západ – Lee Van Kliff ─────────────────────────────────
@@ -1323,7 +1333,7 @@ if (typeof module !== 'undefined' && module.exports) {
                        turnActionForCard,
                        bangCardFromHand, bangLimitFree, bangAtPlayerOk,
                        adBandWith, adBandCards, adBandArmOk,
-                       ricochetOffer, ricochetTargetOk, ricochetAvailable, sniperOffer,
+                       ricochetOffer, ricochetTargetOk, ricochetAvailable, sniperOffer, sniperTargetOk,
                        lvkRepeat, lvkPayOk, lvkReach, lvkTargetOk, lvkOffer, repeatAimOk, gtrBagOk, gtrBagTargetOk,
                        roseRightNeighbor, roseSwapOffer,
                        dorothyCommandable, dorothyBudget, dorothyDone, dorothyReady,
