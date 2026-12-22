@@ -75,7 +75,7 @@ module.exports = function installActionGuard(ctx) {
         // konečné ve fázi GTR_EOTL_TAKE); V2 – vzdát se šance na konečné.
         'gtr_take', 'gtr_eotl_pass',
         // V3 – fáze vagonů (aktér = pendingGtrCattle / pendingGtrMail / pendingGtrLounge).
-        'gtr_cattle', 'gtr_mail', 'gtr_lounge', 'gtr_robbery',
+        'gtr_cattle', 'gtr_mail', 'gtr_lounge', 'gtr_robbery', 'gtr_map',
         // V4 – šerif vykládá získaný Vagon duchů před jiného hráče (aktér = pendingGtrGhost).
         'gtr_ghost_give',
     ]);

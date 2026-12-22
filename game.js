@@ -3420,6 +3420,9 @@ function renderUI() {
     // …a okno vagonů s volbou (Dobytčák / Poštovní / Salonní vůz) – drží ho fáze.
     if (['GTR_CATTLE', 'GTR_MAIL', 'GTR_LOUNGE', 'GTR_GHOST_GIVE'].includes(state.phase)) renderGtrPickOverlay();
     else App.gtrPick = null;
+    // …Mapa: majitel kouká na vrchní karty balíčku (fáze GTR_MAP).
+    if (state.phase === 'GTR_MAP') renderGtrMapOverlay();
+    else App.gtrMapPick = null;
     // …a Vlaková loupež: cíl rozhoduje kartu po kartě (fáze GTR_ROBBERY).
     if (state.phase === 'GTR_ROBBERY') renderGtrRobberyOverlay();
     else App.gtrRobPick = null;

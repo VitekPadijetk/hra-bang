@@ -735,6 +735,56 @@ const TrainRobberyMixin = {
         this.logEvent('special', { who: p.name, card: 'K zemi!', msg: `bere si ${card.name}`, taken: card.name });
     },
 
+    // Mapa (brána ve startDrawPhase, po sejmutí a Jídelním voze, před schopnostmi): líznou
+    // se vrchní 2 karty (Deck.draw – míchání uprostřed řeší sám) a čekají v
+    // `pendingGtrMap`, dokud se majitel nerozhodne. Pod Opuštěným dolem se kouká na
+    // dobírací balíček (R19). Jednou za tah (`_gtrMapTurn`).
+    _gtrMapGate() {
+        const idx = this.currentPlayerIndex;
+        const p = this.players[idx];
+        if (!p || p._gtrMapTurn === this.turnId || !gtrMapOn(this, idx)) return false;
+        p._gtrMapTurn = this.turnId;
+        const cards = [];
+        for (let k = 0; k < 2; k++) { const c = this.deck.draw(); if (c) cards.push(c); }
+        if (!cards.length) return false;
+        this.pendingGtrMap = { playerIdx: idx, cards };
+        this.phase = 'GTR_MAP';
+        return true;
+    },
+
+    // Akce gtr_map: jednu z karet odhodí (nebo nic), zbytek se vrátí navrch v původním
+    // pořadí a lízání pokračuje (startDrawPhase – brána podruhé neprojde).
+    gtrMapChoose(playerIdx, discardId) {
+        if (!gtrMapOk(this, playerIdx, discardId)) return false;
+        const m = this.pendingGtrMap;
+        this.pendingGtrMap = null;
+        const keep = m.cards.filter(c => c.id !== discardId);
+        const gone = m.cards.find(c => c.id === discardId);
+        for (let k = keep.length - 1; k >= 0; k--) this.deck.returnToTop(keep[k]);
+        if (gone) this.deck.discard(gone);
+        this.logEvent('gtr', { act: 'map', who: this.players[playerIdx].name, wi: playerIdx,
+                               card: gone ? gone.name : null });
+        this.phase = 'DRAW';
+        this.startDrawPhase();
+        return true;
+    },
+
+    // Odškodnění: hráči `victimIdx` vzal / donutil odhodit kartu `card` jiný hráč →
+    // líznutí 1 frontou odložených akcí (až doběhne efekt, „nejdřív doběhne efekt").
+    // Volá se z míst, kde kartu bere nebo odhazuje HRÁČ SVÝM ROZHODNUTÍM (výběr karty –
+    // Panika, Cat Balou, Rvačka, Ragtime, Osobní a Zavazadlový vůz, Vagon s uhlím; Pat
+    // Brennan, Jesse Jones; vynucený odhoz vybavení). Ne Vlaková loupež (pravidla), El
+    // Gringo, Vulture Sam ani Divoká banda (R12).
+    _gtrRefund(victimIdx, byIdx, card) {
+        if (!this.gtrTrain || victimIdx === byIdx || byIdx == null) return false;
+        if (!card || card.effect === 'GTR_REFUND') return false;
+        if (!gtrRefundOn(this, victimIdx)) return false;
+        const p = this.players[victimIdx];
+        this.specialActionQueue.push({ type: 'UHYB_DRAW', playerIdx: victimIdx, label: 'Odškodnění' });
+        this.logEvent('special', { who: p.name, card: 'Odškodnění', msg: 'za ztracenou kartu si lízne' });
+        return true;
+    },
+
     // Nejhledanější: „Každý hráč sejme: ♠ = ztrácí 1 život." Od hráče na tahu po směru,
     // každý ve hře (Duch, duch Města duchů ani stín život ztratit nemůžou – přeskočí se).
     // Ztrátu života nikdo nezpůsobil (R7, jako Dynamit): klikaný zásah bez útočníka,

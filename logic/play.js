@@ -155,6 +155,8 @@ const PlayMixin = {
             [CardType.GTR_WATER_TOWER]: () => this._gtrPlayWater(opts),
             // Modré hrací karty (Pokladna) se vykládají před sebe.
             [CardType.GTR_STRONGBOX]: () => this.playBoardCard(player, cardIndex),
+            [CardType.GTR_MAP]: () => this.playBoardCard(player, cardIndex),
+            [CardType.GTR_REFUND]: () => this.playBoardCard(player, cardIndex),
             // Nejhledanější: každý ve hře sejme, ♠ = −1 život (kartu odhodí efekt sám).
             [CardType.GTR_MOST_WANTED]: () => this._gtrPlayWanted(cardIndex),
         };
@@ -745,6 +747,11 @@ const PlayMixin = {
         // Henry Block: kterou kartu dokončená akce vzala (animace, _henryMoveAnim).
         if (this._henryPass && cardToMove) this._henryMovedId = cardToMove.id;
 
+        // Velká vlaková loupež – Odškodnění: kartu bere / odhazuje jiný hráč (Daltonové
+        // a Cirkusácký vagon odhazuje majitel sám, dělení mezi Vulture Samy není volba).
+        if (cardToMove && !sel.isDaltons && !sel.isVultureSplit && !sel.isGtrCircus) {
+            this._gtrRefund(sel.targetIdx, sel.attackerIdx, cardToMove);
+        }
         if (cardToMove) {
             if (sel.sourceCardType === CardType.PANIC) {
                 // Velká vlaková loupež: ukradený vagon jde před zloděje, ne do ruky.

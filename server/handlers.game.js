@@ -1730,6 +1730,15 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
             handleReshuffleAndBroadcast(room, gs);
         });
     });
+    // Mapa: majitel jednu z vrchních karet odhodí (nebo nic) a lízání pokračuje.
+    on('gtr_map', (d) => {
+        withRoom((room, p, gs) => {
+            const m = gs.pendingGtrMap;
+            if (!m) return;
+            gs.gtrMapChoose(m.playerIdx, d && d.discardId != null ? d.discardId : null);
+            handleReshuffleAndBroadcast(room, gs);
+        });
+    });
     // Vlaková loupež: cíl kartu ve hře odhodí, nebo za ni schytá efekt BANG!.
     on('gtr_robbery', (d) => {
         withRoom((room, p, gs) => {

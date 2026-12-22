@@ -1009,6 +1009,57 @@ function renderGtrPickOverlay() {
     ok.setDepth(D0 + 6);
     if (!ready) ok.setAlpha(0.5);
 }
+// Mapa: vrchní 2 karty balíčku vidí jen majitel (fáze GTR_MAP) – jednu smí odhodit.
+function renderGtrMapOverlay() {
+    if (!state || myIndex == null || !gtrMapPhase(state, myIndex)) { App.gtrMapPick = null; return; }
+    const cards = (state.pendingGtrMap.cards || []).filter(Boolean);
+    if (App.gtrMapPick != null && !cards.some(c => c.id === App.gtrMapPick)) App.gtrMapPick = null;
+    const D0 = TRAIN_DEPTH;
+    const add = (o) => { gameScene.cardsSprites.add(o); return o; };
+    add(gameScene.add.rectangle(stageCX(), stageCY(), stageW(), stageH(), 0x000000, 0.8)
+        .setInteractive().setDepth(D0));
+    const title = themeTitle(gameScene, 960, stageTop() + 90,
+        '🗺️ Mapa – vrchní karty balíčku; jednu smíš odhodit', { fontSize: '32px' });
+    title.bg.setDepth(D0 + 2);
+    title.txt.setDepth(D0 + 3);
+    const sc = 0.42, cw = CARD_TEX_W * sc, gap = 40;
+    const cy = stageTop() + 150 + CARD_TEX_H * sc / 2;
+    const x0 = 960 - (cards.length - 1) * (cw + gap) / 2;
+    cards.forEach((c, k) => {
+        const img = add(gameScene.add.image(x0 + k * (cw + gap), cy, getCardTex(c.id)).setScale(sc).setDepth(D0 + 4));
+        if (App.gtrMapPick === c.id) img.setTint(0xff8866);
+        img.setInteractive({ useHandCursor: true });
+        img.on('pointerover', () => img.setScale(sc * 1.05));
+        img.on('pointerout', () => img.setScale(sc));
+        img.on('pointerdown', () => {
+            if (App.blockInput) return;
+            App.gtrMapPick = App.gtrMapPick === c.id ? null : c.id;
+            renderUI();
+        });
+    });
+    const by = cy + CARD_TEX_H * sc / 2 + 50;
+    add(gameScene.add.text(960, by, k0Text(cards.length),
+        { fontFamily: THEME.fontUI, fontSize: '22px', color: THEME.color.textMuted }).setOrigin(0.5).setDepth(D0 + 3));
+    const send = (id) => {
+        if (App.blockInput) return;
+        socket.emit('gtr_map', { discardId: id });
+        App.blockInput = true;
+        App.gtrMapPick = null;
+        renderUI();
+    };
+    const picked = App.gtrMapPick != null;
+    const { bg: b1 } = themeButton(gameScene, 960 - 170, by + 70, 300, 52, '🗑️ ODHODIT VYBRANOU',
+        { ...themeToggleStyle(picked), fontSize: '21px', onClick: () => { if (picked) send(App.gtrMapPick); } });
+    b1.setDepth(D0 + 6);
+    if (!picked) b1.setAlpha(0.5);
+    const { bg: b2 } = themeButton(gameScene, 960 + 170, by + 70, 300, 52, '✋ NECHAT VŠE',
+        { ...themeToggleStyle(true), fontSize: '21px', onClick: () => send(null) });
+    b2.setDepth(D0 + 6);
+    function k0Text(n) {
+        return n > 1 ? 'První zleva leží navrchu. Klikni na kartu, kterou chceš odhodit.'
+            : 'V balíčku byla jen jedna karta.';
+    }
+}
 // Vlaková loupež: cíl za každou svou kartu ve hře rozhodne – odhodit, nebo BANG!.
 // Okno drží fáze GTR_ROBBERY (jen pro cíl); vybraná karta žije v `App.gtrRobPick`.
 function renderGtrRobberyOverlay() {

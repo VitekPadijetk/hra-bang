@@ -639,6 +639,8 @@ const GoldRushMixin = {
         t.gear.splice(gearIdx, 1);
         this._gearDiscard(card);
         this.logEvent('gear', { act: 'force', who: p.name, target: t.name, card: card.name, cost });
+        // Velká vlaková loupež – Odškodnění: líznutí frontou, hned (akce je ve fázi PLAY).
+        if (this._gtrRefund(targetIdx, playerIdx, card)) this._processSpecialQueue();
         return card;
     },
 

@@ -1058,6 +1058,7 @@ const ValleyMixin = {
         const card = t.gear.splice(gi, 1)[0];
         this._gearDiscard(card);
         this.logEvent('gear', { act: 'force', who: this.players[playerIdx]?.name, target: t.name, card: card.name });
+        this._gtrRefund(targetIdx, playerIdx, card);   // Velká vlaková loupež – Odškodnění (frontu dobere volající)
         return card;
     },
 

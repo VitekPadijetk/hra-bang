@@ -534,6 +534,12 @@ function gtrBotPhase(state, idx, kind, beliefs) {
         }
         return { event: 'gtr_ghost_give', payload: { toIdx: to } };
     }
+    if (kind === 'GTR_MAP') {
+        // Mapa: horší z vrchních karet odhodí, když za moc nestojí (jinak nechá obě).
+        const cards = (state.pendingGtrMap.cards || []).filter(Boolean);
+        const worst = cards.slice().sort((a, b) => keepScore(a) - keepScore(b))[0];
+        return { event: 'gtr_map', payload: { discardId: worst && keepScore(worst) < 3 ? worst.id : null } };
+    }
     if (kind === 'GTR_ROBBERY') {
         // Vlaková loupež: za každou kartu ve hře odhodit, nebo schytat BANG!. Bot nastaví
         // kůži jen za cennou kartu (vagon, zbraň, Barel…), když má čím uhnout a život
@@ -1208,6 +1214,8 @@ function keepScore(card) {
         case 'Revolver s nožem': return 6;        // výstřel, který se může vrátit
         case 'Pokladna': return 5;                // karta navíc každý tah
         case 'Vlaková loupež': return 4;
+        case 'Mapa': return 3;
+        case 'Odškodnění': return 3;
         case 'Nejhledanější': return 2;
         default: return 1;
     }
@@ -1879,6 +1887,8 @@ function decidePlay(state, myIndex, beliefs) {
         if (card.type === T.BARREL) { consider(25, intent); return; }
         // Velká vlaková loupež – Pokladna: karta navíc na konci každého tahu.
         if (card.type === 'Pokladna') { consider(24, intent); return; }
+        // Mapa a Odškodnění: modré karty, které se vyplatí mít vyložené co nejdřív.
+        if (card.type === 'Mapa' || card.type === 'Odškodnění') { consider(21, intent); return; }
         // Nejhledanější: každý sejme (♠ = −1 život, i já) – jen s převahou nepřátel.
         if (card.effect === 'GTR_MOST_WANTED') {
             const { pos, neg } = aoeBalance();
@@ -2815,6 +2825,7 @@ function _decideBotActionRun(state, myIndex, beliefs) {
         case 'GTR_LOUNGE':
         case 'GTR_GHOST_GIVE':
         case 'GTR_ROBBERY':
+        case 'GTR_MAP':
             return gtrBotPhase(state, myIndex, pa.kind, beliefs);
 
         case 'GTR_EOTL_TAKE': {

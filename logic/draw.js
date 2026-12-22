@@ -14,6 +14,8 @@ const DrawMixin = {
         // Divoký západ – John Pain: kontroly na Dynamit/Vězení doběhly, sejmutá karta
         // tedy smí do ruky (pojistka pro větve, které frontu odložených akcí neberou).
         this._drainJohnPain();
+        // Velká vlaková loupež – Mapa: po sejmutí a před schopnostmi, jednou za tah.
+        if (this._gtrMapGate && this._gtrMapGate()) return;
         // Divoký západ – Youl Grinner: „než si začne líznout, musí mu každý hráč, který
         // má v ruce víc karet než on, dát jednu kartu" (FAQ Q26). Musí to být ÚPLNĚ
         // první krok – Peyote, Kit Carlson i Black Jack si fázi lízání přebírají celou.
@@ -179,6 +181,7 @@ const DrawMixin = {
             }
             if (!card) return;
             if (this._henryPass) this._henryMovedId = card.id;   // Henry Block – animace
+            this._gtrRefund(sourceIdx, ds.playerIdx, card);      // Velká vlaková loupež – Odškodnění
             if (card.green) delete card._playedTurn;   // v ruce už není „položená tento tah"
             // Velká vlaková loupež: vagon jde před Pata, ne do ruky (`_gtrTake`).
             this._gtrTake(player, card);
@@ -202,6 +205,7 @@ const DrawMixin = {
             const randomIdx = Math.floor(Math.random() * opponent.hand.length);
             const stolen = opponent.hand.splice(randomIdx, 1)[0];
             if (this._henryPass) this._henryMovedId = stolen.id;   // Henry Block – animace
+            this._gtrRefund(sourceIdx, ds.playerIdx, stolen);      // Velká vlaková loupež – Odškodnění
             player.hand.push(stolen);
             this.logEvent('draw', { who: player.name, source: 'opponent_hand', cards: [stolen.name] });
             player.stats.cardsDrawn++;

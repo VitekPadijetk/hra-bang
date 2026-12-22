@@ -158,6 +158,10 @@ module.exports = function installRoomService(ctx) {
                  // Poštovní vůz: ID líznutých karet (leží v ruce) zná jen ten, kdo je líznul.
                  pendingGtrMail: (gs.pendingGtrMail && gs.pendingGtrMail.playerIdx !== viewerIdx && !revealAll)
                      ? { ...gs.pendingGtrMail, cards: gs.pendingGtrMail.cards.map(() => null) } : gs.pendingGtrMail,
+                 // Mapa: vrchní karty balíčku vidí jen majitel (pořadí balíčku je tajné
+                 // i pod Sacagaway – ta odkrývá ruce, ne balíček).
+                 pendingGtrMap: (gs.pendingGtrMap && gs.pendingGtrMap.playerIdx !== viewerIdx)
+                     ? { ...gs.pendingGtrMap, cards: gs.pendingGtrMap.cards.map(() => null) } : gs.pendingGtrMap,
                  _vosSaveAnim: null };
     }
 

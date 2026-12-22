@@ -48,7 +48,7 @@ const GTR_TRAIN_CARS = 3;
 // (vzor AD_CARDS_READY). Fáze V2 přidala karty, které hýbou vlakem; zbytek přijde ve V5.
 const GTR_CARDS_READY = ['Příští stanice', 'Plnou parou vpřed', 'Vodojem',
     'Dragoon', 'Pokladna', 'Kaktus', 'K zemi!', 'Revolver s nožem',
-    'Nejhledanější', 'Vlaková loupež'];
+    'Nejhledanější', 'Vlaková loupež', 'Mapa', 'Odškodnění'];
 
 // Data hracích karet zúžená na hotové druhy – tohle jde do balíčku (`_deckDataFor`,
 // logic/setup.js). `data` je celý soubor cards.vlakova_loupez.json, nebo jen `cards`.
@@ -648,6 +648,30 @@ function gtrRobberyCards(p, skip = []) {
     return out.filter(c => !skip.includes(c.id));
 }
 
+// Mapa: „Než si ve svém tahu dobereš karty, podívej se na vrchní 2 karty z balíčku;
+// jednu z nich můžeš odhodit." Fáze GTR_MAP (`pendingGtrMap = { playerIdx, cards }`,
+// karty zná jen majitel – redakce), akce gtr_map { discardId } (null = nic neodhodí).
+function gtrMapOn(state, idx) {
+    const p = state && state.players && state.players[idx];
+    return gtrOn(state) && !!p && (p.board || []).some(c => c && c.effect === 'GTR_MAP') && gtrBoardLive(state, idx);
+}
+function gtrMapPhase(state, idx) {
+    const m = state && state.pendingGtrMap;
+    return !!m && state.phase === 'GTR_MAP' && m.playerIdx === idx;
+}
+function gtrMapOk(state, idx, discardId) {
+    if (!gtrMapPhase(state, idx)) return false;
+    return discardId == null || (state.pendingGtrMap.cards || []).some(c => c && c.id === discardId);
+}
+
+// Odškodnění: „Kdykoli tě nějaký jiný hráč donutí odhodit nebo ti vezme jinou kartu než
+// tuto, dober si 1 kartu." Platí jako každá karta ve hře (Laso, Belle Star ji vypínají).
+function gtrRefundOn(state, idx) {
+    const p = state && state.players && state.players[idx];
+    return gtrOn(state) && !!p && isInPlay(p) &&
+        (p.board || []).some(c => c && c.effect === 'GTR_REFUND') && gtrBoardLive(state, idx);
+}
+
 // Fáze GTR_ROBBERY: cíl Vlakové loupeže rozhoduje o kartě (`pendingGtrRobbery =
 // { playerIdx, byIdx, cardId, done }`) – akce gtr_robbery { cardId, bang }.
 function gtrRobberyPhase(state, idx) {
@@ -758,6 +782,12 @@ if ((typeof registerPhase === 'undefined' || typeof phaseActorBy === 'undefined'
             return { event: 'gtr_ghost_give', payload: { toIdx: null } };
         },
     });
+    // Mapa: majitel kouká na vrchní karty balíčku (nouzově nic neodhodí).
+    registerPhase('GTR_MAP', {
+        actor: phaseActorBy('pendingGtrMap'),
+        text: 'Mapa – dívá se na vrchní karty balíčku',
+        safeAction: () => ({ event: 'gtr_map', payload: { discardId: null } }),
+    });
     // Vlaková loupež: cíl rozhoduje kartu po kartě (nouzově první kartu odhodí).
     registerPhase('GTR_ROBBERY', {
         actor: phaseActorBy('pendingGtrRobbery'),
@@ -803,5 +833,6 @@ if (typeof module !== 'undefined' && module.exports) {
         gtrCattlePhase, gtrMailPhase, gtrMailOk, gtrLoungePhase, gtrLoungeOk,
         gtrDragoonExtra, gtrEndDrawCount, gtrKnifeBack, gtrCactusHeals, gtrKnifeTargetOk,
         gtrRobberyTargetOk, gtrRobberyCards, gtrRobberyPhase, gtrRobberyOk,
+        gtrMapOn, gtrMapPhase, gtrMapOk, gtrRefundOn,
     };
 }

@@ -368,3 +368,85 @@ test('Vlaková loupež: cíl bez karet ve hře – jen se odhodí; bot ji zahraj
     assert.equal(b.event, 'gtr_robbery');
     assert.ok(T.gtrRobberyOk(g2, ti, b.payload.cardId));
 });
+
+// ── Mapa ──────────────────────────────────────────────────────────────────────
+test('Mapa: před líznutím ukáže vrchní 2 karty, jednu smí odhodit, druhá zůstane navrchu', () => {
+    const g = gtrGame(4);
+    gtrCard(g, 'GTR_MAP', 0, 'board');
+    const a = mkCard(CardType.BANG, { suit: Suits.SPADES, value: '9' });
+    const b = mkCard(CardType.BEER, { suit: Suits.HEARTS, value: '5' });
+    g.deck.cards.push(b, a);   // a navrchu
+    g.phase = 'DRAW';
+    g.startDrawPhase();
+    assert.equal(g.phase, 'GTR_MAP');
+    assert.deepEqual(g.pendingGtrMap.cards.map(c => c.id), [a.id, b.id]);
+    assert.equal(pendingActor(g).idx, 0);
+    const hand = g.players[0].hand.length;
+    g.gtrMapChoose(0, a.id);
+    assert.equal(g.deck.discardTop().id, a.id);
+    assert.equal(g.phase, 'DRAW');
+    g.drawCard('deck');
+    assert.ok(g.players[0].hand.some(c => c.id === b.id), 'ponechaná karta se líže první');
+    assert.ok(g.players[0].hand.length > hand);
+    // Podruhé za tah se nekouká.
+    g.startDrawPhase();
+    assert.notEqual(g.phase, 'GTR_MAP');
+});
+
+test('Mapa: nechat obě karty = pořadí balíčku se nezmění; karty soupeř nevidí', () => {
+    const g = gtrGame(4);
+    gtrCard(g, 'GTR_MAP', 0, 'board');
+    const a = mkCard(CardType.BANG, { suit: Suits.SPADES, value: '9' });
+    const b = mkCard(CardType.BEER, { suit: Suits.HEARTS, value: '5' });
+    g.deck.cards.push(b, a);
+    g.phase = 'DRAW';
+    g.startDrawPhase();
+    const installRoomService = require('../server/rooms.js');
+    const io = { sockets: { sockets: new Map() }, emit() {}, to() { return { emit() {} }; } };
+    const ctx = { io, cardData: [], GameState: require('../logic.js').GameState };
+    installRoomService(ctx);
+    const room = ctx.makeRoom('Stůl', 4, 's1', 'A', {});
+    room.gameState = g;
+    assert.deepEqual(ctx.roomPayload(room, 1).gameState.pendingGtrMap.cards, [null, null]);
+    assert.equal(ctx.roomPayload(room, 0).gameState.pendingGtrMap.cards[0].id, a.id);
+    g.gtrMapChoose(0, null);
+    assert.equal(g.deck.cards[g.deck.cards.length - 1].id, a.id);
+    assert.equal(g.deck.cards[g.deck.cards.length - 2].id, b.id);
+    // Bot rozhodne platně.
+    const g2 = gtrGame(4);
+    gtrCard(g2, 'GTR_MAP', 0, 'board');
+    g2.phase = 'DRAW';
+    g2.startDrawPhase();
+    const act = decideBotAction(g2, 0);
+    assert.equal(act.event, 'gtr_map');
+    assert.ok(T.gtrMapOk(g2, 0, act.payload.discardId));
+});
+
+// ── Odškodnění ────────────────────────────────────────────────────────────────
+test('Odškodnění: Cat Balou na jinou kartu = majitel si po efektu lízne 1 kartu', () => {
+    const g = gtrGame(4);
+    gtrCard(g, 'GTR_REFUND', 1, 'board');
+    board(g, 1, CardType.BARREL);
+    g.players[1].hand = [];
+    give(g, 0, CardType.CAT_BALOU);
+    g.playSpecialCard(0, 1, g.players[0].hand.length - 1);
+    assert.equal(g.phase, 'SELECTING_TARGET_CARD');
+    const bi = g.players[1].board.findIndex(c => c.type === CardType.BARREL);
+    g.resolveCardSelection(0, 'board', bi);
+    assert.equal(g.phase, 'UHYB_DRAW');
+    assert.equal(pendingActor(g).idx, 1);
+    g.uhybDraw(1);
+    assert.equal(g.players[1].hand.length, 1, 'lízl si 1 kartu');
+    assert.equal(g.phase, 'PLAY');
+});
+
+test('Odškodnění: za sebe samo nelíže; ani za vlastní odhoz', () => {
+    const g = gtrGame(4);
+    const refund = gtrCard(g, 'GTR_REFUND', 1, 'board');
+    g.players[1].hand = [];
+    give(g, 0, CardType.CAT_BALOU);
+    g.playSpecialCard(0, 1, g.players[0].hand.length - 1);
+    g.resolveCardSelection(0, 'board', g.players[1].board.indexOf(refund));
+    assert.equal(g.players[1].hand.length, 0);
+    assert.equal(g._gtrRefund(1, 1, { effect: 'X' }), false, 'vlastní odhoz ne');
+});

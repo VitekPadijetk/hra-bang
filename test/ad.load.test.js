@@ -59,8 +59,17 @@ test('Ozbrojení a nebezpeční (A1–A3): hra jen botů doběhne 3–8 hráčů
     COMBOS.push({ n: 5, all: false }, { n: 7, all: true });
 
     const seen = new Set();
+    const WANTED = [...READY, 'vylepšení', 'použití Eso v rukávu', 'použití Bečka piva',
+                    'použití Bandalír', 'rozmístění BLUE', 'rozmístění DISCARD', 'rozmístění RELOAD',
+                    'použití Bedna', 'použití Thunderer', 'použití Buntline Special', 'použití Big Fifty',
+                    'Mexicali Kid', 'Bloody Mary', 'použití Paklíč', 'použití Bič',
+                    'Bass Greeves', 'Frankie Canton', 'rozmístění BASS', 'rozmístění RINGO'];
+    // Co se v zátěži objeví, je náhoda: chybí-li po základních hrách něco, dohrají se
+    // další (nejvýš 12), ať test nepadá na smůle v kostkách.
+    for (let k = 0; k < 12; k++) COMBOS.push({ n: 3 + (k % 6), all: k % 2 === 1, extra: true });
     try {
-        COMBOS.forEach(({ n, all }, ci) => {
+        COMBOS.forEach(({ n, all, extra }, ci) => {
+            if (extra && WANTED.every(w => seen.has(w))) return;
             const gs = new GameState();
             gs.cardData = cardData;
             gs.dodgeCityCardData = dodgeCityCardData;
@@ -100,11 +109,7 @@ test('Ozbrojení a nebezpeční (A1–A3): hra jen botů doběhne 3–8 hráčů
         });
     } finally { ctx.glog.system = origSystem; }
     assert.equal(stalls, 0, 'policy nikdy nepotřebovala nouzovou akci s Ozbrojením a nebezpečnými');
-    for (const what of [...READY, 'vylepšení', 'použití Eso v rukávu', 'použití Bečka piva',
-                        'použití Bandalír', 'rozmístění BLUE', 'rozmístění DISCARD', 'rozmístění RELOAD',
-                        'použití Bedna', 'použití Thunderer', 'použití Buntline Special', 'použití Big Fifty',
-                        'Mexicali Kid', 'Bloody Mary', 'použití Paklíč', 'použití Bič',
-                        'Bass Greeves', 'Frankie Canton', 'rozmístění BASS', 'rozmístění RINGO']) {
+    for (const what of WANTED) {
         assert.ok(seen.has(what), `v zátěži se ani jednou neobjevilo: ${what}`);
     }
 });

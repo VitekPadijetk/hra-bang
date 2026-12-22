@@ -330,6 +330,12 @@ const CHRONICLE_TYPES = {
             return { kind: 'play', actor: _pid(c, e.wi, e.who),
                      target: e.ti != null ? _pid(c, e.ti, e.to || e.target) : null, card, note };
         }
+        // Mapa (V5): co majitel odhodil z vrchu balíčku (odhozená karta je veřejná,
+        // ponechaná ne – zůstává navrchu lícem dolů).
+        if (e.act === 'map') {
+            return { kind: 'play', actor: _pid(c, e.wi, e.who), target: null, card: 'Mapa',
+                     note: e.card ? `odhodil z vrchu balíčku: ${e.card}` : 'nechal balíček, jak byl' };
+        }
         // Vlaková loupež (V5): cíl za kartu ve hře rozhodl – odhodil, nebo BANG!.
         if (e.act === 'robbery') {
             return { kind: 'play', actor: _pid(c, e.wi, e.who), target: null, card: 'Vlaková loupež',

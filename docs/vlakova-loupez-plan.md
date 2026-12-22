@@ -4,7 +4,7 @@ Podklad: [`docs/vlakova-loupez.md`](vlakova-loupez.md) (texty všech 16 vagonů,
 lokomotivy, 16 hracích karet a 8 postav, česká a mezinárodní upřesnění, rozdíly vydání,
 co pravidla neřeší).
 
-**Stav (2026-12-22): hotové fáze V0 (kostra), V1 (braní), V2 (konečná), V3 (vagony) a V4 (Vagon duchů); V5 rozpracovaná (Dragoon, Pokladna, Kaktus, K zemi!, Revolver s nožem, Nejhledanější, Vlaková loupež).** Rozšíření jde
+**Stav (2026-12-22): hotové fáze V0 (kostra), V1 (braní), V2 (konečná), V3 (vagony) a V4 (Vagon duchů); V5 rozpracovaná (Dragoon, Pokladna, Kaktus, K zemi!, Revolver s nožem, Nejhledanější, Vlaková loupež, Mapa, Odškodnění).** Rozšíření jde
 zapnout v běžné hře (`MENU_EXPANSIONS`, klíč `vlakova_loupez`, nápověda „Rozpracované…"):
 vlak se postaví, šerif ho na začátku tahu posouvá a na konečné hráč na tahu dostane šanci
 vzít vagon, pak proběhne efekt lokomotivy (Ironhorse = BANG! na všechny bez útočníka,
@@ -1246,6 +1246,18 @@ a push, a po renderu prosba o ověření v prohlížeči.
   doběhnutí další karta přes `_gtrAfterHit` (`_gtrRobbery.shooting`) → `AFTER_QUEUE.GTR_ROBBERY`.
   Bot nastaví kůži jen za cennou kartu, má-li čím uhnout a aspoň 3 životy. Klient: cílení
   přes `adAimRole`, okno `renderGtrRobberyOverlay` (view/train.js).
+- **Mapa** je brána `_gtrMapGate` ve `startDrawPhase` hned za Jídelním vozem a Johnem
+  Painem (před Youlem Grinnerem, Verou, Peyote a schopnostmi lízání), jednou za tah
+  (`_gtrMapTurn`). Vrchní 2 karty se **líznou** (`Deck.draw` – míchání uprostřed řeší sám)
+  a čekají v `pendingGtrMap` (fáze `GTR_MAP`, akce `gtr_map { discardId }`); ponechané se
+  vrátí `returnToTop` v původním pořadí. Karty zná jen majitel (`redactState`, i pod
+  Sacagaway). Okno `renderGtrMapOverlay`.
+- **Odškodnění** je jeden hák `_gtrRefund(victimIdx, byIdx, card)` → `UHYB_DRAW` s
+  `label: 'Odškodnění'` ve frontě. Volá ho `resolveCardSelection` (všechno, co jde výběrem
+  karty: Panika, Cat Balou, Rvačka, Ragtime, Osobní/Zavazadlový vůz, Vagon s uhlím, LVK,
+  Doroty – ne Daltonové, Cirkusácký vagon a dělení mezi Vulture Samy), Pat Brennan, Jesse
+  Jones a vynucený odhoz vybavení (i po výstřelu Henryho Blocka). Vlaková loupež ho
+  nevolá (pravidla).
 
 ---
 
