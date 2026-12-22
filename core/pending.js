@@ -5,9 +5,14 @@
 //   describePendingResponse(state,v) -> { forMe, attackerName, targetName, sourceLabel, need } | null
 //   describePendingCheck(state,v)    -> { forMe, kind, short, title, detail, waitingName } | null — co a proč se líže
 // Globál v prohlížeči (<script> v index.html), require v Node/testech. Viz CLAUDE.md.
+// Popis fází leží v registru (core/phases.js) – v prohlížeči se načítá dřív, v Node
+// se tady require-uje i se zrcadly rozšíření, která do něj registrují.
+if (typeof phaseDescriptor === 'undefined' && typeof require === 'function') {
+    globalThis.phaseDescriptor = require('./phases.js').phaseDescriptor;
+}
 
 // ── pendingActor — kdo a jaké rozhodnutí hra očekává ─────────────────────────
-function pendingActor(state) {
+function _legacyPendingActor(state) {
     switch (state.phase) {
         case 'CHARACTER_SELECT': {
             const keep = state.players.findIndex(p => p._awaitingKeepChoice);
@@ -131,11 +136,11 @@ function pendingActor(state) {
 // hned. Ptá se tím bot driver (server/bots.js – rozhýbe kteréhokoli čekajícího bota),
 // guard (server/guard.js) i klient (kdo svítí jako „něco má dělat").
 const _VOS_PARALLEL = ['BANDIDOS_DISCARD', 'TORNADO_PICK', 'POKER_PICK'];
-function pendingActors(state) {
+function _legacyPendingActors(state) {
     if (state && _VOS_PARALLEL.includes(state.phase) && state.pendingVosRound) {
         return (state.pendingVosRound.waiting || []).map(idx => ({ idx, kind: state.phase }));
     }
-    const pa = pendingActor(state);
+    const pa = _legacyPendingActor(state);
     return pa ? [pa] : [];
 }
 
@@ -209,8 +214,8 @@ function _sourceLabel(pr) {
     return pr?.sourceCardName || pr?.sourceCard || null;
 }
 
-function waitingStatus(state) {
-    const pa = pendingActor(state);
+function _legacyWaitingStatus(state) {
+    const pa = _legacyPendingActor(state);
     if (!pa) return null;
     let text = _WAIT_LABELS[pa.kind] || '';
     if (pa.kind === 'RESPOND' && state.pendingResponse?.sourceCard) {
@@ -295,12 +300,56 @@ function waitingStatus(state) {
 // Totéž pro KONKRÉTNÍHO hráče: { idx, kind, text }, když se na něj právě čeká (i jako
 // na jednoho z víc naráz – pendingActors), jinak null. Klient podle toho rozsvítí
 // jantarově všechny, kdo něco mají udělat.
+function _legacyWaitingStatusFor(state, idx) {
+    if (idx == null) return null;
+    const st = _legacyWaitingStatus(state);
+    if (st && st.idx === idx) return st;
+    if (_legacyPendingActors(state).some(a => a.idx === idx)) {
+        return { idx, kind: state.phase, text: _WAIT_LABELS[state.phase] || '' };
+    }
+    return null;
+}
+
+// ── Nové: dotazy nad registrem fází (core/phases.js) ─────────────────────────
+// Popis fáze (aktér, štítek, …) drží její descriptor; tady se jen ptá. Staré funkce
+// výš (_legacy*) běží do smazání souběžně – zátěžové hry botů porovnávají výsledky.
+function pendingActor(state) {
+    const d = phaseDescriptor(state.phase);
+    if (!d) return null;
+    const a = d.actor(state);
+    if (!a) return null;
+    return { idx: a.idx, kind: a.kind || state.phase };
+}
+
+// VŠICHNI, na koho se právě čeká. Skoro vždycky jeden (= pendingActor). Víc jich je jen
+// u fáze s `parallel` (kolečko voleb Údolí stínů: kdokoli z `waiting` smí vybrat hned).
+// Ptá se tím bot driver (server/bots.js), guard (server/guard.js) i klient.
+function pendingActors(state) {
+    const d = state && phaseDescriptor(state.phase);
+    const many = d && d.parallel ? d.parallel(state) : null;
+    if (many) return many.map(idx => ({ idx, kind: state.phase }));
+    const pa = pendingActor(state);
+    return pa ? [pa] : [];
+}
+
+// Krátký český popis, co čekaný hráč právě řeší: { idx, kind, text } | null.
+function waitingStatus(state) {
+    const pa = pendingActor(state);
+    if (!pa) return null;
+    const d = phaseDescriptor(state.phase);
+    const text = d.label ? d.label(state, pa) : (d.text || '');
+    return { idx: pa.idx, kind: pa.kind, text };
+}
+
+// Totéž pro KONKRÉTNÍHO hráče: { idx, kind, text }, když se na něj právě čeká (i jako
+// na jednoho z víc naráz – pendingActors), jinak null. Klient podle toho rozsvítí
+// jantarově všechny, kdo něco mají udělat.
 function waitingStatusFor(state, idx) {
     if (idx == null) return null;
     const st = waitingStatus(state);
     if (st && st.idx === idx) return st;
     if (pendingActors(state).some(a => a.idx === idx)) {
-        return { idx, kind: state.phase, text: _WAIT_LABELS[state.phase] || '' };
+        return { idx, kind: state.phase, text: phaseDescriptor(state.phase)?.text || '' };
     }
     return null;
 }
@@ -507,5 +556,6 @@ function describePendingCheck(state, viewerIdx) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { pendingActor, pendingActors, waitingStatus, waitingStatusFor, describePendingResponse, describePendingCheck };
+    module.exports = { pendingActor, pendingActors, waitingStatus, waitingStatusFor, describePendingResponse, describePendingCheck,
+                       _legacyPendingActor, _legacyPendingActors, _legacyWaitingStatus, _legacyWaitingStatusFor };
 }

@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { mkGame, mkCard, give, board, CardType, Suits } = require('./_helpers.js');
 const { pendingActor, decideBotAction, roleHostility } = require('../core/botPolicy.js');
+const { registeredPhaseKinds } = require('../core/phases.js');
 
 before(() => { console.log = () => {}; });
 
@@ -352,15 +353,10 @@ test('PLAY: nouzové cílení nikdy nesáhne na JISTÉHO spojence (šerif ↔ po
 // donekonečna a hra jen botů zamrzne. Test to hlídá strukturálně nad zdrojem, takže na
 // nové pravidlo upozorní hned, ne až zátěžová hra náhodou trefí tu správnou kartu.
 test('každý kind z pendingActor má v decideBotAction svou větev', () => {
-    const pendingSrc = fs.readFileSync(__dirname + '/../core/pending.js', 'utf8');
     const botSrc = fs.readFileSync(__dirname + '/../core/botPolicy.js', 'utf8');
 
-    // Jen tělo pendingActor – describePendingCheck níž má vlastní `kind` (DYNAMITE,
-    // JAIL, BARREL, VENDETTA), což jsou popisky pro UI, ne rozhodnutí, na které se čeká.
-    const from = pendingSrc.indexOf('function pendingActor');
-    const to = pendingSrc.indexOf('function waitingStatus');
-    assert.ok(from !== -1 && to > from, 'pendingActor/waitingStatus se v pending.js našly');
-    const kinds = [...new Set([...pendingSrc.slice(from, to).matchAll(/kind: '([A-Z_]+)'/g)].map(m => m[1]))];
+    // Kindy, na které se může čekat, vyjmenovává registr fází (core/phases.js).
+    const kinds = registeredPhaseKinds();
     assert.ok(kinds.length > 25, `kindů je rozumný počet (${kinds.length})`);
 
     const branches = new Set([...botSrc.matchAll(/case '([A-Z_]+)'/g)].map(m => m[1]));
