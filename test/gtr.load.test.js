@@ -66,6 +66,7 @@ test('Velká vlaková loupež (V2–V3): hra jen botů doběhne 3–8 hráčů, 
     for (let n = 3; n <= 8; n++) COMBOS.push({ n, all: false });
     COMBOS.push({ n: 4, all: true }, { n: 6, all: true }, { n: 8, all: true });
     let advances = 0, restarts = 0, takes = 0, free = 0;
+    const advCause = {};   // posuny vlaku podle příčiny (sheriff / free / next_stop / full_steam)
     const loco = { IRONHORSE: 0, LELAND: 0 }, cause = {};
     let eotlTakes = 0, eotlPass = 0, water = 0;
     // V3: použité vagony „odhoď" / Spací vůz (podle jména) a obrana vagonem.
@@ -90,7 +91,7 @@ test('Velká vlaková loupež (V2–V3): hra jen botů doběhne 3–8 hráčů, 
             ctx.rooms.set(room.id, room);
             gs._onEvent = (e) => {
                 if (!e || e.ev !== 'gtr') return;
-                if (e.act === 'advance') advances++;
+                if (e.act === 'advance') { advances++; advCause[e.cause] = (advCause[e.cause] || 0) + 1; }
                 if (e.act === 'restart') restarts++;
                 if (e.act === 'take') { takes++; if (e.advance) free++; if (e.eotl) eotlTakes++; if (e.water) water++; }
                 if (e.act === 'loco') loco[e.loco]++;
@@ -102,7 +103,9 @@ test('Velká vlaková loupež (V2–V3): hra jen botů doběhne 3–8 hráčů, 
             gs.setupGame(n, Array.from({ length: n }, (_, i) => 'B' + i), opts);
             gs.players.forEach(p => ctx.createBot(room, p.name));
             const guard = pumpToWinner(ctx, room, (st) => checkTrain(st, tag));
-            assert.ok(gs.winner, `${tag} doběhla (guard=${guard}, phase=${gs.phase})`);
+            assert.ok(gs.winner, `${tag} doběhla (guard=${guard}, phase=${gs.phase}, ` +
+                `lounge=${JSON.stringify(gs.pendingGtrLounge)}, cur=${gs.currentPlayerIndex}, ` +
+                `hráči=${JSON.stringify(gs.players.map(p => [p.name, p.role, p.health, p.isBot]))})`);
             assert.ok(guard < 8000, `${tag} nebyla patologicky dlouhá (guard=${guard})`);
         });
     } finally { ctx.glog.system = origSystem; }
@@ -116,7 +119,10 @@ test('Velká vlaková loupež (V2–V3): hra jen botů doběhne 3–8 hráčů, 
     assert.ok(eotlTakes + eotlPass > 0, 'na konečné se nikdy nenabídla šance vzít vagon');
     if (process.env.GTR_DEBUG) process.stderr.write(JSON.stringify({ used, reacts }) + '\n');
     assert.ok(Object.keys(used).length >= 3, `boti skoro nepoužívají vagony: ${JSON.stringify(used)}`);
-    assert.ok(cause.next_stop > 0 || cause.full_steam > 0, `konečná z karet: ${JSON.stringify(cause)}`);
+    // Karty s vlakem (Příští stanice, Plnou parou vpřed) vlak posouvají. Konečnou
+    // vyvolají jen někdy (Příští stanice jen z předposlední stanice), takže se počítá
+    // každý posun kartou – konečná z karty byla v 1 z ~50 běhů náhodou nulová.
+    assert.ok(advCause.next_stop > 0 || advCause.full_steam > 0, `posun kartou: ${JSON.stringify(advCause)}`);
     assert.ok(water > 0, 'boti nikdy nezahráli Vodojem');
 });
 
@@ -130,8 +136,13 @@ test('Velká vlaková loupež (V3): vlak jen z vagonů „odhoď" a reakčních 
     const data = { ...gtrData, railcars: gtrData.railcars.filter(c => c.props.use !== 'permanent') };
     const used = {}; let reacts = 0;
     try {
-        [3, 4, 5, 6, 7, 8, 5, 6].forEach((n, ci) => {
-            const all = ci >= 6;
+        // Statistika (použité vagony, obrana) je náhodná: kdyby po základních osmi hrách
+        // chyběla, dohrají se další (nejvýš 24), ať test nepadá na smůle v kostkách.
+        const counts = [3, 4, 5, 6, 7, 8, 5, 6];
+        for (let ci = 0; ci < counts.length + 24; ci++) {
+            if (ci >= counts.length && reacts > 0 && Object.keys(used).length >= 5) break;
+            const n = ci < counts.length ? counts[ci] : 3 + (ci % 6);
+            const all = ci >= 6 && ci < counts.length;
             const gs = new GameState();
             gs.cardData = cardData;
             Object.assign(gs, { dodgeCityCardData, highNoonCardData, fistfulCardData, wwsCardData,
@@ -153,7 +164,7 @@ test('Velká vlaková loupež (V3): vlak jen z vagonů „odhoď" a reakčních 
             const guard = pumpToWinner(ctx, room, (st) => checkTrain(st, tag));
             assert.ok(gs.winner, `${tag} doběhla (guard=${guard}, phase=${gs.phase})`);
             assert.ok(guard < 8000, `${tag} nebyla patologicky dlouhá (guard=${guard})`);
-        });
+        }
     } finally { ctx.glog.system = origSystem; }
     if (process.env.GTR_DEBUG) process.stderr.write(JSON.stringify({ used, reacts }) + '\n');
     assert.equal(stalls, 0, 'policy nikdy nepotřebovala nouzovou akci');

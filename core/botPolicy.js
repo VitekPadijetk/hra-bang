@@ -1407,7 +1407,10 @@ function forcedLawIntent(state, myIndex, beliefs, card, cardIdx) {
                 return null;
             }
             const reach = bangEffectReach(card);
-            const t = pick(i => alive(i) && computeCanHit(state, myIndex, i, reach));
+            // Soukromý vůz (Velká vlaková loupež) chrání před kartou BANG! – zrcadlo
+            // lawSelfShootOnly; bez toho bot posílal odmítaný play_bang donekonečna.
+            const t = pick(i => alive(i) && computeCanHit(state, myIndex, i, reach) &&
+                (card.bangEffect || !gtrPrivateShield(state, myIndex, i)));
             // Právo západu: když nedosáhne na NIKOHO jiného, musí střelit sám na sebe
             // (zrcadlo lawSelfShootOnly v core/playability.js). Bez toho by se hra
             // zasekla: end_turn server odmítne a jinou kartu zahrát nesmí.
@@ -1435,7 +1438,7 @@ function forcedLawIntent(state, myIndex, beliefs, card, cardIdx) {
             return t === -1 ? null : special(t);
         }
         case T.DUEL: {
-            const t = pick(alive);
+            const t = pick(i => alive(i) && !gtrPrisonerShield(state, i, myIndex));   // Vězeňský vůz
             return t === -1 ? null : special(t);
         }
         case T.PANIC:

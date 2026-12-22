@@ -615,8 +615,11 @@ function _lawHasTarget(state, me, myIndex, card) {
 function lawSelfShootOnly(state, me, myIndex, card) {
     if (!card || turnActionForCard(state, me, myIndex, card) !== 'SHOOT') return false;
     const reach = bangEffectReach(card);
+    // Velká vlaková loupež – Soukromý vůz: na hráče s prázdnou rukou nejde KARTA BANG!
+    // (server ji v playBang odmítne), takže se mezi dosažitelné cíle nepočítá.
     return !state.players.some((p, i) =>
-        i !== myIndex && p.health > 0 && computeCanHit(state, myIndex, i, reach));
+        i !== myIndex && p.health > 0 && computeCanHit(state, myIndex, i, reach) &&
+        (card.bangEffect || !gtrPrivateShield(state, myIndex, i)));
 }
 
 // Kolik karet hráči za zahrání karty PŘIBUDE do ruky. Modeluje se jen to, co si vezme

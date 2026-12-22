@@ -254,6 +254,36 @@ test('Salonní vůz: 2 vagony z balíčku – jeden před sebe, druhý jinému; 
     assert.ok(T.gtrLoungeOk(h, 0, a.payload.keepId, a.payload.toIdx));
 });
 
+test('Salonní vůz: duch Města duchů (0 životů, hraje svůj tah) si vagon nechat smí – bot se nezasekne', () => {
+    // Zátěž to našla: duch neprošel `staysInPlay`, žádná volba nebyla platná a hra
+    // jen botů visela ve fázi GTR_LOUNGE.
+    const g = gtrGame(4, { mine: ['GTR_LOUNGE'] });
+    g.players[0].role = 'Outlaw'; g.players[1].role = 'Sheriff';
+    g.players[0].health = 0; g.players[0]._ghost = true;
+    g.activateGreenCard(0, carOf(g, 0, 'GTR_LOUNGE').id, null);
+    assert.equal(g.phase, 'GTR_LOUNGE');
+    const [a, b] = g.pendingGtrLounge.cars;
+    const to = a.notSheriff || b.notSheriff ? 2 : 1;
+    assert.equal(T.gtrLoungeOk(g, 0, (a.notSheriff ? a : b).id, to), true);
+    const act = decideBotAction(g, 0);
+    assert.equal(act.event, 'gtr_lounge');
+    assert.ok(T.gtrLoungeOk(g, 0, act.payload.keepId, act.payload.toIdx));
+});
+
+// Zátěž to našla: Právo západu (Fistful) vynutilo Bang!, jediný soused v dostřelu měl
+// prázdnou ruku a Soukromý vůz → server playBang odmítl a bot ho posílal pořád dokola.
+test('Soukromý vůz + Právo západu: chráněný soused se nepočítá, vynucený Bang! jde na sebe', () => {
+    const { lawSelfShootOnly } = require('../core/playability.js');
+    const g = gtrGame(2, { mine: [] });
+    const priv = g._gtrMakeRailcar(DATA.railcars.find(c => c.props.effect === 'GTR_PRIVATE'));
+    g.players[1].board.push(priv);
+    g.players[1].hand = [];
+    const bang = g.players[0].hand[give(g, 0, CardType.BANG)];
+    assert.equal(lawSelfShootOnly(g, g.players[0], 0, bang), true, 'soused je chráněný');
+    give(g, 1, CardType.MISSED);
+    assert.equal(lawSelfShootOnly(g, g.players[0], 0, bang), false, 's kartou v ruce chráněný není');
+});
+
 test('Poštovní vůz: líznutí 3, jednu z nich dát jinému hráči', () => {
     const g = gtrGame(4, { mine: ['GTR_MAIL'] });
     const old = g.players[0].hand[give(g, 0, CardType.BANG)];

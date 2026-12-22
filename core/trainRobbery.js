@@ -350,7 +350,8 @@ function gtrPlaceTargets(state, idx, car) {
     if (!car || !car.placeAny) return [idx];
     const out = [];
     (state.players || []).forEach((p, i) => {
-        if (!staysInPlay(p)) return;
+        // Hráč na tahu je ve hře i jako duch Města duchů (0 životů, hraje svůj tah).
+        if (!(i === idx ? isInPlay(p) : staysInPlay(p))) return;
         if (car.notSheriff && p.role === 'Sheriff') return;
         out.push(i);
     });
@@ -599,7 +600,10 @@ function gtrLoungeOk(state, idx, keepId, toIdx) {
     if (!gtrLoungePhase(state, idx)) return false;
     const cars = state.pendingGtrLounge.cars || [];
     const me = state.players[idx];
-    const okFor = (car, i) => i != null && !!state.players[i] && staysInPlay(state.players[i]) &&
+    // Sám sobě: stačí `isInPlay` – duch Města duchů (0 životů) hraje svůj tah a Salonní
+    // vůz použít smí; bez toho by neměl žádnou platnou volbu a hra by se zasekla.
+    const okFor = (car, i) => i != null && !!state.players[i] &&
+        (i === idx ? isInPlay(state.players[i]) : staysInPlay(state.players[i])) &&
         !(car.notSheriff && state.players[i].role === 'Sheriff');
     const otherOk = (car) => Number.isInteger(toIdx) && toIdx !== idx && okFor(car, toIdx);
     if (cars.length === 1) {
