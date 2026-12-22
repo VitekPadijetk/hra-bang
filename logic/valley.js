@@ -389,9 +389,7 @@ const ValleyMixin = {
         if (this.drawPhaseState?.active || this.pendingCheckDraw?.active) return false;
         if (this.pendingDynamiteDamage || this.pendingNoonDamage) return false;
         if (this.pendingResponse?.active || this.pendingBarrelCheck?.active) return false;
-        if (this._nextTurnAfterQueue || this._resumeBeginTurnAfterQueue ||
-            this._startChecksAfterQueue || this._advanceRouletteAfterQueue ||
-            this._advanceGrinnerAfterQueue || this._gagResumeAfterQueue) return false;
+        if (this._afterQueuePending()) return false;
         return true;
     },
 
@@ -828,9 +826,7 @@ const ValleyMixin = {
         if (this.pendingDynamiteDamage || this.pendingNoonDamage) return false;
         if (this.pendingResponse?.active || this.pendingBarrelCheck?.active) return false;
         if (this.pendingSelection || this.pendingVosRound || this.pendingVultureSplit) return false;
-        if (this._nextTurnAfterQueue || this._resumeBeginTurnAfterQueue ||
-            this._startChecksAfterQueue || this._advanceRouletteAfterQueue ||
-            this._advanceGrinnerAfterQueue || this._gagResumeAfterQueue) return false;
+        if (this._afterQueuePending()) return false;
         return true;
     },
 

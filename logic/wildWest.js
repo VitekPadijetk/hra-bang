@@ -566,9 +566,7 @@ const WildWestMixin = {
         // pokuta by si na sebe vzala fázi rozdělané schopnosti a pokračování by se
         // nikdy nespustilo. Viz „Rodina resume příznaků" v CLAUDE.md.
         if (this.interruptedPhase) return false;
-        if (this._nextTurnAfterQueue || this._resumeBeginTurnAfterQueue ||
-            this._startChecksAfterQueue || this._advanceRouletteAfterQueue ||
-            this._advanceGrinnerAfterQueue || this._gagResumeAfterQueue) return false;
+        if (this._afterQueuePending()) return false;
         const pa = typeof pendingActor === 'function' ? pendingActor(this) : null;
         if (pa && pa.idx === playerIdx && pa.kind !== 'PLAY' && pa.kind !== 'DISCARD') return false;
         return true;
@@ -605,7 +603,7 @@ const WildWestMixin = {
     // Zásah je odkliknutý (nebo odražený Pivem) – vrať fázi a zkus nasadit další pokutu
     // v řadě. Volá se z `_afterDamageClicks` (logic/combat.js).
     _gagResume() {
-        this._gagResumeAfterQueue = false;
+        this._cancelAfterQueue('GAG');
         const back = this._gagResumePhase || "PLAY";
         this._gagResumePhase = null;
         this.phase = back;
@@ -795,7 +793,7 @@ const WildWestMixin = {
         // se nikdy neposunulo.
         this._pruneSuzyQueue();
         if (this.specialActionQueue.length > 0) {
-            this._advanceGrinnerAfterQueue = true;
+            this._continueAfterQueue('GRINNER');
             this._processSpecialQueue();
         } else {
             this._advanceGrinner();
@@ -1042,10 +1040,9 @@ const WildWestMixin = {
         // byl na tahu a je vyřazený, dotáčelo by start tahu mrtvému – tah se místo toho
         // posune (a rozdělaná série zásahů od Fistful of Cards končí).
         if (!isInPlay(this.getCurrentPlayer())) {
-            this._resumeBeginTurnAfterQueue = false;
-            this._startChecksAfterQueue = false;
+            this._cancelAfterQueue('BEGIN_TURN', 'CHECKS');
             this.pendingFistful = null;
-            if (!this._autoEndTurnPending && !this.winner) this._nextTurnAfterQueue = true;
+            if (!this._autoEndTurnPending && !this.winner) this._continueAfterQueue('NEXT_TURN');
         }
         // Umřel hráč na tahu ve fázi PLAY/DRAW → tah posune server (handleAutoEndTurn),
         // stejně jako u Pravého poledne. Sahat na frontu tady už nesmíme.

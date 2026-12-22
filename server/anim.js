@@ -247,7 +247,7 @@ module.exports = function installAnimService(ctx) {
             // Běží dělení karet mezi víc Vulture Samů (nebo cokoli dalšího ve frontě, co
             // smrt spustila)? Tah se posune až po jeho dobrání – jinak by nový hráč začal
             // hrát „přes" rozdělané rozhodnutí a hra by ve fázi výběru uvázla.
-            if (gs.pendingVultureSplit) { gs._nextTurnAfterQueue = true; return; }
+            if (gs.pendingVultureSplit) { gs._continueAfterQueue('NEXT_TURN'); return; }
             gs.nextTurn?.();
         }
     }

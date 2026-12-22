@@ -271,7 +271,7 @@ const CombatMixin = {
         if (this.specialActionQueue.length) {
             // Odměna za vyřazení (bandita, Herb Hunter, Vulture Sam…) musí doběhnout dřív,
             // než začne další hráč – stejně jako u smrti na dynamit.
-            this._nextTurnAfterQueue = true;
+            this._continueAfterQueue('NEXT_TURN');
             this._processSpecialQueue();
         } else {
             this._autoEndTurnPending = true;
@@ -312,10 +312,10 @@ const CombatMixin = {
             return;
         }
         if (afterQueue) {
-            if (toBeginTurn) this._resumeBeginTurnAfterQueue = true;
-            else if (toNextTurn) this._nextTurnAfterQueue = true;
-            else if (toGag) this._gagResumeAfterQueue = true;
-            else this._startChecksAfterQueue = true;
+            if (toBeginTurn) this._continueAfterQueue('BEGIN_TURN');
+            else if (toNextTurn) this._continueAfterQueue('NEXT_TURN');
+            else if (toGag) this._continueAfterQueue('GAG');
+            else this._continueAfterQueue('CHECKS');
             return;
         }
         if (toBeginTurn) this._resumeBeginTurn();
@@ -390,9 +390,9 @@ const CombatMixin = {
                 return;
             }
             if (this.specialActionQueue.length > 0) {
-                if (_rouletteResume) this._resumeBeginTurnAfterQueue = true;
-                else if (_gagResume) this._gagResumeAfterQueue = true;
-                else this._nextTurnAfterQueue = true;
+                if (_rouletteResume) this._continueAfterQueue('BEGIN_TURN');
+                else if (_gagResume) this._continueAfterQueue('GAG');
+                else this._continueAfterQueue('NEXT_TURN');
                 this._processSpecialQueue();
             } else if (_rouletteResume) {
                 this._resumeBeginTurn();

@@ -11,6 +11,15 @@ const QUEUED_DRAW_LABEL = {
     YTO_DRAW: 'Madam Yto',
     UHYB_DRAW: 'Úhyb',
 };
+// Druhy pokračování po frontě → příznak, který ho drží (přechodně, než je nahradí slot).
+const AFTER_QUEUE_FLAG = {
+    NEXT_TURN:  '_nextTurnAfterQueue',
+    BEGIN_TURN: '_resumeBeginTurnAfterQueue',
+    GRINNER:    '_advanceGrinnerAfterQueue',
+    ROULETTE:   '_advanceRouletteAfterQueue',
+    GAG:        '_gagResumeAfterQueue',
+    CHECKS:     '_startChecksAfterQueue',
+};
 const CharactersMixin = {
     checkSuzyLafayette(player) {
         if (player && hasAbility(player, "Suzy Lafayette") && player.hand.length === 0 && isInPlay(player)) {
@@ -377,6 +386,25 @@ const CharactersMixin = {
             this.phase = "DRAW";
         }
         return true;
+    },
+
+    // ── Pokračování po frontě ─────────────────────────────────────────────────
+    // Kam se hra vrátí, až se dobere fronta odložených akcí (viz _resumeAfterSpecial
+    // a GLOSSARY.md). Nastavuje se, ptá se a ruší JEN přes tyhle tři metody.
+    _continueAfterQueue(kind) {
+        const flag = AFTER_QUEUE_FLAG[kind];
+        if (!flag) { console.error(`_continueAfterQueue: neznámé pokračování '${kind}'`); return; }
+        this[flag] = true;
+    },
+
+    // Čeká něco na dobrání fronty? (Pak se do hry nesmí vkládat nic dalšího.)
+    _afterQueuePending() {
+        return Object.values(AFTER_QUEUE_FLAG).some(f => this[f]);
+    },
+
+    // Zruší naplánované pokračování daných druhů (Teren Kill: hráč na tahu je vyřazený).
+    _cancelAfterQueue(...kinds) {
+        for (const k of kinds) if (AFTER_QUEUE_FLAG[k]) this[AFTER_QUEUE_FLAG[k]] = false;
     },
 
     _resumeAfterSpecial() {

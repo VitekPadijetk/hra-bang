@@ -223,7 +223,7 @@ const HighNoonMixin = {
         // Frontu pročisti PŘED tím, než se podle její délky rozhoduješ (viz CLAUDE.md).
         this._pruneSuzyQueue();
         if (this.specialActionQueue.length > 0) {
-            this._resumeBeginTurnAfterQueue = true;
+            this._continueAfterQueue('BEGIN_TURN');
             this._processSpecialQueue();
             return true;
         }
@@ -310,7 +310,7 @@ const HighNoonMixin = {
         this._pruneSuzyQueue();   // stejný důvod jako u dynamitu (viz logic/combat.js)
         if (this.specialActionQueue.length > 0) {
             this.phase = "PLAY";
-            this._resumeBeginTurnAfterQueue = true;
+            this._continueAfterQueue('BEGIN_TURN');
             this._processSpecialQueue();
             return;
         }
@@ -408,7 +408,7 @@ const HighNoonMixin = {
         this._pruneSuzyQueue();   // stejný důvod jako u dynamitu (viz logic/combat.js)
         if (this.specialActionQueue.length > 0) {
             this.phase = "PLAY";
-            this._nextTurnAfterQueue = true;
+            this._continueAfterQueue('NEXT_TURN');
             this._processSpecialQueue();
             return true;
         }
@@ -456,7 +456,7 @@ const HighNoonMixin = {
         // Ta musí doběhnout dřív, než se rozjedou kontroly na Dynamit/Vězení.
         this._pruneSuzyQueue();   // stejný důvod jako u dynamitu (viz logic/combat.js)
         if (this.specialActionQueue.length > 0) {
-            this._resumeBeginTurnAfterQueue = true;
+            this._continueAfterQueue('BEGIN_TURN');
             this._processSpecialQueue();
             return;
         }

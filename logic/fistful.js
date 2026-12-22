@@ -35,7 +35,7 @@ const FistfulMixin = {
         this.pendingFistful = null;
         this.pendingBlood = null;
         this.pendingRoulette = null;
-        this._advanceRouletteAfterQueue = false;
+        this._cancelAfterQueue('ROULETTE');
         // Vendeta: sejmutí na konci tahu je jednou za tah, tah navíc neodkrývá událost.
         this._vendettaDone = false;
         this._extraTurn = false;
@@ -435,7 +435,7 @@ const FistfulMixin = {
         // (viz „nejdřív doběhne efekt zahrané karty" v CLAUDE.md).
         this._pruneSuzyQueue();
         if (this.specialActionQueue.length > 0) {
-            this._resumeBeginTurnAfterQueue = true;
+            this._continueAfterQueue('BEGIN_TURN');
             this._processSpecialQueue();
             return true;
         }
@@ -492,7 +492,7 @@ const FistfulMixin = {
         this._pruneSuzyQueue();
         if (this.specialActionQueue.length > 0) {
             this.phase = "PLAY";
-            this._resumeBeginTurnAfterQueue = true;
+            this._continueAfterQueue('BEGIN_TURN');
             this._processSpecialQueue();
             return true;
         }
@@ -679,7 +679,7 @@ const FistfulMixin = {
         // nikdy neposunulo (viz „nejdřív doběhne efekt zahrané karty" v CLAUDE.md).
         this._pruneSuzyQueue();
         if (this.specialActionQueue.length > 0) {
-            this._advanceRouletteAfterQueue = true;
+            this._continueAfterQueue('ROULETTE');
             this._processSpecialQueue();
         } else {
             this._continueRoulette();
@@ -900,7 +900,7 @@ const FistfulMixin = {
         if (this.winner) return true;
         this.specialActionQueue.push({ type: 'KILL_REWARD', playerIdx: idx, cardsNeeded: 2 });
         this.phase = "PLAY";
-        this._resumeBeginTurnAfterQueue = true;
+        this._continueAfterQueue('BEGIN_TURN');
         this._processSpecialQueue();
         return true;
     },
