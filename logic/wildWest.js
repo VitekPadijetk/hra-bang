@@ -1046,7 +1046,9 @@ const WildWestMixin = {
         if (!isInPlay(this.getCurrentPlayer())) {
             this._cancelAfterQueue('BEGIN_TURN', 'CHECKS');
             this.pendingFistful = null;
-            if (!this._autoEndTurnPending && !this.winner) this._continueAfterQueue('NEXT_TURN');
+            // Velká vlaková loupež: rozjetá konečná (Ironhorse) se dokončí celá a tah
+            // posune až její návrat (_gtrEotlReturn – hráč na tahu je mimo hru).
+            if (!this._autoEndTurnPending && !this.winner && !this.pendingGtrEotl) this._continueAfterQueue('NEXT_TURN');
         }
         // Umřel hráč na tahu ve fázi PLAY/DRAW → tah posune server (handleAutoEndTurn),
         // stejně jako u Pravého poledne. Sahat na frontu tady už nesmíme.

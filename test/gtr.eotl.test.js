@@ -195,6 +195,34 @@ test('Ironhorse: hráč na tahu padne → konečná doběhne celá a tah se posu
     assert.equal(g.currentPlayerIndex, 2, 'teprve teď je na tahu další hráč');
 });
 
+// Zátěž to našla (srážka pokračování GTR_EOTL × NEXT_TURN): Teren Kill (Divoký západ)
+// na tahu padne na Ironhorse, sejmutí je pik → vyřazení až z fronty. Posun tahu si tam
+// naplánoval sám (NEXT_TURN s vyšší prioritou) a rozjetá konečná se nedokončila.
+test('Ironhorse: Teren Kill na tahu sejme pik → konečná doběhne celá, tah se posune až potom', () => {
+    const g = gtrGame(3, { specs: [{ role: 'Sheriff' },
+        { role: 'Outlaw', character: 'Teren Kill', maxHealth: 3, health: 1 }, { role: 'Renegade' }],
+        costs: ['BANG', 'SPADES', 'BEER'] });
+    for (let k = 0; k < 6; k++) topDeck(g, Suits.CLUBS, '4');
+    topDeck(g, Suits.SPADES, '9');                       // sejmutí Terena: pik
+    g.currentPlayerIndex = 1;
+    g.phase = 'PLAY';
+    g.gtrTrain.pos = 2;
+    g._gtrAdvance(1, { cause: 'test', ret: 'PLAY' });
+    assert.equal(g.pendingResponse.targetIdx, 1);
+    g.handleResponse(1, null);                           // Teren by byl vyřazen → sejmutí
+    g.triggerCheckDraw();
+    g.resolveCheck();
+    assert.equal(g.players[1].health, 0, 'pik → vyřazen');
+    assert.ok(!g._afterQueueClash, 'žádná srážka pokračování');
+    assert.equal(g.currentPlayerIndex, 1, 'tah se zatím neposunul');
+    assert.equal(g.pendingResponse && g.pendingResponse.targetIdx, 2, 'Ironhorse pokračuje dalším cílem');
+    g.handleResponse(2, null);
+    g.handleResponse(0, null);
+    assert.equal(g.gtrTrain.pos, 0, 'restart proběhl');
+    assert.equal(g.pendingGtrEotl, null);
+    assert.equal(g.currentPlayerIndex, 2, 'teprve teď je na tahu další hráč');
+});
+
 test('Ironhorse: Bart Cassidy si za zásah lízne dřív, než jde další cíl (fronta)', () => {
     const g = gtrGame(3, { specs: [{ role: 'Sheriff' }, { role: 'Outlaw', character: 'Bart Cassidy' }, { role: 'Renegade' }] });
     for (let k = 0; k < 5; k++) topDeck(g, Suits.CLUBS);
