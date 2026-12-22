@@ -2331,8 +2331,14 @@ function decideBotAction(state, myIndex, beliefs) {
     const me = state.players?.[myIndex];
     if (!me || !adBandArmOk(state, myIndex)) return _decideBotActionRun(state, myIndex, beliefs);
     const intent = adBandWith(state, myIndex, true, () => _decideBotActionRun(state, myIndex, beliefs));
-    if (intent && intent.event === 'play_bang') intent.payload = { ...intent.payload, band: true };
-    return intent;
+    if (intent && intent.event === 'play_bang') {
+        intent.payload = { ...intent.payload, band: true };
+        return intent;
+    }
+    // Bandalír pouští nad limit JEN kartu BANG! (_adBandCardOk). Cokoli jiného, co čerpá
+    // limit (Roztříštěná kulka z Údolí stínů), by server se zapnutým Bandalírem odmítl
+    // a bot by to posílal pořád dokola – zbytek se proto rozhoduje s vypnutým.
+    return _decideBotActionRun(state, myIndex, beliefs);
 }
 
 function _decideBotActionRun(state, myIndex, beliefs) {

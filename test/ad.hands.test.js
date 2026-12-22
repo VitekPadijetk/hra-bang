@@ -405,3 +405,22 @@ test('bot: Frankie bere nepříteli, Red Ringo dobíjí, Bass odhodí slabou kar
     const x = decideBotAction(b, 0);
     assert.equal(x.event, 'ad_bass');
 });
+
+// Zátěž Velké vlakové loupeže to našla (s Údolím stínů): bot se rozhoduje se zapnutým
+// Bandalírem (limit BANG! +1) a s vyčerpaným limitem zvolil Roztříštěnou kulku. Ta
+// limit čerpá, ale Bandalír pouští jen kartu BANG! → server ji odmítl a bot ji posílal
+// pořád dokola (stall).
+test('Bandalír: s vyčerpaným limitem bot neposílá Roztříštěnou kulku (Bandalír ji nepustí)', () => {
+    const vos = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'cards.udoli_stinu.json'), 'utf8'));
+    const row = vos.find(c => c.name === 'Roztříštěná kulka');
+    const g = mkAd([{ role: 'Sheriff' }, { role: 'Outlaw' }, { role: 'Outlaw' }, { role: 'Renegade' }]);
+    g.options = VOS_AD;
+    armed(g, 0, 'Bandalír', 3);
+    g.players[0].bangsPlayedThisTurn = 1;                 // limit vyčerpaný
+    g.players[0].hand.push(new Card(95500, row.name, CardType[row.type], Suits[row.suit], row.value, row.props || {}));
+    bang(g, 0);
+    for (let k = 0; k < 10; k++) {
+        const a = decideBotAction(g, 0);
+        assert.notEqual(a && a.event, 'play_fanning', `bot nesmí kulku: ${JSON.stringify(a)}`);
+    }
+});
