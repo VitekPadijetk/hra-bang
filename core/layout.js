@@ -475,7 +475,9 @@ function compactMetrics(oppCount, L, stage) {
     const colW = Math.min(C.maxColW, (st.w - 2 * C.pad) / n);
     const sW = (colW - 2 * C.colPad - (C.perRow - 1) * C.gap) / (C.perRow * CARD_ART_W);
     // Na jevišti vyšším než 16:9 (úzké okno) je nahoře plocha navíc – st.top je záporné.
-    const bandH = (P.oppBandH || 435) - st.top;
+    // Režim „celý stůl" (`tableShift`): jeviště naroste nahoru o D a řada se o D posune
+    // s ním – končí o D výš a pod ní leží pás vlaku. Velikost řady se tím nemění.
+    const bandH = (P.oppBandH || 435) - (P.tableShift || 0) - st.top;
     const sH = (bandH - (3 * C.rowGap + C.nameH + C.statusH)) /
                (CARD_ART_W + CARD_ART_H * C.fanScale + CARD_ART_H);
     const scale = Math.max(C.minScale, Math.min(C.maxScale, sW, sH));
@@ -705,19 +707,23 @@ const TABLE_LOW_START = { 3: 455, 4: 455, 5: 420, 6: 445, 7: 445, 8: 455 };
 const TABLE_NARROW    = { 4: [400, 1520] };
 const GTR_BAND = { scaleMax: 0.3, pad: 8, overlap: 2 / 3, margin: 8, edge: 24 };
 
-// Je v tomhle profilu režim „celý stůl" k dispozici? Zatím jen v okruhu (PC); na mobilu
-// zůstává kompaktní pás (jízdní řád).
-function tableBandSupported(L) { return !!L && L.oppMode === 'ring'; }
+// Je v tomhle profilu režim „celý stůl" k dispozici? V okruhu (PC) i v kompaktní řadě
+// (mobil, jen na přání – výchozí je tam jízdní řád, R23). Na mobilu se posune CELÁ řada
+// soupeřů (compactMetrics odečte `tableShift` od její výšky) a pás vznikne mezi ní
+// a balíčky přes celou šířku jeviště, i při 4 hráčích.
+function tableBandSupported(L) { return !!L && (L.oppMode === 'ring' || L.oppMode === 'compact'); }
 
 // Pás pro `total` hráčů a `n` stanic na jevišti `st`. null = není co kreslit.
 // Vrací i `D` – o kolik se horní skupina posune a jeviště naroste.
 function tableBand(L, total, n, st) {
     if (!tableBandSupported(L) || !(n > 0) || !(total >= 2)) return null;
     const S = st || STAGE_BASE;
-    const topEnd = TABLE_TOP_END[total] ?? 407;
+    const compact = L.oppMode === 'compact';
+    // Kompaktní řada končí na oppTop + oppBandH (440) bez ohledu na počet hráčů.
+    const topEnd = compact ? (L.oppTop || 16) + (L.oppBandH || 435) : (TABLE_TOP_END[total] ?? 407);
     const pileTop = L.pileY - CARD_ART_H * L.scaleDeck / 2 - 10;
-    const low = Math.min(TABLE_LOW_START[total] ?? 445, pileTop);
-    const narrow = TABLE_NARROW[total];
+    const low = compact ? pileTop : Math.min(TABLE_LOW_START[total] ?? 445, pileTop);
+    const narrow = compact ? null : TABLE_NARROW[total];
     const x0 = narrow ? narrow[0] : S.left + GTR_BAND.edge;
     const x1 = narrow ? narrow[1] : S.right - GTR_BAND.edge;
     // Sloupce: balíček vagonů, 3 čekající, n stanic, konečná. Šířka ze ZÁKLADNÍ šířky
@@ -755,8 +761,10 @@ function tableBand(L, total, n, st) {
 function withTableBand(L, total, n, stage) {
     const B0 = tableBand(L, total, n, null);
     if (!B0) return L;
-    const out = { ...L, tableShift: B0.D, eventStack: 'horizontal',
-                  ffPileX: 760, ffActiveX: 650, wwsPileX: 550, wwsActiveX: 450 };
+    // Mobil má balíčky událostí vedle sebe už ve svém profilu – zůstávají, jak jsou.
+    const out = L.oppMode === 'compact' ? { ...L, tableShift: B0.D }
+        : { ...L, tableShift: B0.D, eventStack: 'horizontal',
+            ffPileX: 760, ffActiveX: 650, wwsPileX: 550, wwsActiveX: 450 };
     out.gtrBand = tableBand(out, total, n, stage);
     return out;
 }
@@ -765,7 +773,7 @@ function withTableBand(L, total, n, stage) {
 // výchozí celý stůl a na mobilu kompaktní (rozhodl uživatel, R23).
 function pickTableMode(stored, L) {
     if (stored === 'full' || stored === 'compact') return stored;
-    return tableBandSupported(L) ? 'full' : 'compact';
+    return L && L.oppMode === 'ring' ? 'full' : 'compact';
 }
 
 // Druhé tlačítko k vybrané kartě (Údolí stínů – „DVOJITÁ RÁNA: zrušit", Zlatá horečka

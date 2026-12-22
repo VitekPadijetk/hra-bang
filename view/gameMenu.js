@@ -54,7 +54,7 @@ function _gmSettings() {
     const opt = (act, arg, on, label) =>
         `<button class="bu-btn block${on ? ' primary' : ''}" data-act="${act}" data-arg="${arg}">${on ? '✓ ' : ''}${label}</button>`;
     const tableNote = mobile
-        ? 'Celý stůl je zatím jen v PC rozložení – na mobilu zůstává jízdní řád.'
+        ? 'Celý stůl: vlak leží celými kartami pod řadou soupeřů a celý stůl se zmenší – na malém displeji budou karty drobné, celé je ukáže podržení prstu. Kompaktní: jízdní řád, celé karty v okně „Vlak".'
         : 'Celý stůl: vlak leží uprostřed stolu celými kartami a zbytek stolu se o kus zmenší. Kompaktní: jen pás vlaku, celé karty v okně „Vlak".';
     return '<div class="bu-scrim" data-act="gmCloseScrim"><div class="bu-dialog bu-gm" role="dialog" aria-label="Nastavení">' +
         '<div class="bu-dialog-title">Nastavení</div>' +

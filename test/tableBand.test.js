@@ -77,10 +77,10 @@ function bandRects(B) {
     return out;
 }
 // Postaví jeviště a rozložení tak, jak to dělá applyStage (game.js).
-function withBand(vw, vh, total, fn) {
-    const B0 = tableBand(DSK, total, total, null);
+function withBand(vw, vh, total, fn, P = DSK) {
+    const B0 = tableBand(P, total, total, null);
     const stage = computeStage(vw, vh, B0.D);
-    const L = withTableBand(resolveLayout(DSK, stage), total, total, stage);
+    const L = withTableBand(resolveLayout(P, stage), total, total, stage);
     assert.equal(L.gtrBand.D, B0.D, 'D nezávisí na jevišti');
     global.App = { stage, layout: L };
     try { fn(stage, L, L.gtrBand); } finally { delete global.App; }
@@ -114,13 +114,14 @@ test('celý stůl: výchozí režim je na PC celý stůl, na mobilu kompaktní',
     assert.equal(pickTableMode(null, LAYOUT_PROFILES.mobile), 'compact');
     assert.equal(pickTableMode('compact', DSK), 'compact');
     assert.equal(pickTableMode('full', LAYOUT_PROFILES.mobile), 'full');
-    assert.equal(tableBandSupported(LAYOUT_PROFILES.mobile), false);
-    assert.equal(tableBand(LAYOUT_PROFILES.mobile, 6, 6, null), null, 'na mobilu pás není');
+    // Na mobilu jde celý stůl zapnout ručně (R23) – posune se celá kompaktní řada.
+    assert.equal(tableBandSupported(LAYOUT_PROFILES.mobile), true);
+    assert.ok(tableBand(LAYOUT_PROFILES.mobile, 6, 6, null), 'na mobilu pás je');
     assert.equal(tableBand(DSK, 6, 0, null), null, 'bez stanic pás není');
 });
 
-test('celý stůl: pás minul soupeře, moje karty, balíčky, události, obchod i žetony (3–8 hráčů)', () => {
-    SHAPES.forEach(([name, vw, vh]) => {
+function checkBandClear(P, shapes) {
+    shapes.forEach(([name, vw, vh]) => {
         for (let total = 3; total <= 8; total++) withBand(vw, vh, total, (st, L, B) => {
             const tag = `${name}, ${total} hráčů`;
             const band = bandRects(B);
@@ -149,8 +150,11 @@ test('celý stůl: pás minul soupeře, moje karty, balíčky, události, obchod
             assert.ok(B.trY - B.cardH / 2 > B.stY, `${tag}: vagon zakrývá cenu stanice`);
             assert.ok(B.endX + B.colW <= st.right, `${tag}: konečná mimo jeviště`);
             global.state = null; global.myIndex = null;
-        });
+        }, P);
     });
+}
+test('celý stůl: pás minul soupeře, moje karty, balíčky, události, obchod i žetony (3–8 hráčů)', () => {
+    checkBandClear(DSK, SHAPES);
 });
 
 test('celý stůl: balíčky událostí vedle sebe se nepřekrývají s balíčky ani soupeři', () => {
@@ -181,4 +185,41 @@ test('celý stůl: oddálení scény zůstává rozumné (16:9 nejvýš o 20 %)'
     global.App = { stage: st };
     assert.equal(stageCX(), (st.left + st.right) / 2);
     assert.equal(stageCY(), (st.top + st.bottom) / 2);
+});
+
+// ── Mobil (kompaktní řada soupeřů, plán §2.13 A „Mobil") ─────────────────────
+const MOB = LAYOUT_PROFILES.mobile;
+const MOB_SHAPES = [['telefon', 844, 390], ['16:9', 1920, 1080], ['4:3', 1024, 768]];
+
+test('celý stůl na mobilu: pás minul kompaktní řadu, moje karty, balíčky, události, obchod i žetony', () => {
+    checkBandClear(MOB, MOB_SHAPES);
+});
+
+// Na širokém telefonu jeviště s pásem i zešíří (drží poměr stran), takže sloupce řady
+// smí karty jen ZVĚTŠIT – výšku řady hlídá výškové měřítko, které se nemění.
+test('celý stůl na mobilu: kompaktní řada se posune nahoru a nezmenší se', () => {
+    const { compactMetrics } = require('../core/layout.js');
+    MOB_SHAPES.forEach(([name, vw, vh]) => {
+        for (let total = 3; total <= 8; total++) {
+            const st0 = computeStage(vw, vh);
+            const m0 = compactMetrics(total - 1, resolveLayout(MOB, st0), st0);
+            withBand(vw, vh, total, (st, L, B) => {
+                const m = compactMetrics(total - 1, L, st);
+                assert.ok(m.scale >= m0.scale - 1e-9, `${name}, ${total}: řada se zmenšila (${m0.scale} → ${m.scale})`);
+                assert.equal(m.top, st.top + MOB.oppTop, `${name}: řada začíná u horního okraje`);
+                assert.ok(B.rect.y0 >= m.top, `${name}: pás nad řadou`);
+                assert.equal(L.eventStack, MOB.eventStack, 'mobil si nechává své balíčky událostí');
+                assert.equal(L.ffPileX, MOB.ffPileX);
+            }, MOB);
+        }
+    });
+});
+
+test('celý stůl na mobilu: oddálení na ~0,81 a karty pásu v plné velikosti 0,3', () => {
+    for (let total = 3; total <= 8; total++) {
+        const B = tableBand(MOB, total, total, null);
+        assert.ok(1080 / (1080 + B.D) >= 0.8, `${total}: scéna se oddálí víc než na 0,8`);
+        assert.equal(B.scale, 0.3);
+        assert.equal(B.rect.x0, 24, 'přes celou šířku i při 4 hráčích');
+    }
 });

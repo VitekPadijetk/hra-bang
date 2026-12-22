@@ -374,7 +374,7 @@ const MENU_SCREENS = {
       <span class="bu-chip-edit">✎</span>
     </button>
     <button class="bu-chip" data-act="layout">${mobileNow ? '📱 Mobilní rozložení' : '🖥 PC rozložení'}</button>
-    ${App.uiProfile === 'mobile' ? '' : `<button class="bu-chip" data-act="tableMode">${tableModeNow() === 'full' ? '🚂 Celý stůl' : '▭ Kompaktní stůl'}</button>`}
+    <button class="bu-chip" data-act="tableMode">${tableModeNow() === 'full' ? '🚂 Celý stůl' : '▭ Kompaktní stůl'}</button>
     <button class="bu-chip" data-act="theme">${theme === 'dark' ? '🌙 Tmavý motiv' : '☀ Světlý motiv'}</button>
     <button class="bu-chip quiet" data-act="go" data-arg="debug">⚙ Debug</button>
   </div>

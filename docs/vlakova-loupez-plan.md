@@ -4,7 +4,7 @@ Podklad: [`docs/vlakova-loupez.md`](vlakova-loupez.md) (texty všech 16 vagonů,
 lokomotivy, 16 hracích karet a 8 postav, česká a mezinárodní upřesnění, rozdíly vydání,
 co pravidla neřeší).
 
-**Stav (2026-12-22): hotové fáze V0 (kostra), V1 (braní), V2 (konečná), V3 (vagony) , V4 (Vagon duchů), V5 (všech 15 druhů hracích karet, `GTR_KINDS`), V6 (všech 8 postav), V7a (tabulka spolupráce §2.17 jako testy) a V7b (zátěž se vším); na řadě zbytek V7 (mobil, ladění bota).** Rozšíření jde
+**Stav (2026-12-22): hotové fáze V0 (kostra), V1 (braní), V2 (konečná), V3 (vagony) , V4 (Vagon duchů), V5 (všech 15 druhů hracích karet, `GTR_KINDS`), V6 (všech 8 postav), V7a (tabulka spolupráce §2.17 jako testy), V7b (zátěž se vším) a V7c (celý stůl i na mobilu); na řadě V7d (ladění bota).** Rozšíření jde
 zapnout v běžné hře (`MENU_EXPANSIONS`, klíč `vlakova_loupez`, nápověda „Rozpracované…"):
 vlak se postaví, šerif ho na začátku tahu posouvá a na konečné hráč na tahu dostane šanci
 vzít vagon, pak proběhne efekt lokomotivy (Ironhorse = BANG! na všechny bez útočníka,
@@ -1083,8 +1083,8 @@ a push, a po renderu prosba o ověření v prohlížeči.
   přepínač v ☰ → Nastavení (view/gameMenu.js) a čip v hlavním menu. Invarianty
   v `test/tableBand.test.js`. Bannery fáze nahoře se posouvají s horní skupinou
   (`_shiftTopBanners`, view/board.js); celoplošné závoje se kreslí do `stageCX/stageCY`.
-  **Obchod Zlaté horečky v pásu (S1) ještě není** – obchod zůstává oknem. Na mobilu je
-  režim A zatím vypnutý (`tableBandSupported` jen pro okruh), přepínač tam nic nedělá.
+  **Obchod Zlaté horečky v pásu (S1) ještě není** – obchod zůstává oknem. Na mobilu byl
+  režim A vypnutý (`tableBandSupported` jen pro okruh) – zapnutý ve V7c.
   Odchylky od návrhu: pás je u 3 a 5–8 hráčů přes celou šířku, u 4 hráčů jen mezi bočními
   soupeři (x 400–1520); balíčky událostí vlevo jsou o 10 px přisunuté (na 4:3 se čtyřmi
   hráči by Divoký západ ležel na levém soupeři). Oddálení na 16:9: 0,86 (3–4 hráči),
@@ -1357,6 +1357,16 @@ a push, a po renderu prosba o ověření v prohlížeči.
   `2 × gtrCarValue` – vlastní užitečný vagon teď stojí při platbě aspoň svou hodnotu ve
   vlaku). Po opravách 4000 her bez stallu. Do sady přibyl deterministický vzorek téhož
   mixu (40 her, `test/gtr.load.test.js`).
+- **V7c – mobil:** režim A „celý stůl" jde zapnout i na mobilu (R23 – výchozí tam dál
+  zůstává kompaktní jízdní řád). `tableBandSupported` bere i kompaktní profil; pás leží
+  mezi kompaktní řadou (končí na 440) a balíčky (455) přes celou šířku, `D = 252`,
+  oddálení 0,81 (jak plán odhadoval). Kotvy se neposouvají – řada se počítá od
+  `stageTop()`, takže `compactMetrics` jen odečte `tableShift` od její výšky. Balíčky
+  událostí si mobil nechává své (`withTableBand` je na kompaktním profilu nepřepisuje).
+  Přepínač v ☰ → Nastavení má poznámku o drobných kartách a podržení prstu, čip v hlavním
+  menu je vidět i na mobilu. Invarianty v `test/tableBand.test.js` (telefon 844×390, 16:9,
+  4:3). Okna fází (Vlaková loupež, Mapa, Výhybka…) jsou celoplošná na jevišti 1920×1080,
+  takže se na mobilu chovají stejně jako na PC.
 
 ---
 

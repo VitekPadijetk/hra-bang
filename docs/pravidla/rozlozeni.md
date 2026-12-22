@@ -126,6 +126,12 @@ Pasti:
   `_shiftTopBanners` (view/board.js). Co se odvozuje od `stageTop()`, se posouvat nesmí.
 - Jeviště závisí na stavu (počet hráčů, stanice): `applyStage` se volá i z `renderUI`,
   když se změní `_tableKey()` (game.js).
+- **Mobil** (jen na přání, výchozí je tam kompaktní pás – R23): kotvy se neposouvají,
+  kompaktní řada se počítá od `stageTop()`. Místo toho `compactMetrics` odečte
+  `L.tableShift` od výšky řady, takže řada končí o `D` výš (na 440 − D) a pás leží mezi
+  ní a balíčky (vrch 455) přes celou šířku jeviště. Velikost řady se nemění (na širokém
+  telefonu jeviště i zešíří, takže smí karty jen zvětšit). Balíčky událostí zůstávají
+  podle mobilního profilu. `D` = 252, oddálení 0,81 pro 3–8 hráčů.
 - Geometrii a invarianty drží `tableBand`/`withTableBand` (core/layout.js) a
-  `test/tableBand.test.js`. Plán: [vlakova-loupez-plan.md](../vlakova-loupez-plan.md) §2.13 A.
+  `test/tableBand.test.js` (PC i mobil). Plán: [vlakova-loupez-plan.md](../vlakova-loupez-plan.md) §2.13 A.
 
