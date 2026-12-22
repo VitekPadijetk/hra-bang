@@ -12,9 +12,16 @@ const pending = require('../core/pending.js');
 
 // Přechodná pojistka registru fází (core/phases.js): dokud vedle něj žije starý switch
 // v core/pending.js (_legacy*), musí oba v každém kroku zátěže říct totéž – aktéra,
-// všechny čekající, štítek i štítek pro každého hráče. Zmizí se starým kódem.
-function assertPhaseParity(gs) {
+// všechny čekající, štítek, štítek pro každého hráče i nouzovou akci. Zmizí se starým kódem.
+function assertPhaseParity(gs, ctx) {
     const ph = gs.phase;
+    // …a nouzová akce bota (descriptor `safeAction` proti starému switchi v server/bots.js).
+    if (ctx && ctx._legacyForceSafeAction) {
+        for (const pa of pending.pendingActors(gs)) {
+            assert.deepEqual(pending.safeActionFor(gs, pa.idx), ctx._legacyForceSafeAction(pa.kind, pa.idx, gs) || null,
+                `safeAction ve fázi ${ph} pro #${pa.idx}`);
+        }
+    }
     assert.deepEqual(pending.pendingActor(gs), pending._legacyPendingActor(gs), `pendingActor ve fázi ${ph}`);
     assert.deepEqual(pending.pendingActors(gs), pending._legacyPendingActors(gs), `pendingActors ve fázi ${ph}`);
     assert.deepEqual(pending.waitingStatus(gs), pending._legacyWaitingStatus(gs), `waitingStatus ve fázi ${ph}`);
@@ -39,7 +46,7 @@ function pumpToWinner(ctx, room, onTick) {
     mock.timers.enable({ apis: ['setTimeout'] });
     try {
         while (!room.gameState.winner && guard++ < 8000) {
-            assertPhaseParity(room.gameState);
+            assertPhaseParity(room.gameState, ctx);
             const pa = pendingActor(room.gameState);
             if (!pa || !room.players[pa.idx]?.isBot) break;
             if (onTick) onTick(room.gameState);

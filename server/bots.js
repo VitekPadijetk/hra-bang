@@ -9,7 +9,7 @@
 // ctx.afterBroadcast / ctx.afterIntroEmit (viz rooms.js / intro.js).
 
 const { pendingActor, decideBotAction } = require('../core/botPolicy.js');
-const { pendingActors } = require('../core/pending.js');
+const { pendingActors, safeActionFor } = require('../core/pending.js');
 const { adPlaceTargets, adBombPassTargets } = require('../core/armed.js');
 const { computeBeliefs } = require('../core/beliefs.js');
 const { botQuip, quipEvents, quipSnapshot } = require('../core/botChat.js');
@@ -206,8 +206,9 @@ module.exports = function installBotService(ctx) {
         return 600 + (n - 1) * 110 + 420;
     }
 
-    // Nouzová, vždy postupující akce (záchrana proti zaseknutí hry jen botů).
-    function forceSafeAction(kind, idx, gs) {
+    // STARÁ nouzová akce – nahradil ji descriptor fáze (`safeAction`, core/phases.js).
+    // Zůstává jen do smazání: zátěžové testy porovnávají oba výsledky (ctx._legacyForceSafeAction).
+    function _legacyForceSafeAction(kind, idx, gs) {
         switch (kind) {
             case 'PLAY': case 'DISCARD': return { event: 'end_turn' };
             case 'RESPOND': return { event: 'respond_to_card', payload: { playerIdx: idx, cardIndex: null } };
@@ -481,7 +482,7 @@ module.exports = function installBotService(ctx) {
         let intent = decideBotAction(gs, pa.idx, beliefs);
         if (room._botStall > 4) {
             ctx.glog.system(`bot stall na ${pa.kind} (idx ${pa.idx}) – nouzová akce`);
-            intent = forceSafeAction(pa.kind, pa.idx, gs) || intent;
+            intent = safeActionFor(gs, pa.idx) || intent;
         }
         if (!intent) return;
         ctx.glog.action(room, ctx.glog.actorLabel(gs, pa.idx), intent.event, intent.payload);
@@ -523,6 +524,7 @@ module.exports = function installBotService(ctx) {
     }
 
     // Napojení na hooky (rooms.js po broadcastu, intro.js po intro emitu).
+    ctx._legacyForceSafeAction = _legacyForceSafeAction;
     ctx.afterBroadcast = scheduleBotTick;
     ctx.afterIntroEmit = scheduleBotTick;
 

@@ -783,13 +783,34 @@ if ((typeof registerPhase === 'undefined' || typeof phaseActorBy === 'undefined'
             const why = AD_PLACE_REASON[pp.reason]?.split(' – ')[0];
             return `rozmisťuje žetony nabití (${pp.left})${why ? ' – ' + why : ''}`;
         },
+        // Zbytek jde vždycky nechat v zásobě. Bass Greeves (`oneTarget`) žetony nechat
+        // nesmí – nouzově je položí na první platné místo.
+        safeAction(s, idx) {
+            if (s.pendingAdPlace?.oneTarget) {
+                const t = adPlaceTargets(s, idx)[0];
+                if (t) return { event: 'ad_place', payload: { seat: t.seat, cardId: t.cardId } };
+            }
+            return { event: 'ad_place_done' };
+        },
     });
     // …a předání Bomby po červeném sejmutí (majitel klikne na hráče, komu ji pošle).
-    registerPhase('AD_BOMB_PASS',    { actor: by('pendingAdBombPass'),          text: 'Bomba – vybírá, komu ji pošle' });
+    // Předat ji musí – nouzově komukoli platnému.
+    registerPhase('AD_BOMB_PASS', {
+        actor: by('pendingAdBombPass'),
+        text: 'Bomba – vybírá, komu ji pošle',
+        safeAction(s, idx) {
+            const t = adBombPassTargets(s, idx)[0];
+            return t == null ? null : { event: 'ad_bomb_pass', payload: { targetIdx: t } };
+        },
+    });
     // …a okno Stepního běžce: majitel karty rozhoduje, jestli se sejmutí zopakuje.
-    registerPhase('AD_REDRAW_OFFER', { actor: by('pendingAdRedraw', 'ownerIdx'), text: 'Stepní běžec – zopakuje sejmutí?' });
+    registerPhase('AD_REDRAW_OFFER', { actor: by('pendingAdRedraw', 'ownerIdx'), text: 'Stepní běžec – zopakuje sejmutí?',
+                                       // Nechat výsledek platit jde vždycky.
+                                       safeAction: () => ({ event: 'ad_redraw', payload: { redo: false } }) });
     // …a okno Al Preachera: zaplatí 2 ⛁ a lízne si (i mimo svůj tah), nebo ne.
-    registerPhase('AD_AL_OFFER',     { actor: by('pendingAdAl'),                text: 'Al Preacher – lízne si za 2 ⛁?' });
+    registerPhase('AD_AL_OFFER',     { actor: by('pendingAdAl'),                text: 'Al Preacher – lízne si za 2 ⛁?',
+                                       // Nelíznout si jde vždycky.
+                                       safeAction: () => ({ event: 'ad_al', payload: { pay: null } }) });
 })();
 
 if (typeof module !== 'undefined' && module.exports) {

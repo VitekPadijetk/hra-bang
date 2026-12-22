@@ -18,6 +18,10 @@
 //   parallel?(state)-> [idx, …] | null         víc aktérů NARÁZ (kolečko voleb Údolí stínů)
 //   text            'vybírá postavu'           čekací štítek
 //   label?(state, pa) -> string                štítek podle stavu (jinak `text`)
+//   safeAction?(state, idx) -> { event, payload? } | null
+//                                              NOUZOVÁ AKCE: vždy postupující volba, kterou
+//                                              bot driver pošle, když se hra jen botů
+//                                              zasekne (server/bots.js). Bez ní se čeká.
 //
 // Kde fáze leží: základní hra a Divoký západ tady, rozšíření s vlastním zrcadlem v core/
 // u sebe – High Noon a Fistful v core/highNoon.js, Zlatá horečka v core/goldRush.js,
@@ -78,11 +82,14 @@ function phaseActorBy(field, key = 'playerIdx') {
         },
         text: 'vybírá postavu',
     });
-    registerPhase('PLAY',    { actor: s => ({ idx: s.currentPlayerIndex }), text: 'na tahu' });
-    registerPhase('DISCARD', { actor: s => ({ idx: s.currentPlayerIndex }), text: 'odhazuje karty' });
+    registerPhase('PLAY',    { actor: s => ({ idx: s.currentPlayerIndex }), text: 'na tahu',
+                               safeAction: () => ({ event: 'end_turn' }) });
+    registerPhase('DISCARD', { actor: s => ({ idx: s.currentPlayerIndex }), text: 'odhazuje karty',
+                               safeAction: () => ({ event: 'end_turn' }) });
     registerPhase('DRAW', {
         actor: s => s.drawPhaseState?.active ? { idx: s.drawPhaseState.playerIdx } : null,
         text: 'líže si karty',
+        safeAction: () => ({ event: 'draw_card', payload: { source: 'deck', sourceIdx: null } }),
         // Sloučená odložená líznutí (Bart Cassidy, Boty, Madam Yto, Úhyb – viz
         // _processSpecialQueue v logic/characters.js) běží jako běžná fáze lízání.
         label(state) {
@@ -101,6 +108,7 @@ function phaseActorBy(field, key = 'playerIdx') {
     registerPhase('RESPOND', {
         actor: s => s.pendingResponse?.active ? { idx: s.pendingResponse.targetIdx } : null,
         text: 'brání se',
+        safeAction: (s, idx) => ({ event: 'respond_to_card', payload: { playerIdx: idx, cardIndex: null } }),
         label(state) {
             let text = this.text;
             if (state.pendingResponse?.sourceCard) {
@@ -139,6 +147,7 @@ function phaseActorBy(field, key = 'playerIdx') {
     registerPhase('DYNAMITE_DAMAGE', {
         actor: by('pendingDynamiteDamage'),
         text: 'výbuch dynamitu',
+        safeAction: () => ({ event: 'take_dynamite_hit' }),
         // Klikaný zásah nese svůj zdroj – dynamit je jen jeden z nich.
         label(state) {
             const pd = state.pendingDynamiteDamage;
@@ -181,11 +190,24 @@ function phaseActorBy(field, key = 'playerIdx') {
 
     // ── Divoký západ ──
     // Miláček Valentýn: hráč na tahu odhazuje ruku po jedné kartě.
-    registerPhase('VALENTINE_DISCARD', { actor: by('pendingValentine'), text: 'Miláček Valentýn – odhazuje ruku' });
+    // Nouzově odhodí celou ruku – začne se první kartou.
+    registerPhase('VALENTINE_DISCARD', {
+        actor: by('pendingValentine'),
+        text: 'Miláček Valentýn – odhazuje ruku',
+        safeAction(s, idx) {
+            const c = s.players[idx]?.hand?.[0];
+            return c ? { event: 'valentine_discard', payload: { cardId: c.id } } : null;
+        },
+    });
     // Youl Grinner: kdo má víc karet než on, dá mu jednu (před lízáním).
     registerPhase('GRINNER_GIVE', {
         actor: s => s.pendingGrinner?.queue?.length ? { idx: s.pendingGrinner.queue[0] } : null,
         text: 'Youl Grinner – dává kartu',
+        // Dát kartu je povinné – nouzově se dá ta první v ruce.
+        safeAction(s, idx) {
+            const c = s.players[idx]?.hand?.[0];
+            return c ? { event: 'grinner_give', payload: { cardId: c.id } } : null;
+        },
     });
     // Zuřivá Doroty: kartu i poručeného už hráč na tahu jmenoval, teď vybírá CÍL
     // poručené karty (R5) – pořád se čeká na NĚJ, ne na poručeného.

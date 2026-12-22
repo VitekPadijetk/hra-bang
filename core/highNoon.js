@@ -91,8 +91,12 @@ if ((typeof registerPhase === 'undefined' || typeof phaseActorBy === 'undefined'
         actor: s => s.clausState ? { idx: s.currentPlayerIndex } : null,
         text: 'Claus the Saint – rozděluje karty',
     });
-    registerPhase('PEYOTE',           { actor: by('pendingPeyote'),   text: 'Peyote – hádá barvu' });
-    registerPhase('RANCH',            { actor: by('pendingRanch'),    text: 'Ranč – vyměňuje karty' });
+    // Peyote se hádá, dokud se netrefí (tip navíc nic nezablokuje); Ranč se dá vždycky
+    // přeskočit prázdným seznamem.
+    registerPhase('PEYOTE',           { actor: by('pendingPeyote'),   text: 'Peyote – hádá barvu',
+                                        safeAction: () => ({ event: 'peyote_guess', payload: { red: true } }) });
+    registerPhase('RANCH',            { actor: by('pendingRanch'),    text: 'Ranč – vyměňuje karty',
+                                        safeAction: () => ({ event: 'ranch_exchange', payload: { cardIds: [] } }) });
     registerPhase('BLOOD_BROTHERS',   { actor: by('pendingBlood'),    text: 'Pokrevní bratři – rozdává život' });
     registerPhase('ROULETTE_DISCARD', { actor: by('pendingRoulette'), text: 'Ruská ruleta – odhazuje Vedle!' });
 

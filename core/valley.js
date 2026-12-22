@@ -476,14 +476,22 @@ if ((typeof registerPhase === 'undefined' || typeof phaseActorBy === 'undefined'
     registerPhase('SHOTGUN_DISCARD', {
         actor: by('pendingShotgun'),
         text: 'Brokovnice – odhazuje kartu',
+        // Odhoz je povinný – nouzově se odhodí první karta v ruce.
+        safeAction(s, idx) {
+            const c = s.players[idx]?.hand?.[0];
+            return c ? { event: 'vos_pick', payload: { cardIds: [c.id], playerIdx: idx } } : null;
+        },
         label: state => state.pendingShotgun?.label ? state.pendingShotgun.label + ' – odhazuje kartu' : 'Brokovnice – odhazuje kartu',
     });
     // Limonádový Jim: za cizí Pivo odhodí kartu za +1 život, nebo odmítne.
-    registerPhase('LEMONADE_OFFER', { actor: by('pendingLemonade'), text: 'Limonádový Jim – rozmýšlí, jestli si za kartu doplní život' });
+    registerPhase('LEMONADE_OFFER', { actor: by('pendingLemonade'), text: 'Limonádový Jim – rozmýšlí, jestli si za kartu doplní život',
+                                      // Nabídku jde vždycky odmítnout.
+                                      safeAction: (s, idx) => ({ event: 'vos_lemonade', payload: { cardId: null, playerIdx: idx } }) });
     // Okno úniku: cíl karty se rozmýšlí, jestli se vyhne (Útěk / Mick, Ms. Abigail).
     registerPhase('EVADE_OFFER', {
         actor: by('pendingEvade', 'targetIdx'),
         text: 'rozmýšlí, jestli se vyhne',
+        safeAction: (s, idx) => ({ event: 'vos_evade', payload: { cardId: null, playerIdx: idx } }),
         label(state) {
             const pe = state.pendingEvade;
             if (!pe?.cardName) return this.text;
@@ -496,13 +504,16 @@ if ((typeof registerPhase === 'undefined' || typeof phaseActorBy === 'undefined'
     registerPhase('SAVE_OFFER', {
         actor: s => s.pendingSave && s.pendingSave.saverIdx != null ? { idx: s.pendingSave.saverIdx } : null,
         text: 'Obětavý skok – rozmýšlí, jestli zachrání',
+        // Nezachraňovat jde vždycky; odměna z balíčku taky.
+        safeAction: (s, idx) => ({ event: 'vos_save', payload: { use: false, playerIdx: idx } }),
         label(state) {
             const v = state.players?.[state.pendingSave?.victimIdx];
             return v ? `Obětavý skok – rozmýšlí, jestli zachrání hráče ${v.name}` : this.text;
         },
     });
     // …a odměna: zachránce volí 2 karty z ruky zachráněného, nebo z balíčku (veřejné).
-    registerPhase('SAVE_REWARD', { actor: by('pendingSaveReward', 'saverIdx'), text: 'Obětavý skok – vybírá odměnu' });
+    registerPhase('SAVE_REWARD', { actor: by('pendingSaveReward', 'saverIdx'), text: 'Obětavý skok – vybírá odměnu',
+                                   safeAction: (s, idx) => ({ event: 'vos_save_reward', payload: { from: 'deck', playerIdx: idx } }) });
     // Kolečko voleb: Divoká banda (odhoz), Tornádo (karty pro souseda) a Poker (karta lícem
     // dolů) vybírají z ruky VŠICHNI NARÁZ (`pendingVosRound.waiting`) – actor vrací prvního
     // z nich (popisek, log, pauza), celý seznam dává `parallel`.
@@ -512,6 +523,13 @@ if ((typeof registerPhase === 'undefined' || typeof phaseActorBy === 'undefined'
             return idx != null ? { idx } : null;
         },
         parallel: s => s.pendingVosRound ? (s.pendingVosRound.waiting || []) : null,
+        // Nouzově první platná volba z ruky – prvních N karet (u Divoké bandy to projde
+        // vždycky, 2 karty jsou platné vždy). Poker: jedna karta.
+        safeAction(s, idx) {
+            const hand = s.players[idx]?.hand || [];
+            const n = this.name === 'POKER_PICK' ? Math.min(1, hand.length) : Math.min(2, hand.length);
+            return n ? { event: 'vos_pick', payload: { cardIds: hand.slice(0, n).map(c => c.id), playerIdx: idx } } : null;
+        },
     };
     registerPhase('BANDIDOS_DISCARD', Object.assign({ text: 'Divoká banda – odhazuje BANG!, nebo 2 karty' }, vosRound));
     registerPhase('TORNADO_PICK',     Object.assign({ text: 'Tornádo – vybírá karty pro souseda po levici' }, vosRound));
@@ -520,6 +538,8 @@ if ((typeof registerPhase === 'undefined' || typeof phaseActorBy === 'undefined'
     registerPhase('POKER_TAKE', {
         actor: s => s.pendingVosRound && s.pendingVosRound.playerIdx != null ? { idx: s.pendingVosRound.playerIdx } : null,
         text: 'Poker – bere si z vyložených karet',
+        // Nebrat nic jde vždycky.
+        safeAction: (s, idx) => ({ event: 'vos_poker_take', payload: { cardIds: [], playerIdx: idx } }),
     });
 
 })();

@@ -356,6 +356,13 @@ function waitingStatusFor(state, idx) {
     return null;
 }
 
+// Nouzová akce pro hráče `idx` v aktuální fázi (descriptor `safeAction`), jinak null.
+// Bot driver ji pošle, když se hra jen botů na jednom rozhodnutí zasekne.
+function safeActionFor(state, idx) {
+    const d = phaseDescriptor(state.phase);
+    return d && d.safeAction ? d.safeAction(state, idx) : null;
+}
+
 // ── describePendingResponse — co ohrožuje hráče ve fázi RESPOND ───────────────
 function describePendingResponse(state, viewerIdx) {
     const pr = state.pendingResponse;
@@ -558,6 +565,6 @@ function describePendingCheck(state, viewerIdx) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { pendingActor, pendingActors, waitingStatus, waitingStatusFor, describePendingResponse, describePendingCheck,
+    module.exports = { pendingActor, pendingActors, waitingStatus, waitingStatusFor, safeActionFor, describePendingResponse, describePendingCheck,
                        _legacyPendingActor, _legacyPendingActors, _legacyWaitingStatus, _legacyWaitingStatusFor };
 }

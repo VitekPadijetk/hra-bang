@@ -471,6 +471,11 @@ if ((typeof registerPhase === 'undefined' || typeof phaseActorBy === 'undefined'
     registerPhase('GEAR_TARGET', {
         actor: by('pendingGearTarget'),
         text: 'vybírá, komu vybavení pomůže',
+        // Cíl je povinný – nouzově se vezme první z nabídky.
+        safeAction(s) {
+            const t = s.pendingGearTarget?.targets?.[0];
+            return t == null ? null : { event: 'gear_target', payload: { targetIdx: t } };
+        },
         label(state) {
             const pg = state.pendingGearTarget;
             // Wanted se vykládá na CIZÍ stůl, takže „komu pomůže" by lhalo.
