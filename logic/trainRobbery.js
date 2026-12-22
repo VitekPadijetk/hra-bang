@@ -181,21 +181,26 @@ const TrainRobberyMixin = {
     // PŘED první změnou (gtrTakeOk / gtrPayOk / gtrPlaceTargets – tytéž dotazy má klient
     // i bot). Vrací true, když vagon vzal.
     // `opts.mode`: 'pay' (běžné braní), 'water' (Vodojem – libovolný vagon zdarma, bez
-    // posunu a mimo limit; volá ho jen playCard). Na konečné (fáze GTR_EOTL_TAKE) jde
-    // o šanci vzít vagon: platí se jako obvykle a pak pokračuje krokovač konečné.
+    // posunu a mimo limit; volá ho jen playCard), 'sancho' (Sancho – libovolný vagon
+    // zdarma, posun smí, do limitu se počítá, 1× za tah). Na konečné (fáze GTR_EOTL_TAKE)
+    // jde o šanci vzít vagon: platí se jako obvykle a pak pokračuje krokovač konečné.
     takeRailcar(playerIdx, opts = {}) {
         const carIdx = opts.carIdx;
         const water = opts.mode === 'water';
+        const sancho = opts.mode === 'sancho';
+        const free = water || sancho;
         const eotl = !water && gtrEotlTakePhase(this, playerIdx);
         const advance = !water && !eotl && !!opts.advance;
-        if (water ? !gtrWaterOk(this, playerIdx, carIdx) : !gtrTakeOk(this, playerIdx, carIdx, advance)) return false;
+        if (water ? !gtrWaterOk(this, playerIdx, carIdx)
+            : sancho ? !gtrSanchoOk(this, playerIdx, carIdx, advance)
+            : !gtrTakeOk(this, playerIdx, carIdx, advance)) return false;
         const t = this.gtrTrain;
         const p = this.players[playerIdx];
         const car = t.cars[carIdx];
-        const stIdx = water ? -1 : gtrTakeStation(this, carIdx, advance);
-        const st = water ? null : this.gtrStations[stIdx];
+        const stIdx = free ? -1 : gtrTakeStation(this, carIdx, advance);
+        const st = free ? null : this.gtrStations[stIdx];
         const pay = Array.isArray(opts.pay) ? opts.pay : [];
-        if (!water && !gtrPayOk(this, playerIdx, st.cost, pay)) return false;
+        if (!free && !gtrPayOk(this, playerIdx, st.cost, pay)) return false;
         const placeOn = car.placeAny && Number.isInteger(opts.placeOn) ? opts.placeOn : playerIdx;
         if (!gtrPlaceTargets(this, playerIdx, car).includes(placeOn)) return false;
 
@@ -205,7 +210,8 @@ const TrainRobberyMixin = {
             this._gtrAdvance(1, { cause: 'free', by: playerIdx, deferEotl: true });
         }
         // 2. Platba. Henry Block ani Odškodnění se nespouští – platí si hráč sám.
-        const paid = water ? { names: [] } : this._gtrPay(playerIdx, st.cost, pay);
+        const paid = free ? { names: [] } : this._gtrPay(playerIdx, st.cost, pay);
+        if (sancho) p._gtrSanchoTurn = this.turnId;
         // 3. Vagon z vlaku, vagony za ním se dosunou a konec vlaku se doplní.
         const ci = t.cars.indexOf(car);
         if (ci !== -1) t.cars.splice(ci, 1);
@@ -220,7 +226,8 @@ const TrainRobberyMixin = {
             p._gtrTakes = { turn: this.turnId, n: prev + 1 };
         }
         this.logEvent('gtr', { act: 'take', who: p.name, wi: playerIdx, card: car.name,
-                               ...(water ? { water: true } : { station: st.name, cost: st.cost, paid: paid.names }),
+                               ...(water ? { water: true } : sancho ? { sancho: true }
+                                   : { station: st.name, cost: st.cost, paid: paid.names }),
                                ...(placeOn !== playerIdx ? { to: target.name, ti: placeOn } : {}),
                                ...(advance ? { advance: true } : {}),
                                ...(eotl ? { eotl: true } : {}) });
@@ -399,8 +406,8 @@ const TrainRobberyMixin = {
     },
 
     // ── Konečná (§2.9) ──────────────────────────────────────────────────────────
-    // Krokovač: šance vzít vagon → efekt lokomotivy × times → restart → návrat.
-    // (Manuelita, Shade O'Connor a Sgt. Blaze přibudou s postavami ve V6.)
+    // Krokovač (R14): příjezd → Manuelita → šance vzít vagon → efekt lokomotivy × times
+    // → restart → návrat. (Shade O'Connor a Sgt. Blaze přibudou ve V6b/V6d.)
     // `ctx.ret` = kam se po konečné vrátit: 'BEGIN_TURN' (krokovač startu tahu – šerifův
     // posun) nebo 'PLAY' (karta / braní ve fázi 2). `ctx.times` = kolikrát proběhne efekt
     // lokomotivy (Plnou parou vpřed: 0 nebo 2). Vrací true, když se čeká na hráče.
@@ -410,7 +417,7 @@ const TrainRobberyMixin = {
         this.logEvent('gtr', { act: 'eotl', loco: this.gtrTrain.loco, round: this._gtrRounds,
                                cause: ctx.cause || null, ...(times !== 1 ? { times } : {}) });
         this.pendingGtrEotl = {
-            step: 'chance', times, done: 0, ret: ctx.ret || 'PLAY',
+            step: 'arrive', times, done: 0, ret: ctx.ret || 'PLAY',
             playerIdx: this.currentPlayerIndex, cause: ctx.cause || null,
             // Posun zdarma uvnitř braní: vagon už si vzal, šance proběhla (§2.9 d).
             chance: ctx.cause !== 'free',
@@ -423,7 +430,10 @@ const TrainRobberyMixin = {
     _gtrRunEotl() {
         const e = this.pendingGtrEotl;
         while (e && this.pendingGtrEotl === e) {
-            if (e.step === 'chance') {
+            if (e.step === 'arrive') {
+                e.step = 'chance';
+                if (this._gtrManuelita()) return true;
+            } else if (e.step === 'chance') {
                 e.step = 'effect';
                 if (e.chance && gtrEotlChanceOk(this, e.playerIdx)) {
                     this.phase = 'GTR_EOTL_TAKE';
@@ -448,6 +458,42 @@ const TrainRobberyMixin = {
             }
         }
         return false;
+    },
+
+    // Krok konečné b (V6): Manuelita – „Pokaždé, když vlak dorazí na konečnou, dober si
+    // 2 karty", ještě před efektem lokomotivy (podklad §10). Kdykoli, i mimo svůj tah
+    // a i dvakrát v jednom tahu. Líže se jednotně (fronta UHYB_DRAW → klik na balíček)
+    // a krokovač pokračuje po frontě (`GTR_EOTL`). Vrací true, když se čeká.
+    _gtrManuelita() {
+        const n = this.players.length;
+        let any = false;
+        for (let k = 0; k < n; k++) {
+            const i = (this.currentPlayerIndex + k) % n;
+            const q = this.players[i];
+            if (!q || !isInPlay(q) || !hasAbility(q, 'Manuelita')) continue;
+            for (let d = 0; d < 2; d++) this.specialActionQueue.push({ type: 'UHYB_DRAW', playerIdx: i, label: 'Manuelita' });
+            this.logEvent('special', { who: q.name, card: 'Manuelita', msg: 'vlak dorazil na konečnou – líže si 2 karty' });
+            any = true;
+        }
+        if (!any) return false;
+        this.phase = 'PLAY';
+        this._continueAfterQueue('GTR_EOTL');
+        if (this._processSpecialQueue()) return true;
+        this._cancelAfterQueue('GTR_EOTL');
+        return false;
+    },
+
+    // Zippy Roy (akce gtr_zippy): „Jednou za svůj tah můžeš posunout vlak o 1 stanici."
+    // Jen posun – vagon tím nezíská. Dojede-li vlak na konečnou, vyhodnotí se hned
+    // (i se šancí vzít vagon) a vrátí se do fáze 2.
+    gtrZippy(playerIdx) {
+        if (!gtrZippyOk(this, playerIdx)) return false;
+        const p = this.players[playerIdx];
+        p._gtrZippyTurn = this.turnId;
+        this.logEvent('special', { who: p.name, card: 'Zippy Roy', msg: 'posouvá vlak' });
+        if (this._gtrAdvance(1, { cause: 'zippy', by: playerIdx, ret: 'PLAY' })) return true;
+        this._processSpecialQueue();
+        return true;
     },
 
     // Efekt lokomotivy (jeden průchod). Vrací true, když se čeká na hráče.
@@ -1072,18 +1118,20 @@ const TrainRobberyMixin = {
     },
 
     // Brána v nextTurn (konec tahu, i přeskočeného Vězením a ukončeného Expresním vozem,
-    // R20): Pokladna – „Na konci svého tahu si dober 1 kartu." Líže se jednotně (fronta
+    // R20): Pokladna a Jimmy Texas – „Na konci svého tahu si dober 1 kartu." Líže se jednotně (fronta
     // UHYB_DRAW → klik na balíček) a tah se posune, až fronta doběhne. Jednou za tah.
     _gtrEndDraws() {
         if (!this.gtrTrain) return false;
         const idx = this.currentPlayerIndex;
         const p = this.players[idx];
         if (!p || !isInPlay(p) || p._gtrEndDrawTurn === this.turnId || this.winner) return false;
-        const n = gtrEndDrawCount(this, idx);
-        if (!n) return false;
+        const src = gtrEndDrawSources(this, idx);   // Pokladna, Jimmy Texas
+        if (!src.length) return false;
         p._gtrEndDrawTurn = this.turnId;
-        for (let k = 0; k < n; k++) this.specialActionQueue.push({ type: 'UHYB_DRAW', playerIdx: idx, label: 'Pokladna' });
-        this.logEvent('special', { who: p.name, card: 'Pokladna', msg: 'na konci tahu si líže kartu' });
+        src.forEach(label => {
+            this.specialActionQueue.push({ type: 'UHYB_DRAW', playerIdx: idx, label });
+            this.logEvent('special', { who: p.name, card: label, msg: 'na konci tahu si líže kartu' });
+        });
         this._continueAfterQueue('NEXT_TURN');
         if (this._processSpecialQueue()) return true;
         // Nic se nerozeběhlo (nemělo by nastat) → tah se posune hned.

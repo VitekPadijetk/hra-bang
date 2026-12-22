@@ -4351,6 +4351,22 @@ function drawMyArea(ctx) {
             if (_abTxt.width > 320) _abTxt.setScale(320 / _abTxt.width);
             if (App.blockInput) { _abBtn.setAlpha(0.45); _abBtn.disableInteractive(); }
         }
+        // ── Velká vlaková loupež – Zippy Roy: posun vlaku o 1 stanici (1× za tah) ──
+        if (!_adAbil && gtrZippyOk(state, myIndex) && selectedState.cardIndex == null) {
+            const { bg: _zpBtn } = themeButton(gameScene, _abilX, L.btnAbilY, 340, L.btnH,
+                '🚂 ZIPPY ROY: posunout vlak', {
+                fill: THEME.color.panelNum, fillHover: THEME.color.panelHiNum, stroke: THEME.color.borderNum,
+                fontSize: '20px',
+                onClick: () => {
+                    if (App.blockInput) return;
+                    socket.emit('gtr_zippy', {});
+                    selectedState = { cardIndex: null, action: null };
+                    App.blockInput = true;
+                    renderUI();
+                },
+            });
+            if (App.blockInput) { _zpBtn.setAlpha(0.45); _zpBtn.disableInteractive(); }
+        }
         if (selectedState.adBass && !adBassOk(state, myIndex)) delete selectedState.adBass;
         if (selectedState.adFrankie && !adFrankieOk(state, myIndex)) delete selectedState.adFrankie;
 

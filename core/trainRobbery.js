@@ -254,10 +254,13 @@ function gtrTakesThisTurn(state, p) {
     return (t && state && t.turn === state.turnId) ? (t.n || 0) : 0;
 }
 
-// Limit 1 vagon za tah. (Benny Brawler bez limitu přijde s postavami ve V6.)
+// Limit 1 vagon za tah. Benny Brawler: „Během svého tahu si můžeš vzít libovolný počet
+// vagonů" – každý zaplatí, posun zdarma ale jen jednou (gtrFreeAdvanceOk).
 function gtrTakeLimitOk(state, idx) {
     const p = state && state.players && state.players[idx];
-    return !!p && gtrTakesThisTurn(state, p) < 1;
+    if (!p) return false;
+    if (hasAbility(p, 'Benny Brawler')) return true;
+    return gtrTakesThisTurn(state, p) < 1;
 }
 
 // Hráč na tahu ve fázi 2 – nebo na konečné, kde dostane šanci vzít vagon (fáze
@@ -283,6 +286,7 @@ function gtrEotlTakePhase(state, idx) {
 function gtrEotlChanceOk(state, idx) {
     const p = state && state.players && state.players[idx];
     if (!p || !isInPlay(p) || !state.gtrTrain || !gtrTakeLimitOk(state, idx)) return false;
+    if (gtrSanchoOk(state, idx, null, false, true)) return true;
     return (state.gtrTrain.cars || []).some((c, i) => {
         const s = gtrTakeStation(state, i, false);
         const st = (state.gtrStations || [])[s];
@@ -328,6 +332,44 @@ function gtrTakeOptions(state, idx) {
         });
     });
     return out;
+}
+
+// Sancho: „Jednou za svůj tah si můžeš vzít 1 vagon dle své volby z vlaku zdarma."
+// Libovolný vagon vlaku (i ještě čekající na trať, jako Vodojem), bez platby. Před ním
+// smí posunout vlak zdarma; do limitu 1 vagon za tah se počítá (podklad §10). Na
+// konečné (šance vzít vagon) taky – je to pořád jeho tah. `eotlAny` = jen „šlo by to"
+// pro gtrEotlChanceOk (fáze GTR_EOTL_TAKE ještě nenastala).
+function gtrSanchoOk(state, idx, carIdx, advance, eotlAny) {
+    const p = state && state.players && state.players[idx];
+    if (!p || !hasAbility(p, 'Sancho') || !state.gtrTrain) return false;
+    if (p._gtrSanchoTurn === state.turnId) return false;
+    if (!eotlAny && !gtrTurnOk(state, idx)) return false;
+    if (!gtrTakeLimitOk(state, idx)) return false;
+    if (advance && (gtrEotlTakePhase(state, idx) || !gtrFreeAdvanceOk(state, idx))) return false;
+    const cars = state.gtrTrain.cars || [];
+    if (carIdx == null) return cars.length > 0;
+    return Number.isInteger(carIdx) && carIdx >= 0 && carIdx < cars.length;
+}
+
+// Všechny vagony, které jde teď vzít Sanchovou schopností: [{ carIdx, advance }].
+function gtrSanchoOptions(state, idx) {
+    const out = [];
+    [false, true].forEach(advance => {
+        ((state.gtrTrain && state.gtrTrain.cars) || []).forEach((c, carIdx) => {
+            if (gtrSanchoOk(state, idx, carIdx, advance)) out.push({ carIdx, advance });
+        });
+    });
+    return out;
+}
+
+// Zippy Roy: „Jednou za svůj tah můžeš posunout vlak o 1 stanici" – jen posun, vagon tím
+// nezíská. Ve fázi 2 (jako karty, které hýbou vlakem), ne když lokomotiva stojí na
+// konečné (to se nestává mimo krokovač konečné, ale pojistka nic nestojí).
+function gtrZippyOk(state, idx) {
+    const p = state && state.players && state.players[idx];
+    if (!p || !hasAbility(p, 'Zippy Roy') || !gtrOn(state) || !state.gtrTrain || state.winner) return false;
+    if (state.phase !== 'PLAY' || state.currentPlayerIndex !== idx || !isInPlay(p)) return false;
+    return p._gtrZippyTurn !== state.turnId && !gtrAtEnd(state);
 }
 
 // Vodojem: „Získáváš 1 libovolný vagon z vlaku zdarma." Libovolný = i čekající vlevo
@@ -600,13 +642,22 @@ function gtrDragoonExtra(state, p) {
     return boardDeadFor(state) ? 0 : 1;
 }
 
-// Kolik karet si hráč `idx` lízne na konci svého tahu: Pokladna („Na konci svého tahu si
-// dober 1 kartu"). Ve V6 přibude Jimmy Texas (obojí se sčítá). Laso / Belle Star ne.
-function gtrEndDrawCount(state, idx) {
+// Čím si hráč `idx` na konci svého tahu líže (štítek na kartu): Pokladna („Na konci svého
+// tahu si dober 1 kartu") a Jimmy Texas (totéž jako schopnost) – obojí se sčítá.
+// Pokladnu vypíná Laso / Belle Star, Jimmyho jen to, co vypíná schopnosti (hasAbility).
+function gtrEndDrawSources(state, idx) {
     const p = state && state.players && state.players[idx];
-    if (!gtrOn(state) || !p) return 0;
+    if (!gtrOn(state) || !p) return [];
+    const out = [];
     const box = (p.board || []).some(c => c && c.effect === 'GTR_STRONGBOX');
-    return box && gtrBoardLive(state, idx) ? 1 : 0;
+    if (box && gtrBoardLive(state, idx)) out.push('Pokladna');
+    if (hasAbility(p, 'Jimmy Texas')) out.push('Jimmy Texas');
+    return out;
+}
+
+// Kolik karet si hráč `idx` lízne na konci svého tahu.
+function gtrEndDrawCount(state, idx) {
+    return gtrEndDrawSources(state, idx).length;
 }
 
 // Revolver s nožem: „Sejmi: Pokud otočíš J, Q, K nebo A, vezmi si Revolver s nožem zpět
@@ -945,7 +996,8 @@ if (typeof module !== 'undefined' && module.exports) {
         GTR_BAGGAGE_MODES, gtrPlayTurnOk, gtrHasAnyCard, gtrBlueSources, gtrPickedCard, gtrPickOk,
         gtrCoalTargets, gtrUseOk, gtrUseKind, gtrUseDraws, gtrGreenActivate, gtrReactOptions, gtrReactOk,
         gtrCattlePhase, gtrMailPhase, gtrMailOk, gtrLoungePhase, gtrLoungeOk,
-        gtrDragoonExtra, gtrEndDrawCount, gtrKnifeBack, gtrCactusHeals, gtrKnifeTargetOk,
+        gtrDragoonExtra, gtrEndDrawSources, gtrEndDrawCount,
+        gtrSanchoOk, gtrSanchoOptions, gtrZippyOk, gtrKnifeBack, gtrCactusHeals, gtrKnifeTargetOk,
         gtrRobberyTargetOk, gtrRobberyCards, gtrRobberyPhase, gtrRobberyOk,
         gtrMapOn, gtrMapPhase, gtrMapOk, gtrRefundOn,
         gtrSwitchCards, gtrSwitchOk, gtrSwitchPairs,

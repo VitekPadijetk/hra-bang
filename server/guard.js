@@ -78,6 +78,8 @@ module.exports = function installActionGuard(ctx) {
         'gtr_cattle', 'gtr_mail', 'gtr_lounge', 'gtr_robbery', 'gtr_map', 'gtr_switch',
         // V4 – šerif vykládá získaný Vagon duchů před jiného hráče (aktér = pendingGtrGhost).
         'gtr_ghost_give',
+        // V6 – Zippy Roy posouvá vlak (hráč na tahu, fáze PLAY).
+        'gtr_zippy',
     ]);
 
     // Akce mimo pořadí (Sid Ketchum léčí kdykoli, i v cizím tahu) – tady nelze

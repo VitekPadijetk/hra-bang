@@ -1691,6 +1691,7 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
             const car = gs.gtrTrain?.cars?.[carIdx] || null;
             const placeOn = d && Number.isInteger(d.placeOn) ? d.placeOn : null;
             const ok = gs.takeRailcar(idx, { carIdx, advance: !!(d && d.advance),
+                                             mode: d && d.mode === 'sancho' ? 'sancho' : 'pay',
                                              pay: d && Array.isArray(d.pay) ? d.pay : [],
                                              placeOn: placeOn ?? undefined });
             // Ledger chování: Plošinový vůz na X = nepřátelské, Vagon duchů na X = přátelské.
@@ -1699,6 +1700,18 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
                 if (kind) ctx.recordBehavior?.(room, { actorIdx: idx, targetIdx: placeOn, kind });
             }
             // Šance na konečné vzatá → krokovač pokračuje, Leland otevře Hokynářství.
+            if (gs.phase === 'STORE') {
+                const t = ctx.storeCinematicMs?.(gs);
+                room._storeShuffleUntil = t?.shuffleEnd > 0 ? Date.now() + t.shuffleEnd : 0;
+            }
+            handleReshuffleAndBroadcast(room, gs);
+        });
+    });
+    // Zippy Roy (V6): posun vlaku o stanici, 1× za tah. Dojede-li na konečnou, krokovač
+    // konečné běží hned (šance vzít vagon, Ironhorse, Leland – Hokynářství).
+    on('gtr_zippy', () => {
+        withRoom((room, p, gs) => {
+            gs.gtrZippy(gs.currentPlayerIndex);
             if (gs.phase === 'STORE') {
                 const t = ctx.storeCinematicMs?.(gs);
                 room._storeShuffleUntil = t?.shuffleEnd > 0 ? Date.now() + t.shuffleEnd : 0;

@@ -191,9 +191,11 @@ const TRAIN_CHARACTERS = [
     "Sancho", "Sgt. Blaze", "Shade O'Connor", "Zippy Roy"
 ];
 
-// …a podmnožina, která už MÁ schopnost (vzor AD_READY). Roste od fáze V6; do té doby se
-// postavy dají vybrat jen v debug hře.
-const GTR_READY = [];
+// …a podmnožina, která už MÁ schopnost (vzor AD_READY). Roste po fázích V6a–V6d; zbytek
+// se do té doby dá vybrat jen v debug hře.
+const GTR_READY = [
+    "Benny Brawler", "Jimmy Texas", "Manuelita", "Sancho", "Zippy Roy",   // V6a
+];
 
 class Card {
     constructor(id, name, type, suit, value, props = {}) {

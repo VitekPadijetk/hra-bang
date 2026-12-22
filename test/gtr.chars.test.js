@@ -1,0 +1,182 @@
+// Velká vlaková loupež – fáze V6 (postavy): Benny Brawler, Jimmy Texas, Manuelita, Sancho,
+// Zippy Roy (V6a) a další, jak přibývají.
+// Plán: docs/vlakova-loupez-plan.md §5, §7.
+const { test, before } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { mkGame, mkCard, give, CardType, Suits } = require('./_helpers.js');
+const T = require('../core/trainRobbery.js');
+const { pendingActor } = require('../core/pending.js');
+const { decideBotAction } = require('../core/botPolicy.js');
+
+const DATA = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'cards.vlakova_loupez.json'), 'utf8'));
+const OPTS = { expansions: { vlakova_loupez: true } };
+
+before(() => { console.log = () => {}; });
+
+const STATION = (cost) => {
+    const s = DATA.stations.find(x => x.cost === cost);
+    return { key: s.key, name: s.name, cost: s.cost };
+};
+const CAR = (g, effect) => g._gtrMakeRailcar(DATA.railcars.find(c => c.props.effect === effect));
+
+// Ručně postavená hra: `n` hráčů (0 = šerif, na tahu, fáze PLAY), řada stanic podle cen,
+// vlak na pozici `pos`. `chars` = postavy po sedadlech.
+function gtrGame(n, { chars = [], costs, pos = 2, loco = 'IRONHORSE',
+                      cars = ['GTR_OBSERVATION', 'GTR_PRISONER', 'GTR_PRIVATE'] } = {}) {
+    const g = mkGame(Array.from({ length: n }, (_, i) => ({ role: i === 0 ? 'Sheriff' : 'Outlaw', character: chars[i] || null })));
+    g.options = OPTS;
+    g.turnId = 1;
+    g.gtrStationCount = n;
+    g.gtrStations = (costs || ['BANG', 'SPADES', 'BEER', 'BLUE', 'MISSED', 'HIGH', 'LOW', 'CLUBS'].slice(0, n)).map(STATION);
+    g.gtrStationPile = DATA.stations.filter(s => !g.gtrStations.some(x => x.key === s.key))
+        .map(s => ({ key: s.key, name: s.name, cost: s.cost }));
+    const train = cars.map(e => CAR(g, e));
+    g.deck.railcars = DATA.railcars.filter(c => !cars.includes(c.props.effect)).map(c => g._gtrMakeRailcar(c));
+    g.gtrTrain = { pos, cars: train, loco };
+    g._gtrAttachDeck();
+    g.deck.cards = Array.from({ length: 20 }, (_, i) => mkCard(CardType.BEER, { suit: Suits.CLUBS, value: String(2 + (i % 8)) }));
+    return g;
+}
+const bang = (g, i) => g.players[i].hand[give(g, i, CardType.BANG, { suit: Suits.CLUBS })];
+
+// ── Ostrá hra ────────────────────────────────────────────────────────────────
+test('GTR_READY: V6a pouští do ostré hry pět postav', () => {
+    const { GTR_READY } = require('../logic/entities.js');
+    ['Benny Brawler', 'Jimmy Texas', 'Manuelita', 'Sancho', 'Zippy Roy'].forEach(n => assert.ok(GTR_READY.includes(n), n));
+});
+
+// ── Benny Brawler ────────────────────────────────────────────────────────────
+test('Benny Brawler: bere libovolně mnoho vagonů, každý platí, posun zdarma jen 1×', () => {
+    const g = gtrGame(4, { chars: ['Benny Brawler'], costs: ['BANG', 'BANG', 'BANG', 'BANG'], pos: 2 });
+    const b1 = bang(g, 0), b2 = bang(g, 0), b3 = bang(g, 0);
+    assert.equal(g.takeRailcar(0, { carIdx: 0, pay: [b1.id], advance: true }), true);
+    assert.equal(T.gtrTakeLimitOk(g, 0), true, 'limit Bennyho nehlídá');
+    assert.equal(T.gtrFreeAdvanceOk(g, 0), false, 'posun zdarma už použil');
+    assert.equal(g.takeRailcar(0, { carIdx: 0, pay: [b2.id], advance: true }), false, 'druhý posun zdarma ne');
+    assert.equal(g.takeRailcar(0, { carIdx: 0, pay: [b2.id] }), true);
+    assert.equal(g.takeRailcar(0, { carIdx: 0, pay: [b3.id] }), true);
+    assert.equal(g.players[0].board.filter(c => c.railcar).length, 3);
+    assert.equal(g.takeRailcar(0, { carIdx: 0, pay: [] }), false, 'bez platby ne');
+    // Kdo Bennyho nemá, má limit 1.
+    const h = gtrGame(4, { costs: ['BANG', 'BANG', 'BANG', 'BANG'], pos: 3 });
+    const c1 = bang(h, 0), c2 = bang(h, 0);
+    assert.equal(h.takeRailcar(0, { carIdx: 0, pay: [c1.id] }), true);
+    assert.equal(h.takeRailcar(0, { carIdx: 0, pay: [c2.id] }), false);
+});
+
+// ── Jimmy Texas ──────────────────────────────────────────────────────────────
+test('Jimmy Texas: na konci tahu si lízne 1 kartu (s Pokladnou 2)', () => {
+    const g = gtrGame(4, { chars: ['Jimmy Texas'] });
+    g.players[0].hand = [];
+    g.tryEndTurn();
+    assert.equal(g.phase, 'UHYB_DRAW');
+    assert.equal(g.pendingUhybDraw.label, 'Jimmy Texas');
+    g.uhybDraw(0);
+    assert.equal(g.players[0].hand.length, 1);
+    assert.equal(g.currentPlayerIndex, 1, 'tah se posunul');
+    // S Pokladnou se sčítá.
+    const h = gtrGame(4, { chars: ['Jimmy Texas'] });
+    const box = DATA.cards.find(c => c.name === 'Pokladna');
+    h.players[0].board.push({ id: 9001, name: box.name, type: CardType[box.type], suit: Suits[box.suit],
+                              value: box.value, effect: 'GTR_STRONGBOX' });
+    assert.deepEqual(T.gtrEndDrawSources(h, 0), ['Pokladna', 'Jimmy Texas']);
+    assert.equal(T.gtrEndDrawCount(h, 0), 2);
+});
+
+test('Jimmy Texas: lízne si i ve Vězení', () => {
+    const g = gtrGame(4, { chars: [null, 'Jimmy Texas'] });
+    g.currentPlayerIndex = 1;
+    g.players[1].board.push({ id: 9100, name: 'Vězení', type: CardType.JAIL, suit: Suits.HEARTS, value: '4' });
+    g.phase = 'PLAY';
+    g.handleStartOfTurnChecks();
+    assert.equal(g.phase, 'CHECK_DRAW');
+    g.deck.cards.push({ id: 9101, name: 'Bang!', type: CardType.BANG, suit: Suits.SPADES, value: '5' });
+    g.triggerCheckDraw();
+    g.resolveCheck();
+    assert.equal(g.phase, 'UHYB_DRAW');
+    assert.equal(g.pendingUhybDraw.playerIdx, 1);
+    assert.equal(g.pendingUhybDraw.label, 'Jimmy Texas');
+    g.uhybDraw(1);
+    assert.equal(g.currentPlayerIndex, 2);
+});
+
+// ── Manuelita ────────────────────────────────────────────────────────────────
+test('Manuelita: na konečné si (i mimo svůj tah) lízne 2 karty ještě před efektem', () => {
+    const g = gtrGame(3, { chars: [null, null, 'Manuelita'], costs: ['BANG', 'SPADES', 'BEER'] });
+    g.gtrTrain.pos = 2;
+    g.currentPlayerIndex = 0;
+    g.phase = 'PLAY';
+    g._beginTurnStep = 0;
+    if (!g._beginTurn()) g.handleStartOfTurnChecks();
+    assert.equal(g.gtrTrain.pos, 3, 'na konečné');
+    // Dvě líznutí se slévají do jedné fáze lízání na 2 karty (štítek Manuelita).
+    assert.equal(g.phase, 'DRAW');
+    assert.equal(g.drawPhaseState.playerIdx, 2);
+    assert.equal(g.drawPhaseState.cardsNeeded, 2);
+    assert.deepEqual(g.drawPhaseState.queuedDraw, ['Manuelita']);
+    assert.deepEqual(pendingActor(g).idx, 2);
+    const h0 = g.players[2].hand.length;
+    g.drawCard('deck');
+    g.drawCard('deck');
+    assert.equal(g.players[2].hand.length, h0 + 2);
+    // Teprve teď Ironhorse (hráč na tahu nemá čím platit → šance se nenabízí).
+    assert.equal(g.phase, 'RESPOND', 'Ironhorse střílí');
+    assert.ok(g.pendingGtrEotl, 'konečná pořád běží');
+});
+
+// ── Sancho ───────────────────────────────────────────────────────────────────
+test('Sancho: 1× za tah libovolný vagon zdarma (i čekající), posun smí, do limitu se počítá', () => {
+    const g = gtrGame(4, { chars: ['Sancho'], pos: 1 });
+    // Na pozici 1 je pod stanicí jen vagon 0; Sancho smí i čekající vagon 2.
+    assert.equal(T.gtrTakeOk(g, 0, 2, false), false);
+    assert.equal(T.gtrSanchoOk(g, 0, 2, false), true);
+    assert.deepEqual(T.gtrSanchoOptions(g, 0).length, 6, '3 vagony × (bez posunu / s posunem)');
+    const car = g.gtrTrain.cars[2];
+    assert.equal(g.takeRailcar(0, { carIdx: 2, mode: 'sancho', advance: true }), true);
+    assert.ok(g.players[0].board.includes(car));
+    assert.equal(g.gtrTrain.pos, 2, 'posun zdarma proběhl');
+    assert.equal(T.gtrSanchoOk(g, 0, null, false), false, 'jen 1× za tah');
+    assert.equal(T.gtrTakeLimitOk(g, 0), false, 'do limitu se počítá');
+    // Kdo Sancha nemá, režim nedostane.
+    const h = gtrGame(4, { pos: 1 });
+    assert.equal(h.takeRailcar(0, { carIdx: 0, mode: 'sancho' }), false);
+});
+
+test('Sancho: na konečné má šanci vzít vagon i bez karet k zaplacení', () => {
+    const g = gtrGame(3, { chars: ['Sancho'], costs: ['BANG', 'SPADES', 'BEER'] });
+    g.gtrTrain.pos = 2;
+    g.players[0].hand = [];
+    g._beginTurnStep = 0;
+    if (!g._beginTurn()) g.handleStartOfTurnChecks();
+    assert.equal(g.phase, 'GTR_EOTL_TAKE');
+    const a = decideBotAction(g, 0);
+    assert.equal(a.event, 'gtr_take');
+    assert.equal(a.payload.mode, 'sancho');
+    assert.equal(g.takeRailcar(0, a.payload), true);
+});
+
+// ── Zippy Roy ────────────────────────────────────────────────────────────────
+test('Zippy Roy: 1× za tah posune vlak (bez vagonu), na konečnou i se šancí vzít vagon', () => {
+    const g = gtrGame(3, { chars: ['Zippy Roy'], costs: ['BANG', 'SPADES', 'BEER'], pos: 1 });
+    assert.equal(T.gtrZippyOk(g, 0), true);
+    const board0 = g.players[0].board.length;
+    assert.equal(g.gtrZippy(0), true);
+    assert.equal(g.gtrTrain.pos, 2);
+    assert.equal(g.players[0].board.length, board0, 'vagon tím nezíská');
+    assert.equal(g.phase, 'PLAY');
+    assert.equal(T.gtrZippyOk(g, 0), false, 'jen 1× za tah');
+    assert.equal(g.gtrZippy(0), false);
+    // Jiný tah: dojede na konečnou → šance vzít vagon (má Pivo na stanici 3).
+    g.turnId = 2;
+    give(g, 0, CardType.BEER, { suit: Suits.HEARTS });
+    g.gtrZippy(0);
+    assert.equal(g.gtrTrain.pos, 3);
+    assert.equal(g.phase, 'GTR_EOTL_TAKE');
+    g.gtrEotlPass(0);
+    assert.equal(g.phase, 'RESPOND', 'Ironhorse');
+    // Kdo Zippyho nemá, nesmí.
+    const h = gtrGame(3, { costs: ['BANG', 'SPADES', 'BEER'], pos: 1 });
+    assert.equal(T.gtrZippyOk(h, 0), false);
+});

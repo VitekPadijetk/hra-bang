@@ -168,6 +168,19 @@ function _gtrCarImg(t, tex, x, alpha, keep = false) {
 // svítí vagony, které jde vzít (zelený obrys); klik na vagon ho vybere a pod pásem se
 // ukáže platební lišta (renderGtrPayBar). Přepínač posunu zdarma je v liště – vlak se pak
 // na stole posune o sloupec (náhled) a obrysy se přepočítají.
+// Sancho (V6): dokud má schopnost, bere libovolný vagon zdarma – místo platby se
+// nabídne „ZDARMA" a akce jde s `mode: 'sancho'`. Vodojem má přednost (je to karta).
+function _gtrSanchoMode(sel) {
+    return !(sel && sel.mode === 'water') && myIndex != null && gtrSanchoOk(state, myIndex, null, false);
+}
+// Jde vagon `i` teď vzít tím, co je vybrané (Vodojem / Sancho / běžné braní)? Tytéž
+// dotazy jako server (gtrWaterOk / gtrSanchoOk / gtrTakeOk).
+function _gtrCarTakeOk(sel, i, adv) {
+    if (sel && sel.mode === 'water') return gtrWaterOk(state, myIndex, i);
+    if (_gtrSanchoMode(sel)) return gtrSanchoOk(state, myIndex, i, adv);
+    return gtrTakeOk(state, myIndex, i, adv);
+}
+
 function _drawGtrBand(B, n) {
     const tr = state.gtrTrain;
     const r = B.rect;
@@ -185,7 +198,8 @@ function _drawGtrBand(B, n) {
     const bx0 = B.deckX - B.colW / 2 - 6, bx1 = B.endX + B.colW + 6;
     const bg = add(gameScene.add.rectangle((bx0 + bx1) / 2, (r.y0 + r.y1) / 2, bx1 - bx0, r.y1 - r.y0 - 4, 0x1a0f08, 0.35)
         .setDepth(1));
-    if (live && gtrTakeOptions(state, myIndex).length + (gtrFreeAdvanceOk(state, myIndex) ? 1 : 0) > 0) {
+    if (live && (gtrTakeOptions(state, myIndex).length + (gtrFreeAdvanceOk(state, myIndex) ? 1 : 0) > 0
+                 || _gtrSanchoMode(sel))) {
         bg.setStrokeStyle(3, 0xffd24d, 0.9);
         bg.setInteractive({ useHandCursor: true });
         bg.on('pointerdown', openGtrTrain);
@@ -235,7 +249,7 @@ function _drawGtrBand(B, n) {
         const img = _gtrCarImg(B, tex, x, col < 3 ? 0.55 : 1);
         img.setDepth(3 + i * 0.01);
         img._zoomKey = 'gtrcar:' + car.id;
-        const ok = live && (water ? gtrWaterOk(state, myIndex, i) : gtrTakeOk(state, myIndex, i, adv));
+        const ok = live && _gtrCarTakeOk(sel, i, adv);
         if (sel && sel.carIdx === i) {
             add(gameScene.add.rectangle(x, B.trY, B.cardW + 6, B.cardH + 6).setStrokeStyle(5, 0xffd24d, 1).setDepth(4));
         } else if (ok) {
@@ -290,7 +304,8 @@ function openGtrTrain() {
 
 // Smí hráč u tohohle klienta teď vzít vagon? (zvýraznění pásu)
 function gtrCanTakeNow() {
-    return myIndex != null && !App.blockInput && gtrTakeOptions(state, myIndex).length > 0;
+    return myIndex != null && !App.blockInput &&
+        (gtrTakeOptions(state, myIndex).length > 0 || gtrSanchoOk(state, myIndex, null, false));
 }
 
 // Neviditelná plocha pro zoom: ořez karty má bounds celé karty, takže by se zoomy
@@ -458,7 +473,10 @@ function renderGtrTrainOverlay() {
         `🚂 Vlak – lokomotiva ${locoName} · stanice ${Math.min(tr.pos, n)} / ${n}`, { fontSize: '34px' });
     title.bg.setDepth(TRAIN_DEPTH + 2);
     title.txt.setDepth(TRAIN_DEPTH + 3);
+    const sancho = _gtrSanchoMode(sel);
     const hintText = water ? 'Vodojem: vyber libovolný vagon z vlaku (i čekající) – je zdarma a do limitu se nepočítá.'
+        : sancho ? (eotl ? `Konečná! Než ${locoName} vyhodnotí svůj efekt, můžeš si vzít libovolný vagon zdarma (Sancho).`
+                         : 'Sancho: vezmi si libovolný vagon z vlaku zdarma (1× za tah, do limitu se počítá). Posun zdarma smíš předtím.')
         : eotl ? `Konečná! Než ${locoName} vyhodnotí svůj efekt, můžeš si vzít vagon (zaplať cenu stanice).`
         : !me ? 'Na konečné lokomotiva vyhodnotí svůj efekt a vlak jede znovu.'
         : !myTurn ? 'Vagony bere hráč na tahu (ve fázi 2). Na konečné lokomotiva vyhodnotí svůj efekt.'
@@ -502,8 +520,7 @@ function renderGtrTrainOverlay() {
         const col = locoCol - 1 - i;
         if (col < 0) return;
         const x = colX(col);
-        const ok = canTake && !App.blockInput &&
-            (water ? gtrWaterOk(state, myIndex, i) : gtrTakeOk(state, myIndex, i, sel.advance));
+        const ok = canTake && !App.blockInput && _gtrCarTakeOk(sel, i, sel.advance);
         const img = add(gameScene.add.image(x, trY, getCardTex(car.id)).setScale(sc).setDepth(TRAIN_DEPTH + 1)
             .setAlpha(col < 3 ? 0.6 : 1));
         if (sel.carIdx === i) {
@@ -539,12 +556,13 @@ function _gtrPayPanel(sel, o) {
     const water = sel.mode === 'water';
     const eotl = myIndex != null && gtrEotlTakePhase(state, myIndex);
     const car = sel.carIdx != null ? (tr.cars || [])[sel.carIdx] : null;
-    const valid = car && canTake && (water ? gtrWaterOk(state, myIndex, sel.carIdx)
-                                           : gtrTakeOk(state, myIndex, sel.carIdx, sel.advance));
+    const sancho = _gtrSanchoMode(sel);
+    const valid = car && canTake && _gtrCarTakeOk(sel, sel.carIdx, sel.advance);
     if (car && !valid) { sel.carIdx = null; sel.pay = []; }
     let ready = false;
-    if (car && valid && water) {
-        add(gameScene.add.text(960, panelY, `${car.name} – Vodojem: zdarma, bez posunu vlaku`, {
+    if (car && valid && (water || sancho)) {
+        add(gameScene.add.text(960, panelY, water ? `${car.name} – Vodojem: zdarma, bez posunu vlaku`
+                                                  : `${car.name} – Sancho: zdarma`, {
             fontFamily: THEME.fontUI, fontSize: '22px', color: '#ffe9b0', fontStyle: 'bold' })
             .setOrigin(0.5, 0).setDepth(D0 + 3));
         _gtrPlaceButtons(sel, car, panelY, D0);
@@ -593,7 +611,7 @@ function _gtrPayPanel(sel, o) {
         add(gameScene.add.text(960, panelY + 40, 'Vodojem: klikni na libovolný vagon ve vlaku.', {
             fontFamily: THEME.fontUI, fontSize: '20px', color: THEME.color.textMuted }).setOrigin(0.5).setDepth(D0 + 3));
     } else if (canTake) {
-        add(gameScene.add.text(960, panelY + 40, gtrTakeOptions(state, myIndex).length
+        add(gameScene.add.text(960, panelY + 40, (sancho || gtrTakeOptions(state, myIndex).length)
             ? 'Zeleně orámované vagony jde teď vzít – klikni na vagon.' : 'Teď nemáš čím zaplatit žádný vagon v dvojici se stanicí.', {
             fontFamily: THEME.fontUI, fontSize: '20px', color: THEME.color.textMuted }).setOrigin(0.5).setDepth(D0 + 3));
     }
@@ -613,7 +631,7 @@ function _gtrPayPanel(sel, o) {
         bg.setDepth(D0 + 6);
     }
     if (myTurn || water) {
-        const { bg } = themeButton(gameScene, 1320, by, 330, 52, water ? '💧 VZÍT ZDARMA' : '🚂 VZÍT VAGON', {
+        const { bg } = themeButton(gameScene, 1320, by, 330, 52, water || sancho ? '💧 VZÍT ZDARMA' : '🚂 VZÍT VAGON', {
             ...themeToggleStyle(ready), fontSize: '21px',
             onClick: () => {
                 if (!ready || App.blockInput) return;
@@ -624,7 +642,8 @@ function _gtrPayPanel(sel, o) {
                     optimisticRemoveCard(sel.cardIdx);
                     selectedState = { cardIndex: null, action: null };
                 } else {
-                    socket.emit('gtr_take', { carIdx: sel.carIdx, advance: !!sel.advance, pay: sel.pay.slice(),
+                    socket.emit('gtr_take', { carIdx: sel.carIdx, advance: !!sel.advance, pay: sancho ? [] : sel.pay.slice(),
+                                              ...(sancho ? { mode: 'sancho' } : {}),
                                               ...(car && car.placeAny ? { placeOn: sel.placeOn } : {}) });
                 }
                 App.gtrTrain = null;     // okno / lišta by let vagonu na stůl zakryly

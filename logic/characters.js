@@ -320,11 +320,13 @@ const CharactersMixin = {
         // začátku fronty, takže se pořadí vůči ostatním akcím nemění. Suzy Lafayette
         // se neslévá: prázdná ruka se posuzuje až PO ostatních líznutích (_pruneSuzyQueue).
         // Fáze končí cestou kill-rewardu (_finishDraw → návrat do přerušené fáze).
+        // Štítek líznutí je `label` položky (Pokladna, Jimmy Texas, Manuelita…), jinak
+        // podle druhu.
         if (QUEUED_DRAW_LABEL[action.type]) {
-            const kinds = [action.type];
+            const kinds = [action];
             while (this.specialActionQueue.length && QUEUED_DRAW_LABEL[this.specialActionQueue[0].type]
                    && this.specialActionQueue[0].playerIdx === action.playerIdx) {
-                kinds.push(this.specialActionQueue.shift().type);
+                kinds.push(this.specialActionQueue.shift());
             }
             if (kinds.length > 1) {
                 this._setDrawPhase({
@@ -332,7 +334,7 @@ const CharactersMixin = {
                     cardsNeeded: kinds.length, cardsDrawn: 0,
                     options: ['deck'], isStartOfTurn: false,
                     isKillReward: true,
-                    queuedDraw: [...new Set(kinds.map(k => QUEUED_DRAW_LABEL[k]))],
+                    queuedDraw: [...new Set(kinds.map(a => a.label || QUEUED_DRAW_LABEL[a.type]))],
                 });
                 this.phase = "DRAW";
                 return true;

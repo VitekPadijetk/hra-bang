@@ -417,6 +417,20 @@ function gtrBotTake(state, idx, beliefs) {
         best = { score, payload: { carIdx: o.carIdx, advance: o.advance, pay: pay.ids,
                                    ...(car.placeAny ? { placeOn: cv.placeOn } : {}) } };
     });
+    // Sancho: libovolný vagon zdarma (gtrSanchoOptions – tentýž dotaz jako server). Bez
+    // platby vychází vždycky líp než placené braní, posun zdarma jen tehdy, když nic jiného
+    // nedá (posun bez důvodu by jen popohnal hodiny).
+    gtrSanchoOptions(state, idx).forEach(o => {
+        const car = state.gtrTrain.cars[o.carIdx];
+        const cv = gtrCarValue(state, idx, car, beliefs);
+        if (!cv.value || cv.placeOn == null) return;
+        if (!gtrPlaceTargets(state, idx, car).includes(cv.placeOn)) return;
+        const gain = cv.value * 2 - (o.advance ? 0.5 : 0);
+        const score = 10 + Math.min(gain, 14);
+        if (best && best.score >= score) return;
+        best = { score, payload: { carIdx: o.carIdx, advance: o.advance, mode: 'sancho', pay: [],
+                                   ...(car.placeAny ? { placeOn: cv.placeOn } : {}) } };
+    });
     return best;
 }
 
@@ -2145,6 +2159,18 @@ function decidePlay(state, myIndex, beliefs) {
     }
 
     _showdownShot();   // Divoký západ – Zúčtování (viz výš)
+
+    // ── Velká vlaková loupež – Zippy Roy (V6): posun vlaku 1× za tah ─────────
+    // Jen když tím dojede na konečnou a Ironhorse se vyplatí (víc nepřátel než spojenců,
+    // sám vydržím) – jinak by jen popoháněl hodiny. Vzor Příští stanice.
+    if (gtrZippyOk(state, myIndex)) {
+        const { pos, neg } = aoeBalance();
+        const t = state.gtrTrain;
+        const atEnd = t.pos + 1 >= (state.gtrStationCount || 0);
+        if (atEnd && t.loco === 'IRONHORSE' && pos >= 1 && pos > neg && me.health >= 3) {
+            consider(26, { event: 'gtr_zippy', payload: {} });
+        }
+    }
 
     // ── Velká vlaková loupež – braní vagonu (V1) ────────────────────────────
     const _gtrTake = gtrBotTake(state, myIndex, beliefs);

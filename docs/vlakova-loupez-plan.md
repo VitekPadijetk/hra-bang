@@ -4,7 +4,7 @@ Podklad: [`docs/vlakova-loupez.md`](vlakova-loupez.md) (texty všech 16 vagonů,
 lokomotivy, 16 hracích karet a 8 postav, česká a mezinárodní upřesnění, rozdíly vydání,
 co pravidla neřeší).
 
-**Stav (2026-12-22): hotové fáze V0 (kostra), V1 (braní), V2 (konečná), V3 (vagony) , V4 (Vagon duchů) a V5 (všech 15 druhů hracích karet, `GTR_KINDS`); na řadě V6 (postavy).** Rozšíření jde
+**Stav (2026-12-22): hotové fáze V0 (kostra), V1 (braní), V2 (konečná), V3 (vagony) , V4 (Vagon duchů) a V5 (všech 15 druhů hracích karet, `GTR_KINDS`); z V6 (postavy) hotová V6a (Benny Brawler, Jimmy Texas, Manuelita, Sancho, Zippy Roy), na řadě Shade O'Connor, Evan Babbit a Sgt. Blaze.** Rozšíření jde
 zapnout v běžné hře (`MENU_EXPANSIONS`, klíč `vlakova_loupez`, nápověda „Rozpracované…"):
 vlak se postaví, šerif ho na začátku tahu posouvá a na konečné hráč na tahu dostane šanci
 vzít vagon, pak proběhne efekt lokomotivy (Ironhorse = BANG! na všechny bez útočníka,
@@ -1284,6 +1284,26 @@ a push, a po renderu prosba o ověření v prohlížeči.
   (`core/selection.js`).
 - **Nesrovnáno:** Soukromý vůz se dál hlídá jen v `playBang` (Odstřelovač, Doc Holyday
   a zelené karty ho neruší) – poznámka u V3 to slibovala srovnat ve V5, zůstává na V7.
+
+**Co se ve V6 odchýlilo od tabulky (průběžně):**
+
+- **V6a – Benny Brawler** ruší limit v `gtrTakeLimitOk` (posun zdarma hlídá dál
+  `_gtrFreeAdvTurn`). **Okno „Vlak" po vzetí nezůstává otevřené** – zakrylo by let
+  vagonu na stůl; Benny ho otevře znovu klikem na pás.
+- **Jimmy Texas** jde stejnou branou jako Pokladna (`_gtrEndDraws`); zdroje líznutí
+  vrací `gtrEndDrawSources` (štítky `Pokladna` / `Jimmy Texas`, počet `gtrEndDrawCount`).
+- **Manuelita** je krok `arrive` krokovače konečné (před šancí vzít vagon): 2× `UHYB_DRAW`
+  s `label: 'Manuelita'` do fronty, pokračování `GTR_EOTL`. Dvě líznutí se slévají do jedné
+  fáze lízání na 2 karty – slévání (`_processSpecialQueue`) teď do `queuedDraw` bere
+  `label` položky, ne jen druh.
+- **Sancho** je `gtr_take { mode: 'sancho' }` (`gtrSanchoOk` / `gtrSanchoOptions`):
+  libovolný vagon vlaku včetně čekajících (jako Vodojem), bez platby, posun zdarma smí,
+  do limitu se počítá, 1× za tah (`_gtrSanchoTurn`); i na konečné (`gtrEotlChanceOk`).
+  Klient (`_gtrSanchoMode`, view/train.js) dokud schopnost platí, nabízí místo platby
+  „VZÍT ZDARMA".
+- **Zippy Roy** je akce `gtr_zippy` (`gtrZippyOk`, `gtrZippy` → `_gtrAdvance(1, { cause:
+  'zippy', ret: 'PLAY' })`), tlačítko ve slotu schopnosti (view/board.js). Bot posouvá,
+  jen když tím vlak dojede na konečnou a Ironhorse se vyplatí (vzor Příští stanice).
 
 ---
 
