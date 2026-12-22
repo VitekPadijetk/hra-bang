@@ -2090,7 +2090,10 @@ function showCardGallery() {
     const _vos = gameScene.cache.json.get('cards_udoli_stinu_data') || [];
     // Ozbrojení a nebezpeční: taky VŠECHNY (oranžové štítky, kostičky se tu nekreslí).
     const _ad = gameScene.cache.json.get('cards_ozbrojeni_data') || [];
-    const data = (_base.length || _dodge.length) ? _base.concat(_dodge, _vos, _ad) : (App.allCardsData || []);
+    // Velká vlaková loupež: hrací karty i vagony (vagon má texturu card_<id> jako karta).
+    const _gtr = gameScene.cache.json.get('cards_vlakova_loupez_data') || {};
+    const data = (_base.length || _dodge.length)
+        ? _base.concat(_dodge, _vos, _ad, _gtr.cards || [], _gtr.railcars || []) : (App.allCardsData || []);
 
     const bg = gameScene.add.rectangle(960, 540, stageW(), stageH(), 0x000000, 0.92)
         .setDepth(3000).setInteractive();
@@ -2261,6 +2264,7 @@ function preload() {
     loadAsset(this, 'json', 'cards_zlata_horecka_data', 'cards.zlata_horecka.json');
     loadAsset(this, 'json', 'cards_udoli_stinu_data', 'cards.udoli_stinu.json');
     loadAsset(this, 'json', 'cards_ozbrojeni_data', 'cards.ozbrojeni.json');
+    loadAsset(this, 'json', 'cards_vlakova_loupez_data', 'cards.vlakova_loupez.json');
 
     loadAsset(this, 'json', 'characters_data', 'characters.json');
     for (let i = 0; i <= 15; i++) {   // 0–15 základ; 16–30 (Dodge City) až s rozšířením
@@ -2491,6 +2495,36 @@ const EXPANSION_LOADERS = {
                 normalizeCharTextures(scene, 55, 62);
                 buildPortraitLabels(scene, chars);
                 buildCardTextures(scene, data);
+            },
+        };
+    },
+
+    // Velká vlaková loupež: hrací karty do HLAVNÍHO balíčku (vzor Ozbrojení – art
+    // + marky hodnoty a barvy + značka lokomotivy), 8 postav (portréty 063–070) a karty
+    // vlaku (vagony, stanice, lokomotiva – celé karty včetně textu, bez marek; peče je
+    // buildGtrTextures ve view/train.js). Art dodává uživatel průběžně: co má v datech
+    // `art: null`, peče se jako štítek. Žádné 404, nic kritického – hra na nic nečeká.
+    vlakova_loupez(scene) {
+        const all = scene.cache.json.get('cards_vlakova_loupez_data') || {};
+        const data = all.cards || [];
+        distinctArtKeys(data).forEach(a => {
+            if (!scene.textures.exists('art_' + a)) loadAsset(scene, 'image', 'art_' + a, `${GTR_ART_DIR.cards}/${a}.webp`);
+        });
+        if (GTR_MARK_READY) loadAsset(scene, 'image', 'mark_vlakova_loupez', 'assets/card_marks/velka_vlakova_loupez.webp');
+        gtrQueueArt(scene, all);
+        const chars = (scene.cache.json.get('characters_data') || []).filter(c => c.id >= 63 && c.id <= 70);
+        chars.forEach(c => {
+            if (c.portrait !== false) loadAsset(scene, 'image', 'char_' + c.id, `assets/characters/${String(c.id).padStart(3, '0')}.webp`);
+        });
+        // Štítky hned, ať pás vlaku má co kreslit, než se art dotáhne.
+        buildGtrTextures(scene);
+        return {
+            critical: [],
+            done: () => {
+                normalizeCharTextures(scene, 63, 70);
+                buildPortraitLabels(scene, chars);
+                buildCardTextures(scene, data);
+                buildGtrTextures(scene);
             },
         };
     },

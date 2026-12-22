@@ -4,9 +4,12 @@ Podklad: [`docs/vlakova-loupez.md`](vlakova-loupez.md) (texty všech 16 vagonů,
 lokomotivy, 16 hracích karet a 8 postav, česká a mezinárodní upřesnění, rozdíly vydání,
 co pravidla neřeší).
 
-**Stav (2026-12-06): plán, žádný kód.** V menu je karta „již brzy"
-(`MENU_EXPANSIONS_SOON`, klíč `vlakova_loupez`, bez příznaku `debug`). Rozhodnutí z §10
-čekají na schválení. Assety dodá uživatel (§11).
+**Stav (2026-12-22): hotová fáze V0 (kostra).** Rozšíření jde zapnout v debug hře
+(`MENU_EXPANSIONS_SOON`, klíč `vlakova_loupez`, `debug: true`): vlak se postaví, šerif ho
+na začátku tahu posouvá a na konečné se restartuje (bez efektu lokomotivy). Na stole je
+kompaktní pás (desktop) a jízdní řád (mobil), staticky. Co se ve V0 odchýlilo od plánu,
+je v §8 pod tabulkou. Rozhodnutí z §10 čekají na schválení. Assety dodává uživatel
+průběžně (§11).
 
 ---
 
@@ -62,7 +65,7 @@ vedle ní druhou:
 | trvalé vagony | Plošinový, Vyhlídkový, Vězeňský, Soukromý, Jídelní | vzdálenost, imunita, sejmutí na začátku tahu | V1 |
 | konečná | Ironhorse, Leland | hromadný BANG! bez útočníka, Hokynářství s návratem, restart | V2 |
 | karty, které hýbou vlakem | Příští stanice, Plnou parou vpřed, Vodojem | posun, konečná, vagon zdarma | V2 |
-| vagony „odhoď" | Zavazadlový, Dobytčí, Cirkusácký, Uhelný, Expresní, Salonní, Poštovní, Osobní | aktivace odhozením, výběry | V3 |
+| vagony „odhoď" | Zavazadlový, Dobytčák, Cirkusácký, Vagon s uhlím, Expresní, Salonní, Poštovní, Osobní | aktivace odhozením, výběry | V3 |
 | vagony jako reakce | Služební, Spací (+ Zavazadlový jako Vedle!) | obrana mimo tah | V3 |
 | Vagon duchů | – | Duch z Údolí stínů | V4 |
 | hrací karty | Dragoon, Pokladna, Mapa, Odškodnění, Výhybka, Vlaková loupež, Kaktus, K zemi!, Nejhledanější, Revolver s nožem, Pytel peněz | různé | V5 |
@@ -86,11 +89,15 @@ vedle ní druhou:
     true, effect: 'GTR_…' }}`. Vagony nemají barvu ani hodnotu. **Sejmutí je nikdy
     neotočí** (nejsou v hlavním balíčku), takže to nevadí.
   - **`locomotive`**: `{ id: 1199, sides: { IRONHORSE: {art, text}, LELAND: {art, text} } }`.
-  - **`stations`** (13): `{ key, name, nameEn, art, cost }`. **Klíčem je cena** (`BANG`,
-    `PANIC_CATBALOU`, `SPADES`, `BEER`, `BLUE`, `MISSED`, `HIGH`, `CLUBS`, `DIAMONDS`,
-    `HEARTS`, `LIFE`, `LOW`, `TWO_ANY`), **nikdy jméno**. České pravidlo z roku 2021 má
-    ceny Yoomy a Virginian City prohozené (Dynamite Box to opravil, podklad §7). Kdyby
-    dodaný art nesl jméno jinak, opraví se jen `name` a pravidlo zůstane.
+  - **`stations`** (13): `{ key, name, nameEn, art, cost, text }`. **Klíčem je JMÉNO
+    stanice** (rozhodl uživatel, §10 „Uživatel"): `boom_town`, `callico`, `cripple_crack`,
+    `silverado`, `deathwood`, `dodgeville`, `fort_woth`, `st_francis`, `oathman`,
+    `santa_fe`, `tombrock`, `yooma`, `virginian_city` – stejně se jmenuje i soubor artu.
+    Cenu nese **`cost`** (`BANG`, `PANIC_CATBALOU`, `SPADES`, `BEER`, `BLUE`, `MISSED`,
+    `HIGH`, `CLUBS`, `DIAMONDS`, `HEARTS`, `LIFE`, `LOW`, `TWO_ANY`) a pravidla se ptají
+    jen na ni. České pravidlo z roku 2021 má ceny Yoomy a Virginian City prohozené;
+    data jdou podle Dynamite Boxu (Yooma = `LOW`, Virginian City = `TWO_ANY`, podklad §7)
+    a test to hlídá.
 - **`props.effect`** s prefixem **`GTR_`** (`GTR_DRAGOON`, `GTR_GHOST_CAR`,
   `GTR_MOST_WANTED`, …), jako `ZH_`/`VOS_`/`AD_`. **Hrací karta Nejhledanější se pozná jen
   přes `effect`**, protože se jmenuje stejně jako mini-rozšíření Nejhledanější (podklad §9).
@@ -182,14 +189,14 @@ ostatní hromádky: **sahá se na něj jen přes metody `Deck`**:
 ale `railcarToBottom`. Je to jediný trychtýř, kudy chodí každý odhoz: Cat Balou, Rvačka,
 Daltonové, Bič, platba stanice, použití vagonu, pozůstalost vyřazeného, nová zbraň… Díky
 tomu žádná cesta nemůže vagon omylem poslat do odhozu. `discardTop()`/`takeFromDiscard()`
-vagon nikdy neuvidí, a to je správně (Pedro Ramirez, Pytel peněz, Dobytčí vagon). Test:
+vagon nikdy neuvidí, a to je správně (Pedro Ramirez, Pytel peněz, Dobytčák). Test:
 po zátěžové hře se v `discardPile` nesmí objevit `railcar`.
 
 **„Vagon nikdy do ruky."** Každá krádež dnes končí `hand.push(card)` (Panika, Pat Brennan,
-Ragtime, Krytý vůz, Squaw, Osobní vagon, Vulture Sam…). Dvě vrstvy:
+Ragtime, Krytý vůz, Squaw, Osobní vůz, Vulture Sam…). Dvě vrstvy:
 
 1. **Hlavní cesty** (Panika/Ragtime/Krytý vůz v `resolveCardSelection`, Pat Brennan
-   v `drawCard`, Vulture Sam při vyřazení, Squaw, Osobní vagon) volají `_gtrTake(p, card)`
+   v `drawCard`, Vulture Sam při vyřazení, Squaw, Osobní vůz) volají `_gtrTake(p, card)`
    místo `hand.push`. Vagon položí do `p.board`, ostatní karty do ruky. Animace dostane
    `toBoard: true`, takže klient pošle kartu na stůl, ne do vějíře.
 2. **Pojistka před broadcastem** (vzor `_vosGhostSettle` v háku před broadcastem):
@@ -210,7 +217,7 @@ Pravidla: „S vagony se zachází jako s kartami ve hře s modrým okrajem."
 |---|---|---|
 | `isBlueCard(card)` | **ano** (`card.railcar`) | stanice Deathwood, Služební/Spací vůz („jiná modrá karta včetně vagonu"), Daltonové (HN), Tuco the Franciscan (mini-rozšíření Nejhledanější), dobití za modrou (Ozbrojení) |
 | „leží na stole" (cíl Paniky/Cat Balou/Biče/Squaw, Vulture Sam, Pat Brennan, Laso, Belle Star, Soudce) | ano | beze změny, vagon leží v `p.board` |
-| `isGtrRailcar(card)` (nový, core/cardRules.js) | ano | hromádka (§2.5), „nikdy do ruky", stanice, Uhelný/Salonní vůz |
+| `isGtrRailcar(card)` (nový, core/cardRules.js) | ano | hromádka (§2.5), „nikdy do ruky", stanice, Vagon s uhlím / Salonní vůz |
 | `isBrownCard` | ne | Ms. Abigail, Lee Van Kliff, Pytel peněz |
 
 **Pozor na místa, kde „modrá" znamená „z hlavního balíčku":** José Delgado (odhazuje
@@ -240,19 +247,23 @@ stane desetikrokovým. **Pořadí je pravidlo**, takže se musí opravit tabulka
 `_beginTurnStep--` (Fistful of Cards se vrací na svůj krok).
 
 ```
-0. _deadManReturn
-1. _flipEvent
-2. _applyAbilitiesOnEnter
-3. _gtrSheriffAdvance      ← NOVÉ (Velká vlaková loupež): posun, případně celá konečná
-4. _applyEventOnEnter
-5. _applyFfEventOnEnter
-6. _noonDamage
-7. _fistfulHits
-8. _newIdentityOffer
-9. _startBloodBrothers
+ 0. _deadManReturn
+ 1. _boneOrchardReturn
+ 2. _flipEvent
+ 3. _applyAbilitiesOnEnter
+ 4. _gtrSheriffAdvance      ← NOVÉ (Velká vlaková loupež): posun, případně celá konečná
+ 5. _applyEventOnEnter
+ 6. _applyFfEventOnEnter
+ 7. _vosGhostTurnStep
+ 8. _noonDamage
+ 9. _fistfulHits
+10. _newIdentityOffer
+11. _startBloodBrothers
+12. _greygoryOffer
+13. _startValentine
 ```
 
-Konečná uvnitř kroku 3 může chtít rozhodnutí (šance vzít vagon, Hokynářství, obrana
+(Hotovo ve V0; tabulka v docs/pravidla/fistful-udalosti.md je opravená.) Konečná uvnitř kroku 4 může chtít rozhodnutí (šance vzít vagon, Hokynářství, obrana
 proti Ironhorse). Krokovač se pozastaví a dojede přes `_continueAfterQueue('BEGIN_TURN')`, přesně
 jako Daltonové.
 
@@ -362,11 +373,11 @@ strukturální test není potřeba.
 - **Laso** (Fistful) a **Belle Star** (v jejím tahu cizí karty): vagony bez efektu.
   Trvalé neplatí, „odhoď" ani reakce nejdou použít. Dotaz `_boardDead()` / `_belleIgnoresBoard`,
   stejně jako u zelených karet.
-- Fáze, které vagony zakládají: `GTR_CATTLE` (Dobytčí: 1 ze 3 vrchních karet odhozu),
+- Fáze, které vagony zakládají: `GTR_CATTLE` (Dobytčák: 1 ze 3 vrchních karet odhozu),
   `GTR_MAIL` (Poštovní: komu dát kterou ze 3 líznutých), `GTR_LOUNGE` (Salonní: který ze 2
   vagonů komu), `GTR_CIRCUS` (Cirkusácký: ostatní postupně od souseda vlevo vybírají kartu
   ve hře), `GTR_GHOST_GIVE` (šerif musí Vagon duchů dát jinému).
-- Osobní a Uhelný vůz cílí **přes `_enterTargetSelection`** (jediný vstup do
+- Osobní vůz a Vagon s uhlím cílí **přes `_enterTargetSelection`** (jediný vstup do
   `SELECTING_TARGET_CARD`). **Okno úniku se neotevře**, vagon není hnědá karta (bez
   `opts.card`, R10).
 - Každá nová fáze potřebuje **descriptor v registru fází** – `registerPhase` v
@@ -689,7 +700,7 @@ Po každé změně renderu **požádat uživatele o ověření v prohlížeči**
 ### 2.14 Ovládání mimo okno
 
 - Vagon „odhoď" ve vlastním pásu karet: klik → `gtr_use` (s cílem, když je potřeba:
-  Osobní, Uhelný, Zavazadlový jako Panika/Cat Balou/BANG!). Vzor `ad_use`.
+  Osobní, Vagon s uhlím, Zavazadlový jako Panika/Cat Balou/BANG!). Vzor `ad_use`.
 - **Zippy Roy:** tlačítko „POSUNOUT VLAK" ve slotu schopností (1×/tah).
 - **Plnou parou vpřed:** po výběru karty dvě tlačítka „ZDVOJNÁSOBIT" / „ZRUŠIT" (vzor
   přepínače „ZAHRÁT JAKO BANG!"). Volba jde se zahráním (`fullSteam: 'double'|'cancel'`),
@@ -719,7 +730,7 @@ a server o stejnou dobu drží boty (`room._gtrBlockUntil`). Pravidla zapisují 
 |---|---|---|
 | `gtr_advance` | celý vlak (lokomotiva + vagony) **sjede o sloupec doprava** (ease in-out); cedule stanic stojí. Víc sloupců (Plnou parou vpřed) = jeden plynulý pohyb, 150 ms na sloupec | 600 |
 | `gtr_take` | ① ořez vagonu se zvedne a **přejde v celou kartu** (karta na výšku v šířce sloupce, ořez pod ní zmizí); ② karta **přeletí do pásu vyložených karet** hráče (`startScale` = šířka sloupce / 325, `endScale` = `sideScale(idx)`, `exactAngle` k boku soupeře); ③ vagony za ním se **dosunou o sloupec**; ④ z balíčku vagonů **vyjede nový** na konec vlaku a cestou se otočí lícem (flip) | 500 + 300 + 450 |
-| `gtr_to_rail_deck` | vagon, který opouští hru (Cat Balou, platba, použití, vyřazení, Uhelný vůz), letí z pásu karet **na balíček vagonů** a v půli letu se **překlopí rubem** | 450 |
+| `gtr_to_rail_deck` | vagon, který opouští hru (Cat Balou, platba, použití, vyřazení, Vagon s uhlím), letí z pásu karet **na balíček vagonů** a v půli letu se **překlopí rubem** | 450 |
 | `gtr_eotl_arrive` | vlak vyjede za poslední stanici a **zajede za zarážku konečné** (ořezy se postupně ořízne o zarážku, žádné prolínání) | 600 |
 | `gtr_restart` | ① cedule stanic se **překlopí** (scaleX → 0) ve vlně zleva doprava a vrátí se s novou cenou; ② balíček vagonů se krátce **zamíchá** (posun vrchních karet tam a zpět, vzor míchání balíčku); ③ lokomotiva vyjede z levého okraje na 1. stanici a cestou se **otočí na druhou stranu** (flip Ironhorse ↔ Leland); ④ 3 vagony vyjedou z balíčku vagonů na čekající místa (s odstupem) | 700 + 400 + 450 + 600 |
 | `gtr_switch` | dvě karty si **prohodí místa**, letí křížem současně (`exactAngle`, start/end podle stran) | 600 |
@@ -733,9 +744,9 @@ a server o stejnou dobu drží boty (`room._gtrBlockUntil`). Pravidla zapisují 
 | Leland | celá cinematika Hokynářství (pás po tu dobu zprůhlední) |
 | Vagon duchů / Plošinový vůz na jiného hráče | `gtr_take`, jen cílem je jiný hráč |
 | Salonní vůz | 2× vyjetí z balíčku vagonů a let celé karty k hráčům (jako `gtr_take` ④ + ②) |
-| Osobní vagon | `panic_sequence` se `stolenIndex`; vagon ze stolu `toBoard: true` |
-| Uhelný vůz | jednotné líznutí + `gtr_to_rail_deck` z cizího stolu |
-| Dobytčí vagon | 3 vrchní karty odhozu se zvednou nad odhoz lícem nahoru, vybraná letí do ruky, zbylé dosednou zpět (vzor řady Kita Carlsona, ale z odhozu) |
+| Osobní vůz | `panic_sequence` se `stolenIndex`; vagon ze stolu `toBoard: true` |
+| Vagon s uhlím | jednotné líznutí + `gtr_to_rail_deck` z cizího stolu |
+| Dobytčák | 3 vrchní karty odhozu se zvednou nad odhoz lícem nahoru, vybraná letí do ruky, zbylé dosednou zpět (vzor řady Kita Carlsona, ale z odhozu) |
 | Poštovní vůz | jednotné líznutí 3 karet, pak let jedné karty z ruky do cizí ruky (vzor `grinner_give`) |
 | Cirkusácký vagon, Vlaková loupež (odhoz) | `board_to_discard` / `gtr_to_rail_deck` karta po kartě |
 | Expresní vůz | `gtr_to_rail_deck`, odhoz ruky (existující let do odhozu), banner nového tahu |
@@ -762,7 +773,7 @@ Letící karty startují ve velikosti zdroje a dosedají ve velikosti cíle
   `GTR_SHADE`, `GTR_ROBBERY`, `GTR_CIRCUS` jedná někdo jiný než hráč na tahu, takže větev
   `pendingActor`. Test `test/server.handlers.test.js` má počet eventů natvrdo, je potřeba
   ho upravit.
-- **Ledger** (`server/ledger.js`): Vlaková loupež, Revolver s nožem, Osobní a Uhelný vůz na
+- **Ledger** (`server/ledger.js`): Vlaková loupež, Revolver s nožem, Osobní vůz a Vagon s uhlím na
   X = nepřátelské; Plošinový vůz na X = nepřátelské; Vagon duchů na X = přátelské; Poštovní
   vůz dá X kartu = přátelské; Salonní vůz dá X vagon podle ceníku; Výhybka podle rozdílu
   hodnot prohozených karet; Evan odkloní na X = nepřátelské; Sgt. Blaze vyjme X = přátelské.
@@ -781,7 +792,7 @@ Letící karty startují ve velikosti zdroje a dosedají ve velikosti cíle
 | **Fistful** | Soudce: vzít vagon smí (není to vyložení karty z ruky, R10); Laso: vagony bez efektu; Vendeta: na tahu navíc se vlak neposouvá (R3); Odražená střela: smí zničit vagon (jde pod balíček vagonů); Opuštěný důl: Mapa kouká na dobírací balíček (R19); Léčka: Plošinový/Vyhlídkový vůz nic nemění (vzdálenost je 1) |
 | **Divoký západ** | Sacagaway: nic nového; Zuřivá Doroty / Lee Van Kliff: tabulka `GTR_KINDS` (vzor `AD_KINDS`) říká, co smí poručit a zopakovat (Výhybka, Vlaková loupež, Příští stanice ano; Plnou parou vpřed a Vodojem ne, R13); Lady Růže: pole se sedadlem do `SEAT_KEYS`; Hřbitov / Helena: vagony zůstávají ležet |
 | **Zlatá horečka** | vybavení není karta ve hře (stanice, Výhybka, Vlaková loupež, Cirkusácký vagon ho nevidí); Ironhorse nikdo nezpůsobil, takže valoun způsobiteli nikdo; stín (Stínoví pistolníci) Tombrock nezaplatí |
-| **Údolí stínů** | Vagon duchů = Duch (§2.11); Henry Block střílí na toho, kdo mu Osobním/Uhelným vozem bere vagon nebo kartu (stejné body háku jako Odškodnění); Obětavý skok platí na Ironhorse a Nejhledanějšího, ne na Tombrock (R9); Útěk/Mick Defender: Vlaková loupež, Revolver s nožem a Výhybka jsou hnědé karty na jediný cíl, takže okno úniku se otevře (karta jde v `opts.card`); vagony ne (R10) |
+| **Údolí stínů** | Vagon duchů = Duch (§2.11); Henry Block střílí na toho, kdo mu Osobním vozem / Vagonem s uhlím vozem bere vagon nebo kartu (stejné body háku jako Odškodnění); Obětavý skok platí na Ironhorse a Nejhledanějšího, ne na Tombrock (R9); Útěk/Mick Defender: Vlaková loupež, Revolver s nožem a Výhybka jsou hnědé karty na jediný cíl, takže okno úniku se otevře (karta jde v `opts.card`); vagony ne (R10) |
 | **Ozbrojení** | oranžová není modrá (Deathwood); Nebezpečnými kartami se platit smí jako kartou ve hře (žetony se vrátí do zásoby samy, zásoba se počítá); Ms. Abigail ignoruje Vlakovou loupež / Revolver s nožem / Výhybku (jediný cíl); Stepní běžec smí opakovat sejmutí nových karet; Doroty/LVK: `GTR_KINDS` |
 | **Hra pro 3** | bez šerifa → vlak posouvá `_eventFlipperIdx()`; Vagon duchů smí kdokoli; 3 stanice |
 | **Hra pro 8** | 8 stanic, pás má 12 sloupců po 55 px |
@@ -864,12 +875,12 @@ sejmutí, pak flip lokomotivy na pásu.
   použití karty Panika!"), Cat Balou, nebo BANG! **mimo limit** (cíl v dostřelu). Mimo tah jako Vedle!, v Duelu a proti Indiánům
   jako BANG!. Je to použití karty, takže Slab, Belle Star a podobně se ptají jako u pravé
   karty. **Není to ale karta BANG!** pro Soukromý vagon (R13).
-- **Dobytčí vagon** – `GTR_CATTLE`: 3 vrchní karty odhozu (méně, když jich tolik není),
+- **Dobytčák** – `GTR_CATTLE`: 3 vrchní karty odhozu (méně, když jich tolik není),
   1 do ruky. Pod Opuštěným dolem beze změny.
 - **Cirkusácký vagon** – `GTR_CIRCUS`: ostatní po směru od souseda vlevo odhodí kartu ve
   hře podle **vlastní volby**. Kdo nemá kartu ve hře, přeskočí se. Sgt. Blaze smí jednoho
   vyjmout. Odškodnění se nespouští (odhazuje majitel sám), Henry Block taky ne.
-- **Uhelný vůz** – jednotné líznutí 1 a odhoď vagon ve hře **před kýmkoli** (i před sebou).
+- **Vagon s uhlím** – jednotné líznutí 1 a odhoď vagon ve hře **před kýmkoli** (i před sebou).
   Cíl `_enterTargetSelection` (jen vagony). Odškodnění a Henry Block ano.
 - **Expresní vůz** – tah hned končí (bez fáze 3), odhodí se celá ruka, **pak další tah**
   téhož hráče. `_extraTurn` + nový příznak `_gtrExpressUsed` (druhý Expresní vůz na
@@ -880,8 +891,9 @@ sejmutí, pak flip lokomotivy na pásu.
   před jiného hráče. Nepočítá se do limitu. Šerif s Vagonem duchů ho musí dát jinému. Kam
   který vagon přijde, určuje Salonní vůz: „na kohokoli" Plošinového vozu se tu neuplatní.
 - **Poštovní vůz** – líznutí 3, `GTR_MAIL`: 1 z nich dej hráči podle volby.
-- **Osobní vagon** – vezmi 1 kartu (z ruky naslepo, nebo ze stolu) jinému hráči **bez
-  ohledu na vzdálenost**. Cesta Paniky (`_enterTargetSelection`, `panic_sequence`
+- **Osobní vůz** – vezmi 1 kartu (z ruky naslepo, nebo ze stolu) jinému hráči **bez
+  ohledu na vzdálenost**. **K rozhodnutí ve V3:** český art říká „od **libovolného**
+  hráče", anglický „any **other** player" – smí si hráč vzít i vlastní kartu ze stolu? Cesta Paniky (`_enterTargetSelection`, `panic_sequence`
   se `stolenIndex`). Vagon ze stolu jde do hry (`_gtrTake`).
 
 ### Vagony jako reakce (V3)
@@ -908,8 +920,8 @@ sejmutí, pak flip lokomotivy na pásu.
   1 odhodit, druhá zůstane navrchu. Míchání uprostřed (paměť „Odkrytí víc karet musí řešit
   míchání uprostřed"). Pod Opuštěným dolem kouká na dobírací balíček (R19).
 - **Odškodnění** (3♠, modrá) – jiný hráč vezme nebo odhodí **jinou** jeho kartu → líznutí 1.
-  Hák ve stejných bodech jako Henry Block (`SELECTION`, `DRAW`, `GEAR`) + Osobní a Uhelný
-  vůz. Ne Vlaková loupež (pravidla), El Gringo, Vulture Sam, Divoká banda (R12). Líznutí
+  Hák ve stejných bodech jako Henry Block (`SELECTION`, `DRAW`, `GEAR`) + Osobní vůz a
+  Vagon s uhlím. Ne Vlaková loupež (pravidla), El Gringo, Vulture Sam, Divoká banda (R12). Líznutí
   frontou odložených akcí (po efektu, „nejdřív doběhne efekt").
 - **Výhybka** (6♥) – `{ mine, theirs }`: vyměň svou kartu ve hře za cizí kartu ve hře
   (bez vzdálenosti, ne vlak). Zbraň za zbraň OK. Získaná zbraň odhodí vlastní starou.
@@ -988,7 +1000,7 @@ sejmutí, pak flip lokomotivy na pásu.
   posun vyvolá konečnou, zváží Ironhorse (kolik nepřátel/spojenců na 1 životě) a Leland.
 - **Zippy Roy / Příští stanice / Plnou parou:** přiblížit konečnou, když efekt lokomotivy
   pomůže víc nepřátelům než spojencům. Plnou parou zdvojí / zruší podle téhož.
-- **Šance na konečné, Shade, Mapa, Dobytčí, Poštovní, Salonní, Cirkusácký, Vlaková loupež
+- **Šance na konečné, Shade, Mapa, Dobytčák, Poštovní, Salonní, Cirkusácký, Vlaková loupež
   jako cíl** (odhodit levné karty, BANG! brát jen s Vedle!/Barelem a ≥ 2 životy), Evan
   (odklonit na nepřítele, když má kartu barvy navíc), Sgt. Blaze (vyjmout spojence /
   sebe), Výhybka (vyměnit svou nejhorší za nepřítelovu nejlepší, Vězení na nepřítele).
@@ -1004,7 +1016,7 @@ sejmutí, pak flip lokomotivy na pásu.
 | `test/gtr.setup.test.js` | data (16+16+13+1, id, `effect` unikátní, česká jména stanic podle ceny), setup řady a vlaku, sejmutí strany lokomotivy, `Deck.discard` přesměruje vagon, redakce |
 | `test/gtr.train.test.js` | posun na začátku šerifova tahu (i první tah, ne na tahu navíc, šerif vyřazen, hra pro 3), pořadí v krokovači vůči High Noonu/Fistfulu, dvojice stanice–vagon, braní (limit, posun zdarma, atomicita, Vodojem, Sancho, Benny), platba (každá cena, Calamity ano, Kaktus/Elena ne, `_effSuit`, Tombrock), doplňování, prázdný balíček vagonů |
 | `test/gtr.eotl.test.js` | konečná: Manuelita, Shade, šance vzít vagon, Sgt. Blaze, Ironhorse (včetně hráče na tahu, Duch se přeskočí, žádná odměna), Leland (návrat do startu tahu i do PLAY), Plnou parou ×0/×2, odložená výhra a „nikdo živý → Bandité", smrt hráče na tahu uprostřed, restart (13 stanic, otočení lokomotivy) |
-| `test/gtr.cars.test.js` | každý vagon zvlášť; „nikdy do ruky" (Panika, Pat Brennan, Osobní vagon, Vulture Sam); Laso/Belle Star; Vagon duchů (= Duch, rozdíly §2.11) |
+| `test/gtr.cars.test.js` | každý vagon zvlášť; „nikdy do ruky" (Panika, Pat Brennan, Osobní vůz, Vulture Sam); Laso/Belle Star; Vagon duchů (= Duch, rozdíly §2.11) |
 | `test/gtr.cards.test.js` | každá hrací karta; „nejdřív doběhne efekt" (Suzy platí stanici poslední kartou → 1 líznutí po vzetí; Odškodnění po krádeži) |
 | `test/gtr.chars.test.js` | 8 postav |
 | `test/gtr.load.test.js` | zátěž: hra jen botů 3–8 hráčů, samo i se vším, invariant „vagon nikdy v ruce ani v odhozu" po každé akci, vlak vždy ≤ 3 vagony a `pos ≤ N` mimo rozjetou konečnou; vlastní soubor kvůli paralelnímu běhu (vzor `test/vos.load.test.js`) |
@@ -1036,6 +1048,20 @@ Hru stavět ručně (`mkGame`/`mkCard`). Pro deterministický vlak nastavit `gtr
 Každá fáze: `node --check`, `npm test`, boot serveru, HTTP 200 na změněné soubory, commit
 a push, a po renderu prosba o ověření v prohlížeči.
 
+**Co se ve V0 odchýlilo od tabulky:**
+
+- **Režim A (celý stůl) ve V0 není** – stojí na mechanismu S0 (`tableBand`, posun horních
+  soupeřů), který ještě neexistuje. Kreslí se jen režim B: pás z ořezů na desktopu
+  a jízdní řád na mobilu (`drawGtrTrain`, view/train.js; geometrie `trainStrip`,
+  invariant v test/positions.test.js). Klik na pás ani okno „Vlak" zatím nejsou (V1).
+- **Doplňování při odhozu vagonu** (`railcarToBottom` → `_gtrRefill`) čeká na V1: ve V0
+  vagon vlak neopouští jinak než restartem. `Deck.discard` vagon už přesměrovává.
+- **Kronika** zapisuje pohyb vlaku už teď (typ `gtr` → druh `event`, karta „Vlak"):
+  test kroniky chce rozhodnutí pro každý typ události. Plánované `train`/`railcar` (§2.16)
+  ho ve V1 nahradí.
+- Sejmutí strany lokomotivy je v přípravě hry (`_setupTrain`), takže odhoz má od začátku
+  jednu kartu. Animace sejmutí a otočení lokomotivy přijde s animacemi (V1/V2).
+
 ---
 
 ## 9. Co plán vědomě nedělá
@@ -1066,9 +1092,9 @@ a push, a po renderu prosba o ověření v prohlížeči.
 | **R7** | Kdo způsobil ztrátu života u Nejhledanějšího | **Nikdo** (jako Dynamit): bez odměny, bez pokuty šerifovi, valoun nikomu | Je to sejmutí jako u Dynamitu. U Ironhorse to pravidla říkají výslovně |
 | **R8** | „Přesně ta karta" u platby | `CardType` + **Calamity Janet** smí zaměnit BANG!/Vedle!. **Elena Fuente ne** | Česká pravidla jmenují Calamity. Elena dává „efekt Vedle!", jako Jourdonnais a Barel, které příklad výslovně vylučuje |
 | **R9** | Tombrock | Přes `_afterLifeLost` (Bart Cassidy si lízne), ne `handleDamage`, **ne brána Obětavého skoku** | Je to platba, ne zranění. Platbu nejde přenést na jiného hráče |
-| **R10** | Soudce, okno úniku, Ms. Abigail a vagony | Vzít vagon **není vyložení karty**: Soudce ho nezakazuje a okno úniku ani Ms. Abigail se na vyložení Vagonu duchů / Plošinového vozu ani na Osobní/Uhelný vůz nevztahují (nejsou to hnědé karty) | Pravidla mluví o „zahrání" karty z ruky |
+| **R10** | Soudce, okno úniku, Ms. Abigail a vagony | Vzít vagon **není vyložení karty**: Soudce ho nezakazuje a okno úniku ani Ms. Abigail se na vyložení Vagonu duchů / Plošinového vozu ani na Osobní/Vagon s uhlím nevztahují (nejsou to hnědé karty) | Pravidla mluví o „zahrání" karty z ruky |
 | **R11** | Kdy jde použít „odhoď" vagon | **Hned**, i v tahu, kdy ho hráč získal. Mimo tah jen reakce | S vagony se zachází jako s modrými kartami a ty působí hned (na rozdíl od zelených) |
-| **R12** | Kdy se spouští Odškodnění | **Ve stejných bodech jako Henry Block** (rozhodnutí hráče vzít/odhodit) + Osobní a Uhelný vůz. El Gringo, Vulture Sam a Divoká banda ne | Totožné znění spouštěče jako u Henryho, pro kterého to Albi FAQ už vyložilo |
+| **R12** | Kdy se spouští Odškodnění | **Ve stejných bodech jako Henry Block** (rozhodnutí hráče vzít/odhodit) + Osobní a Vagon s uhlím. El Gringo, Vulture Sam a Divoká banda ne | Totožné znění spouštěče jako u Henryho, pro kterého to Albi FAQ už vyložilo |
 | **R13** | Je Vlaková loupež / Revolver s nožem / Zavazadlový vůz „karta BANG!"? | **Ne** (Soukromý vagon, Slab, Zúčtování, Evan). Do limitu BANG! se počítají Loupež a Revolver, Zavazadlový ne. Doroty smí poručit Výhybku, Vlakovou loupež a Příští stanici. Plnou parou a Vodojem ne (efekt závisí na stavu vlaku, který poručený neovládá) | Dynamite Box to říká výslovně: Revolver s nožem a Vlaková loupež „nejsou karta BANG!", ale sdílí limit (Willy the Kid = bez limitu). Pravidla u Soukromého vagonu Revolver s nožem vyjímají taky |
 | **R14** | Pořadí na konečné | příjezd → Manuelita → Shade → **šance vzít vagon** → Sgt. Blaze → efekt → restart | Všechno je „před efektem". Takhle hráč na tahu bere vagon až s kartami, které si Manuelita a Shade mezitím vyměnili, a Blaze rozhoduje až o konečném seznamu |
 | **R15** | Ironhorse a Duch / Vagon duchů s nulou | **Přeskočí se** | „Nemůže získat ani ztratit žádné životy" |
@@ -1086,7 +1112,13 @@ a push, a po renderu prosba o ověření v prohlížeči.
 
 ### Uživatel
 
-*(zatím nic – doplní se po schválení)*
+- **Stanice se v kódu jmenují svými vlastními jmény, ne cenou** (2026-12-22): klíč
+  i soubor artu je jméno stanice (`boom_town` …, §2.1), cena je pole `cost`.
+- **Assety leží ve složkách, které zvolil uživatel** (§11): hrací karty
+  `assets/card_art/velka_vlakova_loupez/`, vagony / lokomotiva / stanice
+  `assets/velka_vlakova_loupez_cards/{carriages,trains,stations}/`, značka
+  `assets/card_marks/velka_vlakova_loupez.webp`. Klíč rozšíření v kódu zůstává
+  `vlakova_loupez`.
 
 ---
 
@@ -1101,22 +1133,32 @@ se na ně nic nepřekresluje):
 
 | Co | Kam | Soubory |
 |---|---|---|
-| 16 vagonů | `assets/card_art/vlakova_loupez/vagony/` | `zavazadlovy_vuz`, `spaci_vuz`, `sluzebni_vuz`, `dobytci_vagon`, `cirkusacky_vagon`, `uhelny_vuz`, `jidelni_vuz`, `expresni_vuz`, `vagon_duchu`, `vezensky_vagon`, `plosinovy_vuz`, `salonni_vuz`, `vyhlidkovy_vuz`, `postovni_vuz`, `osobni_vagon`, `soukromy_vagon` (jména souborů dorovnají česká jména karet) |
-| lokomotiva | `assets/card_art/vlakova_loupez/` | `ironhorse`, `leland` |
-| 13 stanic | `assets/card_art/vlakova_loupez/stanice/` | podle **ceny**: `bang`, `panika_catbalou`, `piky`, `pivo`, `modra`, `vedle`, `vysoke`, `krize`, `kara`, `srdce`, `zivot`, `nizke`, `dve_karty` (aby se Yooma/Virginian City nedaly splést) |
+| 16 vagonů | `assets/velka_vlakova_loupez_cards/carriages/` | `zavazadlovy_vuz`, `spaci_vuz`, `sluzebni_vuz`, `dobytcak`, `cirkusacky_vagon`, `vagon_s_uhlim`, `jidelni_vuz`, `expresni_vuz`, `vagon_duchu`, `vezensky_vagon`, `plosinovy_vuz`, `salonni_vuz`, `vyhlidkovy_vuz`, `postovni_vuz`, `osobni_vuz`, `soukromy_vagon` (jména souborů dorovnají česká jména karet) |
+| lokomotiva | `assets/velka_vlakova_loupez_cards/trains/` | `ironhorse`, `leland` |
+| 13 stanic | `assets/velka_vlakova_loupez_cards/stations/` | podle **jména**: `boom_town`, `callico`, `cripple_crack`, `silverado`, `deathwood`, `dodgeville`, `fort_woth`, `st_francis`, `oathman`, `santa_fe`, `tombrock`, `yooma`, `virginian_city` |
 | rub vagonu | `assets/other_cards/vlakova_loupez/` | `vagon_back` |
 | rub stanice | `assets/other_cards/vlakova_loupez/` | `stanice_back` |
 
 **Hrací karty bez rohových značek** (barva a hodnota se kreslí jako u ostatních) →
-`assets/card_art/vlakova_loupez/`: `dragoon`, `pokladna`, `mapa`, `odskodneni`, `vyhybka`,
+`assets/card_art/velka_vlakova_loupez/`: `dragoon`, `pokladna`, `mapa`, `odskodneni`, `vyhybka`,
 `vodojem`, `vlakova_loupez` (2 kusy, 1 art), `kaktus`, `k_zemi`, `nejhledanejsi`,
 `revolver_s_nozem`, `pytel_penez`, `plnou_parou_vpred`, `pristi_stanice` (2 kusy, 1 art).
 
 **Portréty postav** → `assets/characters/063.webp` … `070.webp` (Benny Brawler, Evan
 Babbit, Jimmy Texas, Manuelita, Sancho, Sgt. Blaze, Shade O'Connor, Zippy Roy).
 
-**Volitelně:** značka rozšíření `assets/card_marks/vlakova_loupez.webp` (malá lokomotiva
-v pravém horním rohu hracích karet).
+**Volitelně:** značka rozšíření `assets/card_marks/velka_vlakova_loupez.webp` (malá
+lokomotiva v pravém horním rohu hracích karet).
+
+**Stav dodávky (V0, 2026-12-22):** hotové všechny hrací karty, značka, lokomotiva (obě
+strany), 8 portrétů a 14 vagonů. **Chybí** vagony `jidelni_vuz`, `postovni_vuz`,
+všech 13 stanic a oba ruby (vagon,
+stanice). Co chybí, má v `cards.vlakova_loupez.json` `art: null` a peče se jako štítek
+(`buildGtrTextures`, view/train.js); po dodání souboru se jen doplní `art`. PNG se
+převádí `node tools/webp.js --quality=70 --replace`.
+
+Vlak na artu karet leží zhruba v 57–83 % výšky (Ironhorse, vagony), tomu odpovídá
+`GTR_TRAIN_CROP` v core/layout.js.
 
 **Na čem pás na stole závisí:** ořez `GTR_TRAIN_CROP` předpokládá, že vlak je ve stejném
 spodním pruhu na všech kartách vagonů i lokomotivy. Na oficiálních kartách dV to platí

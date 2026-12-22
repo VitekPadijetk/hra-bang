@@ -5,7 +5,7 @@ const { baseHealthForCharacter, startCardsForCharacter } = require('../core/role
 module.exports = function registerDebugHandlers(socket, ctx, withRoom) {
     const { rooms, makeRoom, broadcastRoom, broadcastLobbyList,
             findRoomBySocket, leaveRoom, cardData, dodgeCityCardData, highNoonCardData,
-            fistfulCardData, wwsCardData, gearCardData, vosCardData, adCardData } = ctx;
+            fistfulCardData, wwsCardData, gearCardData, vosCardData, adCardData, gtrData } = ctx;
 
     // ── DEBUG ────────────────────────────────────────────────────────────────
     socket.on('debug_start', (data) => {
@@ -23,11 +23,14 @@ module.exports = function registerDebugHandlers(socket, ctx, withRoom) {
         const udoliStinu = typeof data === 'object' ? !!data.udoliStinu : false;
         // Ozbrojení a nebezpeční – zatím jen v debug hře (karta v menu je „již brzy", fáze A0).
         const ozbrojeni = typeof data === 'object' ? !!data.ozbrojeni : false;
+        // Velká vlaková loupež – zatím jen v debug hře (v menu „již brzy", fáze V0).
+        const vlakovaLoupez = typeof data === 'object' ? !!data.vlakovaLoupez : false;
         const options = { expansions: { dodge_city: dodgeCity, high_noon: highNoon, fistful,
                                         divoky_zapad: divokyZapad,
                                         zlata_horecka: zlataHorecka,
                                         udoli_stinu: udoliStinu,
-                                        ozbrojeni },
+                                        ozbrojeni,
+                                        vlakova_loupez: vlakovaLoupez },
                           highNoonExtra: highNoon && hnExtra,
                           // Zlatá horečka – varianta Stínoví pistolníci (nezávislá na rozšíření).
                           shadowGunslingers: typeof data === 'object' ? !!data.shadowGunslingers : false };
@@ -44,6 +47,7 @@ module.exports = function registerDebugHandlers(socket, ctx, withRoom) {
         room.gameState.gearCardData = gearCardData;
         room.gameState.vosCardData = vosCardData;
         room.gameState.adCardData = adCardData;
+        room.gameState.gtrData = gtrData;
         ctx.glog.openGame(room);
         ctx.attachRuleSink(room, room.gameState);   // serverový log + kronika
         room.gameState.setupDebugGame(playerCount, names, debugRoles, options);

@@ -148,6 +148,10 @@ const LAYOUT_DESKTOP = {
     // zespodu tlačítka (769) a při 8 hráčích do stran stoly bočních soupeřů – sedm karet
     // se proto řadí po 165 px (vyhoví y 504–620, střed 560). Hlídá test/positions.test.js.
     pokerRowY: 560, pokerScale: 0.46, pokerStepX: 165,
+    // Velká vlaková loupež (kompaktní stůl, docs/vlakova-loupez-plan.md §2.13 B): pás
+    // vlaku leží mezi spodkem 2. řady stolu horních soupeřů (363) a vrchem plného
+    // balíčku (455); vpravo končí před srovnanými balíčky událostí (x 1121).
+    gtrArea: { kind: 'strip', x0: 400, x1: 1110, y0: 368, y1: 452 },
 };
 const LAYOUT_MOBILE = {
     ...LAYOUT_DESKTOP, name: 'mobile',
@@ -189,6 +193,9 @@ const LAYOUT_MOBILE = {
     // pod kartou a s označenou kartou zvednutou o pokerRow().lift) – desktopová velikost
     // by ležela přes vyložené karty kompaktních soupeřů. Vyhoví jen y 544–548.
     pokerRowY: 546, pokerScale: 0.32, pokerStepX: 175,
+    // Velká vlaková loupež: na mobilu je volná kapsa vlevo od balíčků úzká (330 px),
+    // pás by měl sloupce po 25 px – místo něj „jízdní řád" (plán §2.13 B, vrstva 2).
+    gtrArea: { kind: 'widget', x0: 40, x1: 360, y0: 450, y1: 640 },
 };
 
 const LAYOUT_PROFILES = { desktop: LAYOUT_DESKTOP, mobile: LAYOUT_MOBILE };
@@ -636,6 +643,34 @@ function pokerSlotX(L, i, n) {
     return 960 + (i - (Math.max(1, n) - 1) / 2) * P.pokerStepX;
 }
 
+// Velká vlaková loupež: geometrie pásu vlaku (plán §2.13 B). Pás má vlevo malý rub
+// balíčku vagonů, za ním sloupce: 3 čekající vagony, `n` stanic a konečná. Sloupec
+// `col(c)` dává střed x; stanice `s` je sloupec 3 + s, lokomotiva na pozici `pos` taky
+// 3 + pos (pos === n = konečná) a vagon i pod stanicí pos − 1 − i (čekající vagony padnou
+// do sloupců 0–2). Nahoře cedule stanic (signY = střed, signH výška), pod ní ořez spodního
+// pruhu karet vlaku (carY = HORNÍ hrana ořezu, carH jeho výška). `crop` = obdélník ořezu
+// jako zlomek výšky karty (vlak na kolejích ve spodním pruhu artu, ladí se na jednom místě).
+const GTR_TRAIN_CROP = { y: 0.575, h: 0.255 };
+const GTR_DECK_W = 48, GTR_COL_MAX = 92, GTR_SIGN_H = 28, GTR_SIGN_GAP = 6;
+function trainStrip(L, n) {
+    const P = L || LAYOUT_DESKTOP;
+    const A = P.gtrArea || LAYOUT_DESKTOP.gtrArea;
+    const cols = 3 + Math.max(1, n) + 1;
+    const colW = Math.min(GTR_COL_MAX, (A.x1 - A.x0 - GTR_DECK_W) / cols);
+    const left = A.x0 + GTR_DECK_W;
+    const carH = colW * (CARD_ART_H / CARD_ART_W) * GTR_TRAIN_CROP.h;   // karta v šířce sloupce
+    return {
+        kind: A.kind, rect: { x0: A.x0, x1: A.x1, y0: A.y0, y1: A.y1 },
+        cols, colW, left,
+        col: (c) => left + colW * (c + 0.5),
+        deckX: A.x0 + GTR_DECK_W / 2, deckY: (A.y0 + A.y1) / 2,
+        signY: A.y0 + GTR_SIGN_H / 2, signH: GTR_SIGN_H,
+        carY: A.y0 + GTR_SIGN_H + GTR_SIGN_GAP, carH,
+        endX: left + colW * (cols - 1),          // levá hrana sloupce konečné (zarážka)
+        crop: GTR_TRAIN_CROP,
+    };
+}
+
 // Druhé tlačítko k vybrané kartě (Údolí stínů – „DVOJITÁ RÁNA: zrušit", Zlatá horečka
 // – „ZA VALOUN") patří o řádek NAD
 // slot tlačítka schopností (`abilX` = jeho x, i s posunem za dvojici Greygoryho). Na
@@ -719,6 +754,7 @@ if (typeof module !== 'undefined' && module.exports) {
         resolveLayout, stretchAnchors, boardRowLimit, myHandRow, myHandSlotX,
         boardBand, boardSlot,
         gearSlot, adSupplySlot, pokerRow, pokerSlotX, abilExtraSlot, ABIL_EXTRA_W,
+        GTR_TRAIN_CROP, trainStrip,
         GREY_SCALE, GREY_GAP, greyDetached, greyScale, greyStep, greyAbilShift,
         greyMySlot, greyOppSlot,
         LIVES_PER_CARD, livesTrack, livesSlot, livesCardsShown, livesFitScale, myLivesGeom,

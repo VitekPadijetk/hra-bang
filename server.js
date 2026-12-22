@@ -76,11 +76,14 @@ const gearCardData = JSON.parse(fs.readFileSync('cards.zlata_horecka.json', 'utf
 const vosCardData = JSON.parse(fs.readFileSync('cards.udoli_stinu.json', 'utf8'));
 // Hrací karty rozšíření Ozbrojení a nebezpeční (do hlavního balíčku, jen hotové druhy – AD_CARDS_READY).
 const adCardData = JSON.parse(fs.readFileSync('cards.ozbrojeni.json', 'utf8'));
+// Velká vlaková loupež: { cards, railcars, locomotive, stations } – hrací karty jdou do
+// hlavního balíčku (jen hotové druhy – GTR_CARDS_READY), zbytek staví vlak (_setupTrain).
+const gtrData = JSON.parse(fs.readFileSync('cards.vlakova_loupez.json', 'utf8'));
 
 // ── Multi-game state & room service ─────────────────────────────────────────
 // Sdílený kontext serveru. Room service (server/rooms.js) vlastní rooms Map
 // a vystaví room helpery zpět na ctx; ostatní moduly/handlery je berou z ctx.
-const ctx = { io, cardData, dodgeCityCardData, highNoonCardData, fistfulCardData, wwsCardData, gearCardData, vosCardData, adCardData, GameState };
+const ctx = { io, cardData, dodgeCityCardData, highNoonCardData, fistfulCardData, wwsCardData, gearCardData, vosCardData, adCardData, gtrData, GameState };
 require('./server/version.js')(ctx);  // otisk nasazeného kódu (ctx.buildId) – klient podle něj pozná aktualizaci
 require('./server/rooms.js')(ctx);
 require('./server/gamelog.js')(ctx);  // strukturovaný herní log (JSONL na hru + konzole) – před vším ostatním

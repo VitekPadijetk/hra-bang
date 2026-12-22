@@ -59,24 +59,40 @@ K tomu „matice rozšíření × 3–8 hráčů" (`test/server.bots.test.js`) �
 ## Start tahu (Fistful): Mrtvý muž, Fistful of Cards, Pokrevní bratři
 
 Tři karty, které sahají do startu tahu. Krokovač `_runBeginTurn`
-([logic/highNoon.js](logic/highNoon.js)) je proto devítikrokový a **pořadí je pravidlo**:
+([logic/highNoon.js](logic/highNoon.js)) má dnes čtrnáct kroků (přidaly je Divoký západ,
+Údolí stínů a Velká vlaková loupež) a **pořadí je pravidlo**:
 
 ```
-0. _deadManReturn         ← Mrtvý muž: návrat prvního vyřazeného      (Fistful)
-1. _flipEvent             ← odkrytí karty High Noon a hned za ní Fistful
-2. _applyAbilitiesOnEnter ← platnost schopností (Kocovina) + líznutí Suzy Lafayette
-3. _applyEventOnEnter     ← okamžitý efekt karty High Noon (Daltonové, Doktor)
-4. _applyFfEventOnEnter   ← okamžitý efekt karty Fistful
-5. _noonDamage            ← Pravé poledne                             (High Noon)
-6. _fistfulHits           ← Fistful of Cards: N× Bang!                (Fistful)
-7. _newIdentityOffer      ← Nová identita                             (High Noon, přibalené)
-8. _startBloodBrothers    ← Pokrevní bratři: daruj 1 život            (Fistful)
+ 0. _deadManReturn         ← Mrtvý muž: návrat prvního vyřazeného      (Fistful)
+ 1. _boneOrchardReturn     ← Hřbitov: návrat vyřazených                (Divoký západ)
+ 2. _flipEvent             ← odkrytí karty High Noon a hned za ní Fistful
+ 3. _applyAbilitiesOnEnter ← platnost schopností (Kocovina) + líznutí Suzy Lafayette
+ 4. _gtrSheriffAdvance     ← posun vlaku na začátku šerifova tahu      (Velká vlaková loupež)
+ 5. _applyEventOnEnter     ← okamžitý efekt karty High Noon (Daltonové, Doktor)
+ 6. _applyFfEventOnEnter   ← okamžitý efekt karty Fistful
+ 7. _vosGhostTurnStep      ← tah Ducha                                 (Údolí stínů)
+ 8. _noonDamage            ← Pravé poledne                             (High Noon)
+ 9. _fistfulHits           ← Fistful of Cards: N× Bang!                (Fistful)
+10. _newIdentityOffer      ← Nová identita                             (High Noon, přibalené)
+11. _startBloodBrothers    ← Pokrevní bratři: daruj 1 život            (Fistful)
+12. _greygoryOffer         ← výměna postav Greygoryho Decka            (Divoký západ)
+13. _startValentine        ← Miláček Valentýn                          (Divoký západ)
 ```
 
-**Krok 2 je vlastní schválně:** platnost schopností se mění v OKAMŽIKU výměny karty, tedy
+Čísla kroků nikde v kódu natvrdo nejsou – vracení jde relativně (`_beginTurnStep--`
+ve `_fistfulHits`), takže nový krok jde vložit kamkoli. Natvrdo je jen jeden test
+(`test/wws.characters.test.js`, Teren Kill × Pravé poledne), který při vložení kroku
+před Pravé poledne posune číslo.
+
+**Posun vlaku (krok 4) je hned za platností schopností** (rozhodnutí R2 plánu Velké
+vlakové loupeže): „na začátku tahu Šerifa" je stejná chvíle jako odkrytí události,
+Kocovina tak platí i pro postavy, které na posun reagují, a vlak jede, i když šerif
+vzápětí ve Vězení tah ztratí. Na tahu navíc se neposouvá (R3).
+
+**Krok 3 je vlastní schválně:** platnost schopností se mění v OKAMŽIKU výměny karty, tedy
 dřív, než cokoli z nové dvojice začne působit. Skončila-li právě Kocovina, dostane Suzy
-Lafayette schopnost zpátky s prázdnou rukou a **líže si hned** – do Daltonů (krok 3) i do
-Ruské rulety (krok 4) tak nastupuje s kartou. Líznutí jde frontou odložených akcí, takže
+Lafayette schopnost zpátky s prázdnou rukou a **líže si hned** – do Daltonů (krok 5) i do
+Ruské rulety (krok 6) tak nastupuje s kartou. Líznutí jde frontou odložených akcí, takže
 se krokovač pozastaví a dojede přes `_continueAfterQueue('BEGIN_TURN')`.
 
 **Pokrevní bratři jsou poslední, ale pořád PŘED kontrolami na Dynamit/Vězení** – „na
@@ -123,7 +139,7 @@ Karta leží vespod balíčku, takže přijde poslední a platí do konce hry.
   jako u dynamitu, kde `handlePlayerDeath` dostane `killerIdx === deadIdx`).
 - **Počet zásahů se zmrazí na začátku** (`pendingFistful.hitsLeft`) – hraním Vedle! ruka
   ubývá, ale zásahů přijde tolik, kolik jich bylo.
-- **Krokovač se po každém zásahu vrací na krok 5** (`_beginTurnStep--` ve `_fistfulHits`),
+- **Krokovač se po každém zásahu vrací na krok 9** (`_beginTurnStep--` ve `_fistfulHits`),
   takže se další zásah pošle hned, jak ten předchozí doběhne. Návrat obstarává
   **`_afterFistfulHit()`** ([logic/fistful.js](logic/fistful.js)), volaný ze **tří míst,
   kde se obyčejný Bang! uzavírá** – `handleResponse` (uhnul i schytal),
@@ -293,7 +309,7 @@ a hádá znovu. Neuhodl → karta jde do odhozu a fáze lízání končí."
 „Když přijde karta do hry, počínaje šerifem každý hráč odhodí kartu Vedle!. První, kdo
 nemůže, ztrácí 2 životy a efekt končí."
 
-- Okamžitý efekt při příchodu karty (krok 3 startu tahu) – `_startRoulette` vrací `true`,
+- Okamžitý efekt při příchodu karty (krok 6 startu tahu) – `_startRoulette` vrací `true`,
   takže se start tahu pozastaví. Kolečko se **opakuje dokola**, dokud někdo neselže;
   pořadí je po směru od šerifa (ve hře pro 3 od pomocníka, `_firstPlayerIndex`) i při
   Zlaté horečce – efekty karet jdou vždy po směru (FAQ H3). Duch (Město duchů) se

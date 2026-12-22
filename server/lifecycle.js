@@ -3,7 +3,7 @@
 // Factory installLifecycle(ctx): bere { cardData, GameState, broadcastRoom,
 // broadcastLobbyList, emitIntro, runIntroSequence } z ctx. Bez listenu.
 module.exports = function installLifecycle(ctx) {
-    const { cardData, dodgeCityCardData, highNoonCardData, fistfulCardData, wwsCardData, gearCardData, vosCardData, adCardData, GameState, broadcastRoom, broadcastLobbyList, emitIntro, runIntroSequence } = ctx;
+    const { cardData, dodgeCityCardData, highNoonCardData, fistfulCardData, wwsCardData, gearCardData, vosCardData, adCardData, gtrData, GameState, broadcastRoom, broadcastLobbyList, emitIntro, runIntroSequence } = ctx;
     // Sink událostí (serverový log + kronika). Instaluje ho rooms.js; ctx bez místností
     // (testy lifecycle) si ho doinstaluje tady.
     if (!ctx.attachRuleSink) require('./chronicle.js')(ctx);
@@ -73,6 +73,7 @@ module.exports = function installLifecycle(ctx) {
         gs.wwsCardData = wwsCardData;
         gs.vosCardData = vosCardData;
         gs.adCardData = adCardData;
+        gs.gtrData = gtrData;
         gs.gearCardData = gearCardData;
         // Log hry otevři a napoj sink JEŠTĚ PŘED setupem, ať se zachytí i výběr rolí/postav.
         ctx.glog.openGame(room);
@@ -170,6 +171,7 @@ module.exports = function installLifecycle(ctx) {
         room.gameState.wwsCardData = wwsCardData;
         room.gameState.vosCardData = vosCardData;
         room.gameState.adCardData = adCardData;
+        room.gameState.gtrData = gtrData;
         room.gameState.gearCardData = gearCardData;
         // Nová hra ve stejné místnosti → nový log (openGame zavře předchozí) + sink před setupem.
         ctx.glog.openGame(room);

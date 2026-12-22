@@ -665,3 +665,29 @@ test('debug_start s Ozbrojením a nebezpečnými: options, postavy a katalog kar
     env2.mkSocket('s2').fire('debug_start', { playerCount: 3, roles: [] });
     assert.equal([...env2.ctx.rooms.values()][0].gameState.options.expansions.ozbrojeni, false);
 });
+
+// Velká vlaková loupež (fáze V0): zatím jen v debug hře. Klíč `vlakova_loupez` musí dojít do
+// options, data vlaku do hry (`gtrData`), osm postav do výběru – a po výběru postav šerif
+// v prvním tahu posune vlak. Redakce skryje pořadí balíčku vagonů i stanic.
+test('debug_start s Velkou vlakovou loupeží: options, postavy, vlak a posun v 1. tahu', () => {
+    const { ctx, mkSocket } = mkEnv();
+    ctx.gtrData = JSON.parse(fs.readFileSync(__dirname + '/../cards.vlakova_loupez.json', 'utf8'));
+    mkSocket('s1').fire('debug_start', { playerCount: 5, roles: ['Sheriff'], vlakovaLoupez: true });
+    const room = [...ctx.rooms.values()][0];
+    const gs = room.gameState;
+    assert.equal(gs.options.expansions.vlakova_loupez, true);
+    assert.equal(gs.gtrStationCount, 5);
+    assert.equal(gs.gtrTrain.cars.length, 3);
+    const offered = new Set(gs.players.flatMap(p => p.charChoices || []));
+    for (const name of ['Benny Brawler', 'Evan Babbit', 'Jimmy Texas', 'Manuelita', 'Sancho',
+                        'Sgt. Blaze', "Shade O'Connor", 'Zippy Roy']) {
+        assert.ok(offered.has(name), `${name} chybí v debug výběru`);
+    }
+    gs.players.forEach((p, i) => gs.selectCharacter(i, p.charChoices[0]));
+    assert.equal(gs.gtrTrain.pos, 1, 'šerif v prvním tahu posunul vlak');
+    const env2 = mkEnv();
+    env2.mkSocket('s2').fire('debug_start', { playerCount: 3, roles: [] });
+    const g2 = [...env2.ctx.rooms.values()][0].gameState;
+    assert.equal(g2.options.expansions.vlakova_loupez, false);
+    assert.equal(g2.gtrTrain, null);
+});

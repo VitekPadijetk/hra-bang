@@ -78,7 +78,27 @@ const CardType = {
     AD_QUICK_SHOT: 'Rychlopalba',
     AD_RELOAD: 'Nabíjení',
     AD_RUST: 'Rez',
-    AD_SQUAW: 'Squaw'
+    AD_SQUAW: 'Squaw',
+    // ── Rozšíření Velká vlaková loupež (docs/vlakova-loupez-plan.md §2.1) ──
+    // Prefix GTR_ (Great Train Robbery). Dragoon je WEAPON (effect GTR_DRAGOON).
+    // Hrací karta Nejhledanější se jmenuje stejně jako mini-rozšíření Nejhledanější –
+    // pravidla se proto ptají jen na `effect` (GTR_MOST_WANTED), nikdy na jméno.
+    GTR_STRONGBOX: 'Pokladna',
+    GTR_MAP: 'Mapa',
+    GTR_REFUND: 'Odškodnění',
+    GTR_SWITCH: 'Výhybka',
+    GTR_WATER_TOWER: 'Vodojem',
+    GTR_TRAIN_ROBBERY: 'Vlaková loupež',
+    GTR_CACTUS: 'Kaktus',
+    GTR_EVADED: 'K zemi!',
+    GTR_MOST_WANTED: 'Nejhledanější',
+    GTR_KNIFE_REVOLVER: 'Revolver s nožem',
+    GTR_MONEY_BAG: 'Pytel peněz',
+    GTR_FULL_STEAM: 'Plnou parou vpřed',
+    GTR_NEXT_STOP: 'Příští stanice',
+    // Vagony mají společný typ, identitu nese `effect` (GTR_BAGGAGE…). Do ruky nejdou
+    // nikdy a z hry odcházejí pod balíček vagonů (Deck.discard, §2.5).
+    GTR_RAILCAR: 'Vagon'
 };
 
 const Suits = { HEARTS: '♥️', DIAMONDS: '♦️', SPADES: '♠️', CLUBS: '♣️' };
@@ -163,6 +183,18 @@ const AD_READY = [
     "Al Preacher", "Ms. Abigail",        // A6
 ];
 
+// Postavy rozšíření Velká vlaková loupež – portréty 063–070 (abecedně, jako
+// v characters.json). Sancho 3 životy (LOW_HEALTH_CHARS), Sgt. Blaze a Zippy Roy 5
+// (HIGH_HEALTH_CHARS, core/roles.js), ostatní 4.
+const TRAIN_CHARACTERS = [
+    "Benny Brawler", "Evan Babbit", "Jimmy Texas", "Manuelita",
+    "Sancho", "Sgt. Blaze", "Shade O'Connor", "Zippy Roy"
+];
+
+// …a podmnožina, která už MÁ schopnost (vzor AD_READY). Roste od fáze V6; do té doby se
+// postavy dají vybrat jen v debug hře.
+const GTR_READY = [];
+
 class Card {
     constructor(id, name, type, suit, value, props = {}) {
         this.id = id;
@@ -186,6 +218,14 @@ class Card {
         // cena jednoho vylepšení). Kopie, ať si karty téhož druhu nesdílí objekt z dat.
         if (props.dangerous) this.dangerous = { ...props.dangerous };
         if (props.upgrade) this.upgrade = { ...props.upgrade };
+        // Velká vlaková loupež: vagon (`railcar`) – druh použití ('permanent' | 'discard'
+        // | 'react'), „na kohokoli" (`placeAny`) a „kromě šerifa" (`notSheriff`).
+        if (props.railcar) {
+            this.railcar = true;
+            this.use = props.use || 'permanent';
+            if (props.placeAny) this.placeAny = true;
+            if (props.notSheriff) this.notSheriff = true;
+        }
     }
 }
 
@@ -236,7 +276,9 @@ class Player {
 }
 
 class Deck {
-    constructor() { this.cards = []; this.discardPile = []; }
+    // `railcars` = balíček vagonů (Velká vlaková loupež), lícem dolů; pořadí je tajné
+    // (redakce). Bez rozšíření zůstane prázdný.
+    constructor() { this.cards = []; this.discardPile = []; this.railcars = []; }
 
     // Kanonické názvy hromádek. Zůstávají jako getery, protože se na ně ptá spousta
     // míst; obě role jsou pevné (dřív je Opuštěný důl prohazoval, viz níž).
@@ -270,9 +312,29 @@ class Deck {
     // Jediná cesta, kudy karta jde do odhozu. Bere i víc karet naráz (pozůstalost
     // vyřazeného hráče). Prázdné/undefined se ignoruje – volající si pak nemusí
     // hlídat, jestli zbraň nebo karta vůbec existuje.
+    //
+    // Velká vlaková loupež: vagon do odhozu NEJDE NIKDY – „odhozený vagon jde lícem dolů
+    // pod balíček vagonů". Přesměruje se tady, v jediném trychtýři, kudy chodí každý
+    // odhoz (Cat Balou, platba stanice, pozůstalost vyřazeného, Daltonové…), takže na to
+    // žádná cesta nemůže zapomenout (plán §2.5).
     discard(...cards) {
         const pile = this._discardPile;
-        cards.forEach(c => { if (c) pile.push(c); });
+        cards.forEach(c => {
+            if (!c) return;
+            if (c.railcar) this.railcarToBottom(c);
+            else pile.push(c);
+        });
+    }
+
+    // ── Balíček vagonů (Velká vlaková loupež) ─────────────────────────────────
+    // Na balíček vagonů se sahá jen těmito třemi metodami. Vrch = konec pole (jako
+    // `cards`), takže „pod balíček" = na začátek.
+    drawRailcar() { return this.railcars.length ? this.railcars.pop() : null; }
+    railcarToBottom(card) { if (card) this.railcars.unshift(card); }
+    // Konečná: vagony z vlaku se zamíchají zpátky do balíčku vagonů.
+    reshuffleRailcars(cards = []) {
+        cards.forEach(c => { if (c) this.railcars.push(c); });
+        this.shuffleArray(this.railcars);
     }
 
     // Kit Carlson vrací nevybrané karty navrch TÉ hromádky, ze které si je vzal.
@@ -385,5 +447,5 @@ function distinctCardKinds(rawCardData) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { CardType, Suits, ALL_CHARACTERS, DODGE_CITY_CHARACTERS, FISTFUL_CHARACTERS, WILD_WEST_CHARACTERS, WILD_WEST_READY, GOLD_RUSH_CHARACTERS, GOLD_RUSH_READY, VALLEY_CHARACTERS, VOS_READY, ARMED_CHARACTERS, AD_READY, Card, Player, Deck, distinctCardKinds };
+    module.exports = { CardType, Suits, ALL_CHARACTERS, DODGE_CITY_CHARACTERS, FISTFUL_CHARACTERS, WILD_WEST_CHARACTERS, WILD_WEST_READY, GOLD_RUSH_CHARACTERS, GOLD_RUSH_READY, VALLEY_CHARACTERS, VOS_READY, ARMED_CHARACTERS, AD_READY, TRAIN_CHARACTERS, GTR_READY, Card, Player, Deck, distinctCardKinds };
 }

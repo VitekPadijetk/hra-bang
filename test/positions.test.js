@@ -1079,3 +1079,41 @@ test('+ DVOJITÁ RÁNA: přepínač minul Ukončit tah, slot schopností, moje k
         global.state = null; global.myIndex = null;
     }));
 });
+
+// ── Velká vlaková loupež: pás vlaku (kompaktní stůl, plán §2.13 B) ───────────
+// Pás (desktop) i jízdní řád (mobil) leží ve volném pásmu mezi soupeři a balíčky. Nesmí
+// sáhnout na stoly, vějíře ani portréty soupeřů, na můj stůl a ruku, na dobírací balíček
+// s odhozem, sloupce událostí, balíček vybavení ani zásobu žetonů – pro 3–8 hráčů a na
+// všech pěti variantách jeviště.
+test('vlak: pás i jízdní řád minuly soupeře, moje karty, balíčky, události, obchod i žetony', () => {
+    const { trainStrip } = require('../core/layout.js');
+    VOS_VARIANTS.forEach(([name, run]) => run((st, L) => {
+        for (let total = 3; total <= 8; total++) {
+            const t = trainStrip(L, total);
+            const r = t.rect;
+            assert.ok(r.x0 >= st.left && r.x1 <= st.right && r.y0 >= st.top && r.y1 <= st.bottom,
+                `${name}: vlak mimo jeviště`);
+            tableRects(L, st, total).forEach(([what, q]) => {
+                assert.ok(!overlaps(r, q), `${name}, ${total} hráčů: vlak leží přes ${what}`);
+            });
+            const w = 325 * L.scaleDeck, h = 500 * L.scaleDeck, stack = 79 * 0.125;
+            const pile = (x) => ({ x0: x - w / 2, x1: x + w / 2, y0: L.pileY - h / 2 - stack, y1: L.pileY + h / 2 });
+            assert.ok(!overlaps(r, pile(L.centerX - L.deckOffX)), `${name}: vlak leze na dobírací balíček`);
+            assert.ok(!overlaps(r, pile(L.centerX + L.deckOffX)), `${name}: vlak leze na odhoz`);
+            assert.ok(!overlaps(r, gearRect(L)), `${name}: vlak leze na balíček vybavení`);
+            assert.ok(!overlaps(r, adSupplySlot(L).rect), `${name}: vlak leze na zásobu žetonů`);
+            for (let mask = 0; mask < 8; mask++) {
+                const slots = eventPileSlots(L, !!(mask & 1), !!(mask & 2), !!(mask & 4));
+                ['hn', 'ff', 'wws'].filter(k => slots[k]).forEach(k => {
+                    assert.ok(!overlaps(r, slotRect(L, slots[k])), `${name}, kombinace ${mask}: vlak × ${k}`);
+                });
+            }
+            if (t.kind !== 'strip') continue;
+            // Pás: sloupce se vejdou, cedule i ořez vlaku zůstanou uvnitř pásu.
+            assert.ok(t.col(t.cols - 1) + t.colW / 2 <= r.x1 + 0.01, `${name}, ${total}: konečná vyčuhuje`);
+            assert.ok(t.carY + t.carH <= r.y1, `${name}, ${total}: ořez vlaku vyčuhuje dolů`);
+            assert.ok(t.signY - t.signH / 2 >= r.y0, `${name}, ${total}: cedule vyčuhuje nahoru`);
+        }
+        global.state = null; global.myIndex = null;
+    }));
+});

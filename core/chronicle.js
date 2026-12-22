@@ -292,6 +292,20 @@ const CHRONICLE_TYPES = {
     ad_deplete: (e, c) => ({
         kind: 'econ', actor: _pid(c, e.wi, e.who), card: e.card || null, note: 'bez žetonů',
     }),
+
+    // Velká vlaková loupež (logic/trainRobbery.js): vlak je celý veřejný – trať, poloha
+    // lokomotivy i vagony leží lícem nahoru. Pořadí balíčků (vagony, stanice) se do
+    // události nikdy nepíše.
+    gtr: (e) => {
+        const loco = e.loco === 'IRONHORSE' ? 'Ironhorse' : e.loco === 'LELAND' ? 'Leland' : null;
+        let note = null;
+        if (e.act === 'setup') note = joinNote(`lokomotiva ${loco}`, e.cut ? `sejmuto: ${e.cut}` : null);
+        else if (e.act === 'advance') note = `stanice ${e.from} → ${e.to}`;
+        else if (e.act === 'eotl') note = `konečná (${loco})`;
+        else if (e.act === 'restart') note = `nová trať, lokomotiva ${loco}`;
+        else return null;
+        return { kind: 'event', actor: null, target: null, card: 'Vlak', note };
+    },
 };
 
 // Událost → veřejný záznam (bez `seq`; ten přidělí sběrač). `ctx.round`/`ctx.owner`

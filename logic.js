@@ -77,6 +77,20 @@ if (typeof vosOn === 'undefined' && typeof require === 'function') {
     globalThis.vosDorothyOk = __vos.vosDorothyOk;
     globalThis.vosRepeatOk = __vos.vosRepeatOk;
 }
+// Velká vlaková loupež: postavy rozšíření a zrcadlo core/trainRobbery.js (stav vlaku).
+if (typeof TRAIN_CHARACTERS === 'undefined' && typeof require === 'function') {
+    const __ent = require('./logic/entities.js');
+    globalThis.TRAIN_CHARACTERS = __ent.TRAIN_CHARACTERS;
+    globalThis.GTR_READY = __ent.GTR_READY;
+}
+if (typeof gtrOn === 'undefined' && typeof require === 'function') {
+    const __gtr = require('./core/trainRobbery.js');
+    globalThis.gtrOn = __gtr.gtrOn;
+    globalThis.gtrReadyCards = __gtr.gtrReadyCards;
+    globalThis.gtrLocoSideFor = __gtr.gtrLocoSideFor;
+    globalThis.gtrOtherSide = __gtr.gtrOtherSide;
+    globalThis.GTR_TRAIN_CARS = __gtr.GTR_TRAIN_CARS;
+}
 // Ozbrojení a nebezpeční: postavy rozšíření a zrcadlo core/armed.js (žetony nabití).
 if (typeof ARMED_CHARACTERS === 'undefined' && typeof require === 'function') {
     const __ent = require('./logic/entities.js');
@@ -492,6 +506,14 @@ class GameState {
         this.gearRow = [null, null, null];
         this.gearPile = [];
         this._goldRush = false;   // je rozšíření zapnuté? (`_goldRushOn`, viz logic/goldRush.js)
+        // Rozšíření Velká vlaková loupež: řada stanic a vlak (viz logic/trainRobbery.js).
+        // `gtrTrain === null` = rozšíření vypnuté. Balíček vagonů je `deck.railcars`.
+        // POZOR: `gtrStationPile` i `deck.railcars` skrývá redakce (pořadí je tajné).
+        this.gtrStationCount = 0;
+        this.gtrStations = [];
+        this.gtrStationPile = [];
+        this.gtrTrain = null;
+        this._gtrRounds = 0;
         // Hnědá karta vybavení, která potřebuje volbu cíle (zatím Panák) – fáze GEAR_TARGET.
         this.pendingGearTarget = null;
         // Láhev / Komplic LÍZNUTÁ Joshem McCloudem: způsob se volí až teď (u nákupu se
@@ -1034,7 +1056,8 @@ if (typeof module !== 'undefined' && typeof require === 'function') {
         require('./logic/goldRush.js'),
         require('./logic/shadow.js'),
         require('./logic/valley.js'),
-        require('./logic/armed.js')
+        require('./logic/armed.js'),
+        require('./logic/trainRobbery.js')
     );
 }
 

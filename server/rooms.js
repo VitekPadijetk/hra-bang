@@ -101,7 +101,9 @@ module.exports = function installRoomService(ctx) {
         });
         // Z balíčku klient čte jen délku (výška hromádky). Pořadí = příští líznutí.
         const deck = gs.deck
-            ? { ...gs.deck, cards: (gs.deck.cards || []).map(() => HIDDEN_CARD) }
+            ? { ...gs.deck, cards: (gs.deck.cards || []).map(() => HIDDEN_CARD),
+                // Velká vlaková loupež: balíček vagonů leží lícem dolů, pořadí = příští vagon.
+                railcars: (gs.deck.railcars || []).map(() => HIDDEN_CARD) }
             : gs.deck;
         // Totéž platí pro balíčky událostí (High Noon, Fistful of Cards, Divoký západ):
         // klient z nich kreslí jen výšku hromádky, pořadí je pořadí příštích kol. Odkryté
@@ -148,6 +150,11 @@ module.exports = function installRoomService(ctx) {
                  pendingSave: save,
                  eventDeck: hideAll(gs.eventDeck), ffDeck: hideAll(gs.ffDeck),
                  wwsDeck: hideAll(gs.wwsDeck), gearDeck: hideAll(gs.gearDeck), _henryAnim: null,
+                 // Velká vlaková loupež: balíček stanic (lícem dolů) má tajné POŘADÍ – je to
+                 // příští řada po konečné. Obsah veřejný je (13 stanic mínus odkryté), klient
+                 // ale potřebuje jen počet. Řada stanic a vlak (`gtrStations`, `gtrTrain`)
+                 // jsou veřejné. Balíček vagonů (`deck.railcars`) skrývá blok `deck` výš.
+                 gtrStationPile: hideAll(gs.gtrStationPile),
                  _vosSaveAnim: null };
     }
 

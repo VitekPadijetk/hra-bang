@@ -79,10 +79,11 @@ const HighNoonMixin = {
     // Kroky jsou očíslované (`_beginTurnStep`), aby se dalo kdykoli pauznout a vrátit
     // se přesně sem: 0 = návrat Mrtvého muže (Fistful), 1 = návrat vyřazeného hráče
     // pod Hřbitovem (Divoký západ), 2 = odkrytí událostí (obou balíčků), 3 = změna
-    // platnosti schopností (Kocovina) + okamžité líznutí Suzy, 4 = okamžitý efekt karty
-    // High Noon, 5 = okamžitý efekt karty Fistful, 6 = Pravé poledne, 7 = zásahy od
-    // Fistful of Cards, 8 = Nová identita, 9 = Pokrevní bratři (Fistful),
-    // 10 = výměna postav Greygoryho Decka, 11 = Miláček Valentýn (oba Divoký západ).
+    // platnosti schopností (Kocovina) + okamžité líznutí Suzy, 4 = posun vlaku (Velká
+    // vlaková loupež), 5 = okamžitý efekt karty High Noon, 6 = okamžitý efekt karty
+    // Fistful, 7 = tah Ducha (Údolí stínů), 8 = Pravé poledne, 9 = zásahy od Fistful of
+    // Cards, 10 = Nová identita, 11 = Pokrevní bratři (Fistful), 12 = výměna postav
+    // Greygoryho Decka, 13 = Miláček Valentýn (oba Divoký západ).
     _beginTurn() {
         this._beginTurnStep = 0;
         // Želízka (High Noon) platí přesně jeden tah. Barvu je nutné zahodit hned na
@@ -158,8 +159,13 @@ const HighNoonMixin = {
         // je to „na začátku svého tahu", ale schopnosti, které si tím pořídí, mají platit
         // na celý tah – tedy i na výměnu ruky Valentýnem a na kontroly Dynamit/Vězení
         // (Lucky Duke!), které přijdou hned za krokovačem.
+        // Velká vlaková loupež – posun vlaku na začátku šerifova tahu je HNED ZA platností
+        // schopností (R2 plánu): „na začátku tahu Šerifa" je stejná chvíle jako odkrytí
+        // události, Kocovina tak platí i pro postavy, které na posun reagují, a vlak
+        // (hodiny kola) jede, i když šerif vzápětí ve Vězení tah ztratí.
         const steps = [this._deadManReturn, this._boneOrchardReturn,
                        this._flipEvent, this._applyAbilitiesOnEnter,
+                       this._gtrSheriffAdvance,
                        this._applyEventOnEnter,
                        this._applyFfEventOnEnter, this._vosGhostTurnStep,
                        this._noonDamage, this._fistfulHits,

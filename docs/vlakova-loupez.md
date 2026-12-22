@@ -180,18 +180,18 @@ odhozením (vagon pak jde pod balíček vagonů).
 | **Zavazadlový vůz** | Baggage Car | odhoď | CZ: „Odhoď tuto kartu: Toto se považuje za použití karty Vedle!, Panika!, Cat Balou nebo BANG! (nepočítá se do limitu 1 karty BANG! za tah)." | CZ: „Nezapomeňte, že efekt těchto karet [Spací/Zavazadlový vůz] můžete jednorázově použít i proti kartě Indiáni!, během Duelu apod." |
 | **Spací vůz** | Sleeper Car | trvalý | EN: „Once each turn, you may discard one of your other blue-bordered card (including a Railcar) as an additional BANG!" | viz Zavazadlový vůz – i proti Indiánům a v Duelu |
 | **Služební vůz** | Caboose | trvalý | CZ: „Můžeš odhodit jednu svou modrou kartu nebo kartu svého vagonu (kromě této karty). Toto se považuje za použití karty Vedle!" | **bez** „jednou za tah" (německý tisk to tam má omylem, §12) |
-| *(CZ ?)* | Cattle Truck | odhoď | EN: „Discard this to look at the top 3 discarded cards and draw 1." | – |
+| **Dobytčák** | Cattle Truck | odhoď | EN: „Discard this to look at the top 3 discarded cards and draw 1." | – |
 | **Cirkusácký vagon** | Circus Wagon | odhoď | CZ: „Odhoď tuto kartu: Všichni ostatní hráči musí odhodit 1 kartu, kterou mají před sebou ve hře." | „Ostatní hráči odhazují karty postupně po směru hodinových ručiček, počínaje hráčem po vaší levici." |
-| *(CZ ?)* | Coal Hopper | odhoď | EN: „Discard this to draw 1 card and discard 1 Railcar in play in front of any player of your choice." | – |
+| **Vagon s uhlím** | Coal Hopper | odhoď | EN: „Discard this to draw 1 card and discard 1 Railcar in play in front of any player of your choice." | – |
 | *(CZ ?)* | Dining Car | trvalý | EN: „At the start of your turn, "draw!": on Hearts, regain 1 life point." | – |
 | **Expresní vůz** | Express Car | odhoď | EN: „Discard this card: Your turn ends immediately. Discard all the cards in your hand, then play another turn." | „Po dodatečném tahu, který vám poskytuje tato karta, nemůžete získat žádný další tah navíc, i kdyby se vám podařilo zahrát další Expresní vůz." |
 | **Vagon duchů** | Ghost Car | trvalý, na kohokoli kromě šerifa | CZ: „Tuto kartu lze zahrát na kohokoli kromě Šerifa. Pokud máš být vyřazen, zůstáváš místo toho ve hře, ale nemůžeš získat ani ztratit žádné životy." | celé upřesnění v §11 |
-| *(CZ ?)* | Prisoner Car | trvalý | EN: „You are not affected by Indians! and Duel cards played by other players." | – |
+| **Vězeňský vagon** | Prisoner Car | trvalý | EN: „You are not affected by Indians! and Duel cards played by other players." | – |
 | **Plošinový vůz** | Lumber Flatcar | trvalý, na kohokoli | CZ: „Tuto kartu lze zahrát na kohokoli. Všichni hráči se pro tebe nachází ve vzdálenosti o 1 větší." | „Zahrajte tuto kartu na libovolného hráče (včetně sebe)." |
 | **Salonní vůz** | Lounge Car | odhoď | EN: „Discard this to draw 2 Railcars from the deck, put 1 into play in front of you and put the other in front of another player." | „Pokud jste Šerif a doberete si Vagon duchů, musíte ho zahrát na jiného hráče. Takto dobrané vagony se nepočítají do limitu získání 1 vagonu za tah." |
-| *(CZ ?)* | Observation Car | trvalý | EN: „You view others at distance -1. Others view you at distance +1." | – |
+| **Vyhlídkový vůz** | Observation Car | trvalý | EN: „You view others at distance -1. Others view you at distance +1." | – |
 | *(CZ ?)* | Mail Car | odhoď | EN: „Discard this to draw 3 cards and give 1 of them to a player of your choice." | – |
-| *(CZ ?)* | Passenger Car | odhoď | EN: „Discard this to draw 1 card (in play or in hand) from any other player of your choice." | – |
+| **Osobní vůz** | Passenger Car | odhoď | EN: „Discard this to draw 1 card (in play or in hand) from any other player of your choice." | – |
 | **Soukromý vagon** | Private Car | trvalý | CZ: „Pokud nemáš v ruce žádné karty, nemůžeš být cílem karet BANG!" | „Tato karta nechrání před Kulometem, Revolverem s nožem, schopností Evana Babbita apod." |
 
 ---
@@ -203,7 +203,7 @@ horním rohu malou lokomotivu** (značka rozšíření).
 
 | České jméno | EN | Kusů | Barva | Okraj | Text karty | Upřesnění z pravidel (CZ) |
 |---|---|---|---|---|---|---|
-| *(CZ ?)* | Dragoon | 1 | J♠ | modrý, **zbraň, dostřel 2** | EN: „You may play 1 additional BANG! during your turn." | – |
+| **Dragoon** | Dragoon | 1 | J♠ | modrý, **zbraň, dostřel 2** | EN: „You may play 1 additional BANG! during your turn." | – |
 | **Pokladna** | Strongbox | 1 | 9♥ | modrý | EN: „At the end of your turn, draw 1 card." | „Dobranou kartu nemůžete zahrát v tom samém tahu. Kartu si dobíráte, i když jste ve Vězení." |
 | **Mapa** | Map | 1 | 3♦ | modrý | CZ: „Než si ve svém tahu dobereš karty, podívej se na vrchní 2 karty z balíčku; jednu z nich můžeš odhodit." | „Než si v 1. fázi svého tahu doberete karty, podívejte se na vrchní 2 karty z balíčku. Jednu z nich můžete odhodit. Tento efekt se aktivuje po všech „snímacích" efektech (Dynamit, Vězení atd.) a před aktivací schopností všech postav." |
 | **Odškodnění** | Refund | 1 | 3♠ | modrý | EN: „When another player draws or discards 1 of your other cards, draw 1 card." | „Jestliže vám některý jiný hráč vezme nebo odhodí jinou kartu než tuto (z ruky nebo ze hry), doberte si 1 kartu. Odškodnění nelze použít proti Vlakové loupeži." |

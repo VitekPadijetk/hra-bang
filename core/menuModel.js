@@ -93,7 +93,9 @@ const MENU_EXPANSIONS = [
 // k zapnutí; bez příznaku je „již brzy" i tam (server by klíč stejně zahodil).
 const MENU_EXPANSIONS_SOON = [
     // Plán: docs/vlakova-loupez-plan.md.
-    { key: 'vlakova_loupez', label: 'Velká vlaková loupež', hint: 'Vlak projíždí stanicemi; 16 vagonů, 16 karet a 8 postav' },
+    // Od fáze V0 má kostru (vlak jezdí a na konečné se restartuje), takže jde zapnout
+    // v debug hře; do MENU_EXPANSIONS se přestěhuje ve V2.
+    { key: 'vlakova_loupez', label: 'Velká vlaková loupež', hint: 'Vlak projíždí stanicemi; 16 vagonů, 16 karet a 8 postav', debug: true },
     // Bonusové postavy Dynamite Boxu čekají tady (docs/udoli-stinu-plan.md, příloha A).
     { key: 'nejhledanejsi', label: 'Nejhledanější', hint: '5 bonusových postav: Annie Versary, Emiliano a tři z Dynamite Boxu' },
 ];
@@ -703,6 +705,8 @@ function debugStartPayload({ count, roles, exps, hnExtra, shadows }) {
         udoliStinu: !!e.udoli_stinu,
         // Ozbrojení a nebezpeční (debug server zná pod vlastním klíčem, viz server/handlers.debug.js).
         ozbrojeni: !!e.ozbrojeni,
+        // Velká vlaková loupež – zatím jen v debug hře (MENU_EXPANSIONS_SOON, `debug: true`).
+        vlakovaLoupez: !!e.vlakova_loupez,
         shadowGunslingers: !!shadows,
     };
 }

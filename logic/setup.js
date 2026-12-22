@@ -40,6 +40,11 @@ const SetupMixin = {
             const pool = options.debugPool ? ARMED_CHARACTERS : AD_READY;
             if (typeof pool !== 'undefined') base.push(...pool);
         }
+        // Velká vlaková loupež: totéž (GTR_READY roste od fáze V6, debug hra bere všech osm).
+        if (exps.vlakova_loupez) {
+            const pool = options.debugPool ? TRAIN_CHARACTERS : GTR_READY;
+            if (typeof pool !== 'undefined') base.push(...pool);
+        }
         return base;
     },
 
@@ -72,6 +77,11 @@ const SetupMixin = {
         if (exps.ozbrojeni && Array.isArray(this.adCardData)) {
             data = data.concat(adReadyCards(this.adCardData));
         }
+        // Velká vlaková loupež (gs.gtrData): hrací karty jen hotových druhů (GTR_CARDS_READY).
+        // Vagony, stanice a lokomotiva do hlavního balíčku nikdy nejdou (_setupTrain).
+        if (exps.vlakova_loupez && this.gtrData && Array.isArray(this.gtrData.cards)) {
+            data = data.concat(gtrReadyCards(this.gtrData.cards));
+        }
         return data;
     },
 
@@ -83,6 +93,7 @@ const SetupMixin = {
         this._setupWwsDeck(options);     // Divoký západ: třetí balíček (jinak no-op)
         this._setupGearDeck(options);    // Zlatá horečka: balíček vybavení + obchod (jinak no-op)
         this._setupShadows(options);     // Zlatá horečka – varianta Stínoví pistolníci (logic/shadow.js)
+        this._setupTrain(options, playerCount); // Velká vlaková loupež: stanice a vlak (jinak no-op)
 
         // Zakázat pokročilé karty
         if (options.noAdvancedCards) {
@@ -127,6 +138,7 @@ const SetupMixin = {
         this._setupWwsDeck(options);     // Divoký západ: třetí balíček (jinak no-op)
         this._setupGearDeck(options);    // Zlatá horečka: balíček vybavení + obchod (jinak no-op)
         this._setupShadows(options);     // Zlatá horečka – varianta Stínoví pistolníci (logic/shadow.js)
+        this._setupTrain(options, playerCount); // Velká vlaková loupež: stanice a vlak (jinak no-op)
 
         let roles = [...debugRoles];
         const allRoles = ["Sheriff", "Deputy", "Outlaw", "Renegade"];
@@ -262,6 +274,7 @@ const SetupMixin = {
         this._setupWwsDeck(options);     // Divoký západ: třetí balíček (jinak no-op)
         this._setupGearDeck(options);    // Zlatá horečka: balíček vybavení + obchod (jinak no-op)
         this._setupShadows(options);     // Zlatá horečka – varianta Stínoví pistolníci (logic/shadow.js)
+        this._setupTrain(options, playerNames.length); // Velká vlaková loupež: stanice a vlak (jinak no-op)
 
         // Zakázat pokročilé karty
         if (options.noAdvancedCards) {

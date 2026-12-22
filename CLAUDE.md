@@ -68,6 +68,7 @@ přečti si tam jeho řádek.
 | `logic/shadow.js` | Varianta Stínoví pistolníci. |
 | `logic/valley.js` | Údolí stínů. Viz [udoli-stinu.md](docs/pravidla/udoli-stinu.md). |
 | `logic/armed.js` | Ozbrojení a nebezpeční: žetony nabití, Nebezpečné karty, postavy. Viz [ozbrojeni.md](docs/pravidla/ozbrojeni.md). |
+| `logic/trainRobbery.js` | Velká vlaková loupež (rozpracované, fáze V0): stanice, vlak, posun na začátku šerifova tahu, konečná. Plán [vlakova-loupez-plan.md](docs/vlakova-loupez-plan.md). |
 | `server.js` | Socket.IO bootstrap; logika v `server/*`. |
 | `server/rooms.js` | Místnosti, `broadcastRoom`, **`redactState`**, `closeRoom`/`roomAlive` (nikdy holé `rooms.delete`), `leaveSpectate`, `swapRoomSeats`, `emitChat`. |
 | `server/intro.js` | Serverová intro sekvence (timeouty). |
@@ -95,6 +96,7 @@ přečti si tam jeho řádek.
 | `view/screens.js` | Konec hry, výběr postav, překryvná okna (vlastní hloubka!). |
 | `view/menuDom.js` + `menu.css` | Nové HTML menu ([docs/menu-ui-plan.md](docs/menu-ui-plan.md)); `view/menu.js` = staré Phaser menu. |
 | `view/gameMenu.js` | Herní menu ☰ a pauza. |
+| `view/train.js` | Velká vlaková loupež: textury vlaku a pás vlaku na stole (mobil: jízdní řád). |
 | `chat.js` / `chronicle.js` | Chat a Kronika – DOM panely zprava, vzájemně se vylučují. |
 
 ### Čisté helpery (`core/`) — izomorfní, testované, bez Phaseru/DOM
@@ -109,7 +111,7 @@ přečti si tam jeho řádek.
 | `core/roles.js` | Role, životy, startovní karty, české názvy rolí. |
 | `core/winCondition.js` | `evaluateWinner`. |
 | `core/cardRules.js` | `getActionForCard`, `isBlueCard`, `isDangerousCard`. |
-| `core/highNoon.js`, `core/goldRush.js`, `core/valley.js`, `core/armed.js` | Zrcadla dotazů rozšíření nad prostým stavem (pro klienta a bota). |
+| `core/highNoon.js`, `core/goldRush.js`, `core/valley.js`, `core/armed.js`, `core/trainRobbery.js` | Zrcadla dotazů rozšíření nad prostým stavem (pro klienta a bota). |
 | `core/animQueue.js` | Prezentační fronta klienta. |
 | `core/*Anim.js` | Časování cinematik – jediný zdroj pro klienta, frontu i držení botů. |
 | ostatní (`phaseInfo`, `selection`, `drawCounter`, `botChat`, `gameLog`, `menuModel`, `assetLoad`, `bugReport`) | viz [mapa-souboru.md](docs/pravidla/mapa-souboru.md). |
@@ -127,7 +129,9 @@ přečti si tam jeho řádek.
   - Konstanty/helpery v tělech (`CardType`, `ALL_CHARACTERS`, `rolesForPlayerCount`, `computeDistance`…) jsou **globály** — v Node je `logic.js` vystavuje na `globalThis` přes shimy nahoře, v prohlížeči pocházejí z dříve načtených `<script>`. Nový mixin nic nepotřebuje `require`-ovat.
   - **Pozor: setup/select metody nejsou pokryté testy** (`npm test` staví stav ručně). Po jejich přesunu ověř smoke skriptem (`new GameState(); g.cardData=…; g.setupGame(...)`).
 - **Klik → `App.blockInput = true`.** Každý klik, který odesílá herní akci, musí hned zamknout vstup; odemkne ho až příchozí `room_update` (tedy až po dojezdu animace, viz `core/animQueue.js`). **Zvýraznění klikatelných cílů se proto odvozuje i od `!App.blockInput`** (`canTargetThisPlayer`, `isPatDraw`, …) – jinak zůstane svítit starý stav a druhý klik odešle akci znovu (u Rvačky/dělení mezi Vulture Samy dokonce za dalšího hráče v pořadí). Serverovou pojistkou je `server/guard.js`.
-- **Na hromádky se sahá jen přes `Deck`.** `deck.discardPile.push(x)` ani `deck.cards.push(x)`
+- **Na hromádky se sahá jen přes `Deck`** (i na balíček vagonů Velké vlakové loupeže –
+  `drawRailcar`/`railcarToBottom`/`reshuffleRailcars`; vagon do odhozu nejde nikdy,
+  `Deck.discard` ho sám pošle pod balíček vagonů). `deck.discardPile.push(x)` ani `deck.cards.push(x)`
   se psát nesmí – správně je `deck.discard(x)` / `deck.returnToTop(x)`, poslední odhozenou
   kartu dá `deck.discardTop()` a zpátky ji vezme `deck.takeFromDiscard(id)`. Délku dobírané
   hromádky čti přes `deck._drawPile.length`, ne `deck.cards.length`. **Opuštěný důl

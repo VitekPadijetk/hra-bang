@@ -188,6 +188,8 @@ function renderGameBoard() {
     drawEventPile({ scaleDeck }, 'ff');
     drawEventPile({ scaleDeck }, 'wws');
     drawGearPile({ scaleDeck });
+    // Velká vlaková loupež: pás vlaku nad balíčky (mobil: jízdní řád vlevo od nich).
+    drawGtrTrain(L);
 
     const handlePanicCBClick = (targetIdx, area, boardIdx = null) => {
         // Zelená karta se steal/discard efektem ze stolu (Krytý vůz / Kankán): klik na
