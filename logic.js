@@ -805,7 +805,7 @@ class GameState {
         // tedy i duchovi, který si zrovna odbývá svůj tah.
         // Velká vlaková loupež – Sgt. Blaze: „otočte o 1 kartu méně, než kolik je hráčů.
         // Vybraný hráč žádnou kartu nedostane" (`_storeSkipIdx`, výběr ho přeskočí).
-        this._storeSkipIdx = this._blazeTake ? this._blazeTake() : null;
+        this._storeSkipIdx = this._blazeTake ? this._blazeTake(true) : null;
         const aliveCount = this.players.filter((p, i) => isInPlay(p) && i !== this._storeSkipIdx).length;
         const origCount = this.deck._drawPile.length;
         // Rozdávají se jen karty, které doopravdy existují. Když balíček i odhoz dojdou

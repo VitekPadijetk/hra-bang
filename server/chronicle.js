@@ -94,6 +94,7 @@ module.exports = function installChronicle(ctx) {
         openChronicle(room, gs);
         gs._onEvent = (evt) => {
             ctx.glog.rule(room, evt);
+            ctx.ledgerFromRuleEvent?.(room, evt);   // ledger chování (Sgt. Blaze)
             try { chronicleRecord(room, gs, evt); } catch (e) { ctx.glog.error?.('chronicle', e, room); }
         };
     }

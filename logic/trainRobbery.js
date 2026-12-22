@@ -450,12 +450,15 @@ const TrainRobberyMixin = {
     },
 
     // Vezmi volbu Sgt. Blaze pro hromadný efekt, který právě začíná: sedadlo, které se
-    // vyjme, nebo null. Volba se tím spotřebuje.
-    _blazeTake() {
+    // vyjme, nebo null. Volba se tím spotřebuje. `good` = efekt je prospěšný (Salon,
+    // Hokynářství i od Lelanda) – vyjmout z něj někoho je nepřátelské, ze škodlivého
+    // přátelské. Událost nese sedadla, ledger chování ji čte (server/ledger.js).
+    _blazeTake(good = false) {
         const b = this._gtrBlazeIdx;
         this._gtrBlazeIdx = null;
         if (b == null || !gtrBlazePickOk(this, this.currentPlayerIndex, b)) return null;
         this.logEvent('special', { who: this.players[this.currentPlayerIndex].name, card: 'Sgt. Blaze',
+                                   wi: this.currentPlayerIndex, ti: b, good: !!good,
                                    target: this.players[b].name, msg: 'vyjímá z hromadného efektu' });
         return b;
     },

@@ -93,7 +93,7 @@ const PlayMixin = {
                 // Velká vlaková loupež – Sgt. Blaze smí jednoho vyjmout (_blazeTake).
                 const anyDamaged = this.players.some(p => canHeal(p));
                 if (!anyDamaged) return false;
-                const ex = this._blazeTake();
+                const ex = this._blazeTake(true);
                 this.players.forEach((p, i) => { if (i !== ex) this._heal(p, 1); });
                 return true;
             },

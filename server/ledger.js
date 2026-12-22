@@ -42,6 +42,16 @@ module.exports = function installLedger(ctx) {
         room.behaviorLedger.pairs = out;
     }
 
-    Object.assign(ctx, { initLedger, recordBehavior, swapLedgerSeats });
+    // Chování, které vzniká až uvnitř pravidel (ne přímo akcí hráče), čte ledger z události
+    // hry – volá ho jediný sink pravidel (attachRuleSink, server/chronicle.js).
+    // Velká vlaková loupež – Sgt. Blaze: volba se spotřebuje až prvním hromadným efektem,
+    // teprve tam je jasné, jestli byl škodlivý (vyjmout = přátelské) nebo prospěšný.
+    function ledgerFromRuleEvent(room, evt) {
+        if (!evt || evt.ev !== 'special' || evt.card !== 'Sgt. Blaze') return;
+        if (!Number.isInteger(evt.wi) || !Number.isInteger(evt.ti)) return;
+        recordBehavior(room, { actorIdx: evt.wi, targetIdx: evt.ti, kind: evt.good ? 'hostile' : 'support' });
+    }
+
+    Object.assign(ctx, { initLedger, recordBehavior, swapLedgerSeats, ledgerFromRuleEvent });
     return ctx;
 };

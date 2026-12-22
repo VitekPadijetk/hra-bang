@@ -1739,7 +1739,11 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
         withRoom((room, p, gs) => {
             const idx = gs.pendingResponse?.targetIdx;
             if (idx == null) return;
-            gs.gtrEvan(idx, d && d.cardId != null ? d.cardId : null, d && Number.isInteger(d.toIdx) ? d.toIdx : null);
+            const toIdx = d && Number.isInteger(d.toIdx) ? d.toIdx : null;
+            // Ledger chování: odklonit výstřel na X je nepřátelské vůči X.
+            if (gs.gtrEvan(idx, d && d.cardId != null ? d.cardId : null, toIdx)) {
+                ctx.recordBehavior?.(room, { actorIdx: idx, targetIdx: toIdx, kind: 'hostile' });
+            }
             handleAutoEndTurn(room, gs);
             handleReshuffleAndBroadcast(room, gs);
         });
@@ -1787,7 +1791,16 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
             const me = gs.players[idx];
             const card = me?.hand?.[d && d.cardIdx];
             if (!d || !card) return;
-            gs.gtrPlaySwitch(idx, d.cardIdx, d.mineId, d.targetIdx, d.theirsId);
+            // Ledger chování: dát cíli škodlivou kartu (Vězení, Dynamit, Chřestýš, Odměna,
+            // Plošinový vůz) nebo mu vzít užitečnou je nepřátelské; vzít mu škodlivou za
+            // neškodnou přátelské. Karty se čtou PŘED výměnou.
+            const inPlay = (pl, id) => pl && ((pl.weapon && pl.weapon.id === id) ? pl.weapon : (pl.board || []).find(c => c && c.id === id));
+            const harmful = (c) => !!c && (['Vězení', 'Dynamit', 'Chřestýš', 'Odměna'].includes(c.type) || c.effect === 'GTR_LUMBER');
+            const mine = inPlay(me, d.mineId), theirs = inPlay(gs.players[d.targetIdx], d.theirsId);
+            if (gs.gtrPlaySwitch(idx, d.cardIdx, d.mineId, d.targetIdx, d.theirsId) && mine && theirs) {
+                const kind = harmful(theirs) && !harmful(mine) ? 'support' : 'hostile';
+                ctx.recordBehavior?.(room, { actorIdx: idx, targetIdx: d.targetIdx, kind });
+            }
             if (cardLeftHand(me, card)) {
                 emitAnim(room, { type: 'hand_to_discard', fromPlayerIdx: idx, cardId: card.id });
             }

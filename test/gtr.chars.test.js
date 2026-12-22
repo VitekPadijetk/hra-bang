@@ -367,3 +367,73 @@ test('Sgt. Blaze: na konečné ve svém tahu vybírá, koho Ironhorse mine (bot 
     assert.deepEqual(hit, [1, 2], 'Blaze sám vyjmutý');
     assert.equal(g.players[0].health, g.players[0].maxHealth);
 });
+
+// ── Ledger chování (dedukce rolí boty, V7d) ──────────────────────────────────
+// Handler hry nad ručně postavenou hrou: ledger se zapisuje v socket handlerech
+// (Výhybka, Evan) a ze sinku pravidel (Sgt. Blaze – server/ledger.js ledgerFromRuleEvent).
+function withHandlers(g) {
+    const room = { id: 'L', options: {}, gameState: g, behaviorLedger: { pairs: {} },
+                   players: g.players.map((p, i) => ({ socketId: 's' + i, playerIdx: i })) };
+    const ctx = { io: { sockets: { sockets: new Map() }, to() { return { emit() {} }; } }, rooms: new Map([[room.id, room]]) };
+    ctx.broadcastRoom = () => {}; ctx.broadcastRoomDelayed = () => {};
+    require('../server/ledger.js')(ctx);
+    require('../server/anim.js')(ctx);
+    ctx.glog = { rule() {}, error() {} };
+    const handlers = {};
+    require('../server/handlers.game.js')({ on(ev, fn) { handlers[ev] = fn; } }, ctx, (fn) => fn(room, room.players[0], g));
+    g._onEvent = (evt) => ctx.ledgerFromRuleEvent(room, evt);
+    const cell = (a, t) => (room.behaviorLedger.pairs[a] || {})[t] || { hostile: 0, support: 0 };
+    return { handlers, cell };
+}
+
+test('ledger: Evan odkloní výstřel na X = nepřátelské vůči X', () => {
+    const { g } = evanShot();
+    const { handlers, cell } = withHandlers(g);
+    const club = g.players[1].hand[give(g, 1, CardType.BEER, { suit: Suits.CLUBS })];
+    handlers.gtr_evan({ cardId: club.id, toIdx: 2 });
+    assert.equal(g.pendingResponse.targetIdx, 2, 'odkloněno');
+    assert.equal(cell(1, 2).hostile, 1);
+});
+
+test('ledger: Výhybka – dát Vězení / vzít Barel nepřátelské, vzít cizí Dynamit za Barel přátelské', () => {
+    const DATA_SW = DATA.cards.find(c => c.props.effect === 'GTR_SWITCH');
+    const sw = (g) => {
+        const c = mkCard(CardType.GTR_SWITCH, { id: 9900 + g.players[0].hand.length, name: DATA_SW.name, suit: Suits.HEARTS, value: '6',
+                                               effect: 'GTR_SWITCH' });
+        g.players[0].hand.push(c);
+        return g.players[0].hand.length - 1;
+    };
+    const g = gtrGame(4, { chars: [] });
+    g.players[1].role = 'Renegade';   // Vězení se šerifovi dát nesmí – tady jde na odpadlíka
+    const { handlers, cell } = withHandlers(g);
+    const jail = mkCard(CardType.JAIL, { name: 'Vězení' }); g.players[0].board.push(jail);
+    const barrel = mkCard(CardType.BARREL, { name: 'Barel' }); g.players[1].board.push(barrel);
+    handlers.gtr_switch({ cardIdx: sw(g), mineId: jail.id, targetIdx: 1, theirsId: barrel.id });
+    assert.ok(g.players[1].board.includes(jail), 'výměna proběhla');
+    assert.equal(cell(0, 1).hostile, 1);
+
+    const h = gtrGame(4, { chars: [] });
+    const H = withHandlers(h);
+    const mine = mkCard(CardType.BARREL, { name: 'Barel' }); h.players[0].board.push(mine);
+    const dyn = mkCard(CardType.DYNAMITE, { name: 'Dynamit' }); h.players[2].board.push(dyn);
+    H.handlers.gtr_switch({ cardIdx: sw(h), mineId: mine.id, targetIdx: 2, theirsId: dyn.id });
+    assert.ok(h.players[0].board.includes(dyn));
+    assert.equal(H.cell(0, 2).support, 1);
+    assert.equal(H.cell(0, 2).hostile, 0);
+});
+
+test('ledger: Sgt. Blaze – vyjmout z Kulometu přátelské, ze Salonu nepřátelské', () => {
+    const g = gtrGame(4, { chars: ['Sgt. Blaze'] });
+    const { cell } = withHandlers(g);
+    g.gtrBlazePick(2);
+    g.playCard(g.players[0].hand.indexOf(g.players[0].hand[give(g, 0, CardType.GATLING, { suit: Suits.HEARTS })]));
+    assert.equal(cell(0, 2).support, 1);
+
+    const h = gtrGame(4, { chars: ['Sgt. Blaze'] });
+    const H = withHandlers(h);
+    h.players[3].health = 2;
+    h.gtrBlazePick(3);
+    h.playCard(h.players[0].hand.indexOf(h.players[0].hand[give(h, 0, CardType.SALOON, { suit: Suits.HEARTS })]));
+    assert.equal(h.players[3].health, 2, 'vyjmutý se neléčil');
+    assert.equal(H.cell(0, 3).hostile, 1);
+});

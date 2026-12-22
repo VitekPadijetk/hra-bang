@@ -410,12 +410,38 @@ function gtrBotPay(state, idx, cost, beliefs) {
     return { ids, cost: pick.reduce((s, x) => s + x.v, 0) };
 }
 
+// Vyplatí se teď hráči `idx` konečná s Ironhorse? Střílí na každého (i na něj), takže
+// jen když je u stolu víc nepřátel než spojenců (aspoň jeden) a sám vydrží (≥ 3 životy).
+// Jediná odpověď pro všechno, co vlak dotlačí na konečnou: Příští stanice, Plnou parou
+// vpřed, Zippy Roy i posun zdarma při braní vagonu.
+function gtrIronGood(state, idx, beliefs) {
+    const me = state.players[idx];
+    if (!me || !state.gtrTrain || state.gtrTrain.loco !== 'IRONHORSE' || me.health < 3) return false;
+    let pos = 0, neg = 0;
+    state.players.forEach((p, i) => {
+        if (i === idx || !isInPlay(p)) return;
+        const h = hostilityOf(state, idx, i, beliefs);
+        if (h > ENEMY_EPS) pos++; else if (h < -ENEMY_EPS) neg++;
+    });
+    return pos >= 1 && pos > neg;
+}
+
 // Nejlepší vagon, který jde teď vzít (ptá se gtrTakeOptions – tentýž dotaz jako server
 // a klient, jinak by server akci mlčky odmítl a hra botů se zasekla). Vrací
 // { score, payload } nebo null. Skóre je nízké: vagon se bere, až když není nic lepšího.
 function gtrBotTake(state, idx, beliefs) {
     let best = null;
+    if (!state.gtrTrain) return null;
+    // Posun zdarma z předposlední stanice dotlačí vlak na konečnou (po vzetí vagonu):
+    // s Ironhorse, který se nevyplatí, by bot střelil sám na sebe i na spojence – takový
+    // posun nedělá vůbec (jako Příští stanice a Zippy); Leland rozdá kartu i nepřátelům.
+    // Jinak je posun jen drobná cena za lepší dvojici.
+    const endsLine = state.gtrTrain.pos + 1 >= (state.gtrStationCount || 0);
+    const iron = state.gtrTrain.loco === 'IRONHORSE';
+    const advBlocked = endsLine && iron && !gtrIronGood(state, idx, beliefs);
+    const advCost = !endsLine ? 0.5 : iron ? -2 : 1.5;
     gtrTakeOptions(state, idx).forEach(o => {
+        if (o.advance && advBlocked) return;
         const car = state.gtrTrain.cars[o.carIdx];
         const st = state.gtrStations[o.station];
         const cv = gtrCarValue(state, idx, car, beliefs);
@@ -423,8 +449,11 @@ function gtrBotTake(state, idx, beliefs) {
         if (!gtrPlaceTargets(state, idx, car).includes(cv.placeOn)) return;
         const pay = gtrBotPay(state, idx, st.cost, beliefs);
         if (!pay) return;
-        const gain = cv.value * 2 - pay.cost - (o.advance ? 0.5 : 0);
-        if (gain <= 0) return;
+        // Bonus za výhodný Ironhorse jen přidává k braní, které se vyplatí samo – jinak by
+        // Benny Brawler měnil vagon za stejně cenný jen kvůli posunu.
+        const base = cv.value * 2 - pay.cost;
+        const gain = base - (o.advance ? advCost : 0);
+        if (base <= 0 || gain <= 0) return;
         const score = 10 + Math.min(gain, 14);
         if (best && best.score >= score) return;
         best = { score, payload: { carIdx: o.carIdx, advance: o.advance, pay: pay.ids,
@@ -434,11 +463,13 @@ function gtrBotTake(state, idx, beliefs) {
     // platby vychází vždycky líp než placené braní, posun zdarma jen tehdy, když nic jiného
     // nedá (posun bez důvodu by jen popohnal hodiny).
     gtrSanchoOptions(state, idx).forEach(o => {
+        if (o.advance && advBlocked) return;
         const car = state.gtrTrain.cars[o.carIdx];
         const cv = gtrCarValue(state, idx, car, beliefs);
         if (!cv.value || cv.placeOn == null) return;
         if (!gtrPlaceTargets(state, idx, car).includes(cv.placeOn)) return;
-        const gain = cv.value * 2 - (o.advance ? 0.5 : 0);
+        const gain = cv.value * 2 - (o.advance ? advCost : 0);
+        if (gain <= 0) return;
         const score = 10 + Math.min(gain, 14);
         if (best && best.score >= score) return;
         best = { score, payload: { carIdx: o.carIdx, advance: o.advance, mode: 'sancho', pay: [],
@@ -2143,9 +2174,7 @@ function decidePlay(state, myIndex, beliefs) {
         // víc nepřátel než spojenců a sám vydržím. Leland (Hokynářství) je pro mě ztráta
         // karty, takže na něj se vlak netlačí.
         if (state.gtrTrain && (card.type === 'Příští stanice' || card.type === 'Plnou parou vpřed')) {
-            const { pos, neg } = aoeBalance();
-            const iron = state.gtrTrain.loco === 'IRONHORSE';
-            const ironGood = iron && pos >= 1 && pos > neg && me.health >= 3;
+            const ironGood = gtrIronGood(state, myIndex, beliefs);
             const atEnd = state.gtrTrain.pos + 1 >= (state.gtrStationCount || 0);
             if (card.type === 'Příští stanice') {
                 // Lízne si a posune vlak; na konečnou ho dotlačí, jen když se to hodí.
@@ -2234,10 +2263,9 @@ function decidePlay(state, myIndex, beliefs) {
     // Jen když tím dojede na konečnou a Ironhorse se vyplatí (víc nepřátel než spojenců,
     // sám vydržím) – jinak by jen popoháněl hodiny. Vzor Příští stanice.
     if (gtrZippyOk(state, myIndex)) {
-        const { pos, neg } = aoeBalance();
         const t = state.gtrTrain;
         const atEnd = t.pos + 1 >= (state.gtrStationCount || 0);
-        if (atEnd && t.loco === 'IRONHORSE' && pos >= 1 && pos > neg && me.health >= 3) {
+        if (atEnd && gtrIronGood(state, myIndex, beliefs)) {
             consider(26, { event: 'gtr_zippy', payload: {} });
         }
     }

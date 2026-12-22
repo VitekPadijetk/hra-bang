@@ -4,7 +4,7 @@ Podklad: [`docs/vlakova-loupez.md`](vlakova-loupez.md) (texty všech 16 vagonů,
 lokomotivy, 16 hracích karet a 8 postav, česká a mezinárodní upřesnění, rozdíly vydání,
 co pravidla neřeší).
 
-**Stav (2026-12-22): hotové fáze V0 (kostra), V1 (braní), V2 (konečná), V3 (vagony) , V4 (Vagon duchů), V5 (všech 15 druhů hracích karet, `GTR_KINDS`), V6 (všech 8 postav), V7a (tabulka spolupráce §2.17 jako testy), V7b (zátěž se vším) a V7c (celý stůl i na mobilu); na řadě V7d (ladění bota).** Rozšíření jde
+**Stav (2026-12-22): hotové fáze V0 (kostra), V1 (braní), V2 (konečná), V3 (vagony) , V4 (Vagon duchů), V5 (všech 15 druhů hracích karet, `GTR_KINDS`), V6 (všech 8 postav), V7a (tabulka spolupráce §2.17 jako testy), V7b (zátěž se vším), V7c (celý stůl i na mobilu) a V7d (ladění bota); na řadě V8 (dokončení).** Rozšíření jde
 zapnout v běžné hře (`MENU_EXPANSIONS`, klíč `vlakova_loupez`, nápověda „Rozpracované…"):
 vlak se postaví, šerif ho na začátku tahu posouvá a na konečné hráč na tahu dostane šanci
 vzít vagon, pak proběhne efekt lokomotivy (Ironhorse = BANG! na všechny bez útočníka,
@@ -1367,6 +1367,23 @@ a push, a po renderu prosba o ověření v prohlížeči.
   menu je vidět i na mobilu. Invarianty v `test/tableBand.test.js` (telefon 844×390, 16:9,
   4:3). Okna fází (Vlaková loupež, Mapa, Výhybka…) jsou celoplošná na jevišti 1920×1080,
   takže se na mobilu chovají stejně jako na PC.
+- **V7d – ladění bota:** (1) **ledger chování** se učí i z vlakových akcí, které dosud
+  míjel: Evan Babbit (přesměrování výstřelu = nepřátelství k novému cíli), Výhybka
+  (Vězení/Dynamit/Chřestýš/Odměnu nebo Plošinový vůz soupeři za neškodnou kartu =
+  nepřátelství, škodlivou kartu od něj převzatá = pomoc) a Sgt. Blaze (vynětí ze
+  škodlivého efektu = pomoc, z prospěšného – Salon, Hokynářství, Leland – = nepřátelství;
+  pravidlový záznam `_blazeTake` nese `wi`/`ti`/`good` a do ledgeru ho pouští
+  `ledgerFromRuleEvent` přes `attachRuleSink`). (2) **Konečná s Ironhorse** má jednu
+  odpověď `gtrIronGood` (víc nepřátel než spojenců, aspoň jeden, a sám ≥ 3 životy) pro
+  Příští stanici, Plnou parou vpřed, Zippyho i **posun zdarma při braní vagonu** – ten
+  z předposlední stanice dřív bot dělal bez rozmyslu a střílel tím i na sebe a spojence.
+  Výhodný Ironhorse je k braní jen přídavek (braní se musí vyplatit samo, jinak by se
+  vrátila smyčka Bennyho Brawlera z V7b). Testy v `test/gtr.chars.test.js`
+  a `test/gtr.eotl.test.js`. Zbylé drobnosti §6 (Vězeňský vagon podle historie Indiánů,
+  vlastní ocenění vagonů „odhoď") zůstávají na výchozí hodnotě – v zátěži se neprojevily.
+  Soak po V7d: ~9800 her, jediná se zacyklila (8 hráčů se vším, stall guard na fázi PLAY,
+  ~1 z 10 000); hra míchá přes `Math.random`, takže se zopakovat nepodařila – stall guard
+  ji drží, ale příčina zůstává otevřená.
 
 ---
 

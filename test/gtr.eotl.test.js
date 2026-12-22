@@ -371,3 +371,29 @@ test('bot: Vodojem zahraje s vagonem (payload projde serverovou kontrolou)', () 
     g.playCard(a.payload.index, a.payload);
     assert.equal(g.players[0].board.length, 1);
 });
+
+// V7d: posun zdarma z předposlední stanice dotlačí vlak na konečnou. S Ironhorse, který
+// se nevyplatí (u stolu sedí spojenci), by bot střelil i sám na sebe; s Ironhorse proti
+// přesile nepřátel to naopak udělá rád.
+test('bot: posun zdarma na konečnou s Ironhorse jen tehdy, když se Ironhorse vyplatí', () => {
+    const mk = () => {
+        const g = gtrGame(4, { costs: ['SPADES', 'CLUBS', 'DIAMONDS', 'BEER'], pos: 3,
+                               cars: ['GTR_OBSERVATION', 'GTR_PRISONER', 'GTR_PRIVATE'] });
+        give(g, 0, CardType.BEER, { suit: Suits.HEARTS });
+        return g;
+    };
+    const g = mk();
+    const opts = T.gtrTakeOptions(g, 0);
+    assert.ok(opts.length && opts.every(o => o.advance), 'předpoklad: vzít jde jen s posunem zdarma');
+    const allies = g.players.map((p, i) => i ? { Deputy: 1, Outlaw: 0, Renegade: 0, Sheriff: 0 } : { Sheriff: 1 });
+    for (let k = 0; k < 5; k++) {
+        const a = decideBotAction(g, 0, allies);
+        assert.ok(!(a && a.event === 'gtr_take'), `na spojence konečnou nepouští: ${JSON.stringify(a)}`);
+    }
+    // Všichni ostatní jsou prokázaní nepřátelé → Ironhorse se vyplatí.
+    const h = mk();
+    const beliefs = h.players.map((p, i) => i ? { Outlaw: 1, Renegade: 0, Deputy: 0, Sheriff: 0 } : { Sheriff: 1 });
+    const a = decideBotAction(h, 0, beliefs);
+    assert.equal(a && a.event, 'gtr_take', `s přesilou nepřátel vagon vezme: ${JSON.stringify(a)}`);
+    assert.equal(a.payload.advance, true);
+});
