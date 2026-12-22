@@ -1717,6 +1717,17 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
             handleReshuffleAndBroadcast(room, gs);
         });
     });
+    // Evan Babbit (V6c): odkloní kartu BANG! na hráče ve vzdálenosti 1 (odhodí kartu
+    // stejné barvy). Aktér je cíl výstřelu (guard přes pendingActor).
+    on('gtr_evan', (d) => {
+        withRoom((room, p, gs) => {
+            const idx = gs.pendingResponse?.targetIdx;
+            if (idx == null) return;
+            gs.gtrEvan(idx, d && d.cardId != null ? d.cardId : null, d && Number.isInteger(d.toIdx) ? d.toIdx : null);
+            handleAutoEndTurn(room, gs);
+            handleReshuffleAndBroadcast(room, gs);
+        });
+    });
     // Zippy Roy (V6): posun vlaku o stanici, 1× za tah. Dojede-li na konečnou, krokovač
     // konečné běží hned (šance vzít vagon, Ironhorse, Leland – Hokynářství).
     on('gtr_zippy', () => {

@@ -434,6 +434,20 @@ function gtrBotTake(state, idx, beliefs) {
     return best;
 }
 
+// ── Velká vlaková loupež – Evan Babbit (V6c) ────────────────────────────────────
+// Odklonit BANG! na nepřítele ve vzdálenosti 1 (gtrEvanTargets – tentýž dotaz jako
+// server). Platí nejlevnější kartou barvy BANG!; Vedle! obětuje, jen když jinou nemá
+// (Vedle! by výstřel zrušilo taky – odklon ho ale navíc pošle nepříteli).
+function gtrBotEvan(state, idx, beliefs) {
+    if (!gtrEvanOk(state, idx, null)) return null;
+    const tg = gtrEvanTargets(state, idx);
+    const e = rankEnemies(state, idx, beliefs, false).find(x => tg.includes(x.idx));
+    if (!e) return null;
+    const card = gtrEvanCards(state, idx).slice().sort((a, b) => keepScore(a) - keepScore(b))[0];
+    if (!card) return null;
+    return { cardId: card.id, toIdx: e.idx };
+}
+
 // ── Velká vlaková loupež – Pytel peněz (V5) ─────────────────────────────────────
 // Co kopie vrchní hnědé karty odhozu dá: { score, aim, targetIdx } nebo null. Útoky na
 // nepřítele (rankEnemies), léčení jen zraněného, plošné efekty jen s převahou nepřátel,
@@ -2591,6 +2605,9 @@ function _decideBotActionRun(state, myIndex, beliefs) {
             // Ozbrojení a nebezpeční – Ms. Abigail: výstřel kartou J–A ignoruje zadarmo
             // (žádná karta z ruky, žádný žeton) – lepší obrana neexistuje.
             if (adAbigailRespondOk(state, myIndex)) return { event: 'ad_abigail', payload: {} };
+            // Velká vlaková loupež – Evan Babbit: odkloní BANG! na nepřítele ve vzdálenosti 1.
+            const _evan = gtrBotEvan(state, myIndex, beliefs);
+            if (_evan) return { event: 'gtr_evan', payload: _evan };
             // Kazatel (High Noon): ve svém tahu nesmí hráč zahrát Bang! ani jako odpověď
             // v duelu (FAQ H2) – server by kartu odmítl a bot by to zkoušel donekonečna.
             // Želízka (High Noon): ve vlastním tahu (duel) projde jen zvolená barva.

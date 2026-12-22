@@ -82,6 +82,8 @@ module.exports = function installActionGuard(ctx) {
         'gtr_zippy',
         // V6b – Shade O'Connor po posunu vlaku (aktér = pendingGtrShade, i mimo tah).
         'gtr_shade',
+        // V6c – Evan Babbit odklání BANG! (aktér = cíl výstřelu ve fázi RESPOND).
+        'gtr_evan',
     ]);
 
     // Akce mimo pořadí (Sid Ketchum léčí kdykoli, i v cizím tahu) – tady nelze

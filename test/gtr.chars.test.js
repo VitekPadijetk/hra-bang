@@ -42,9 +42,9 @@ function gtrGame(n, { chars = [], costs, pos = 2, loco = 'IRONHORSE',
 const bang = (g, i) => g.players[i].hand[give(g, i, CardType.BANG, { suit: Suits.CLUBS })];
 
 // ── Ostrá hra ────────────────────────────────────────────────────────────────
-test('GTR_READY: V6a–V6b pouští do ostré hry šest postav', () => {
+test('GTR_READY: V6a–V6c pouští do ostré hry sedm postav', () => {
     const { GTR_READY } = require('../logic/entities.js');
-    ['Benny Brawler', 'Jimmy Texas', 'Manuelita', 'Sancho', 'Zippy Roy', "Shade O'Connor"].forEach(n => assert.ok(GTR_READY.includes(n), n));
+    ['Benny Brawler', 'Jimmy Texas', 'Manuelita', 'Sancho', 'Zippy Roy', "Shade O'Connor", 'Evan Babbit'].forEach(n => assert.ok(GTR_READY.includes(n), n));
 });
 
 // ── Benny Brawler ────────────────────────────────────────────────────────────
@@ -237,4 +237,54 @@ test("Shade O'Connor: na konečné vymění kartu až po Manuelitě, před šanc
     g.gtrShade(2, c.id);
     g.uhybDraw(2);
     assert.equal(g.phase, 'GTR_EOTL_TAKE', 'teprve teď šance vzít vagon');
+});
+
+// ── Evan Babbit ──────────────────────────────────────────────────────────────
+function evanShot(chars = [null, 'Evan Babbit'], suit = Suits.CLUBS) {
+    const g = gtrGame(4, { chars });
+    const b = g.players[0].hand[give(g, 0, CardType.BANG, { suit })];
+    g.playBang(0, 1, g.players[0].hand.indexOf(b));
+    return { g, b };
+}
+test('Evan Babbit: kartu BANG! odkloní kartou stejné barvy na hráče ve vzdálenosti 1 (ne na střelce)', () => {
+    const { g } = evanShot();
+    assert.equal(g.phase, 'RESPOND');
+    const club = g.players[1].hand[give(g, 1, CardType.BEER, { suit: Suits.CLUBS })];
+    const heart = g.players[1].hand[give(g, 1, CardType.BEER, { suit: Suits.HEARTS })];
+    assert.deepEqual(T.gtrEvanCards(g, 1).map(c => c.id), [club.id], 'jen ♣');
+    assert.deepEqual(T.gtrEvanTargets(g, 1), [2], 'P0 je střelec, P3 je daleko');
+    assert.equal(T.gtrEvanOk(g, 1, heart.id, 2), false);
+    assert.equal(T.gtrEvanOk(g, 1, club.id, 0), false, 'na střelce ne');
+    // Bot (bandita) odkloní na šerifa – role šerifa je veřejná.
+    g.players[0].role = 'Outlaw'; g.players[2].role = 'Sheriff';
+    const a = decideBotAction(g, 1);
+    assert.deepEqual(a, { event: 'gtr_evan', payload: { cardId: club.id, toIdx: 2 } });
+    assert.equal(g.gtrEvan(1, club.id, 2), true);
+    assert.ok(g.deck.discardPile.includes(club));
+    assert.equal(g.phase, 'RESPOND');
+    assert.equal(g.pendingResponse.targetIdx, 2);
+    assert.equal(g.pendingResponse.originatorIdx, 0, 'střelcem zůstává původní hráč');
+    g.handleResponse(2, null);
+    assert.equal(g.players[2].health, g.players[2].maxHealth - 1);
+    assert.equal(g.players[1].health, g.players[1].maxHealth);
+    assert.equal(g.players[0].bangsPlayedThisTurn, 1, 'limit jen jednou');
+});
+
+test('Evan Babbit: bang-efekt ani Ironhorse neodkloní; bez schopnosti nic', () => {
+    // Bez schopnosti.
+    const { g } = evanShot([null, null]);
+    give(g, 1, CardType.BEER, { suit: Suits.CLUBS });
+    assert.equal(T.gtrEvanOk(g, 1, null), false);
+    // Ironhorse (výstřel bez karty BANG!).
+    const h = gtrGame(4, { chars: [null, 'Evan Babbit'] });
+    give(h, 1, CardType.BEER, { suit: Suits.CLUBS });
+    h._beginBangResolution(null, 1, false, 'Ironhorse');
+    assert.equal(h.phase, 'RESPOND');
+    assert.equal(T.gtrEvanOk(h, 1, null), false);
+    // Po zahraném Vedle! (Slab) už odklonit nejde.
+    const k = evanShot(['Slab the Killer', 'Evan Babbit']).g;
+    give(k, 1, CardType.BEER, { suit: Suits.CLUBS });
+    assert.equal(T.gtrEvanOk(k, 1, null), true);
+    k.missesPlayed = 1;
+    assert.equal(T.gtrEvanOk(k, 1, null), false);
 });

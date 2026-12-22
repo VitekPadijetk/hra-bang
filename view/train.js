@@ -1210,6 +1210,71 @@ function renderGtrShadeOverlay() {
         { ...themeToggleStyle(true), fontSize: '21px', onClick: () => send(null) });
     b2.setDepth(D0 + 6);
 }
+// Evan Babbit: odklon karty BANG! – vybere kartu stejné barvy z ruky a nového cíle ve
+// vzdálenosti 1 (gtrEvanCards / gtrEvanTargets – tytéž dotazy jako server). Okno drží
+// `App.gtrEvan = { cardId, toIdx }`; zavře se samo, když odklon přestane jít.
+function renderGtrEvanOverlay() {
+    if (!state || myIndex == null || !gtrEvanOk(state, myIndex, null) || App.blockInput) { App.gtrEvan = null; return; }
+    const sel = App.gtrEvan;
+    const cards = gtrEvanCards(state, myIndex);
+    const tg = gtrEvanTargets(state, myIndex);
+    if (sel.cardId != null && !cards.some(c => c.id === sel.cardId)) sel.cardId = null;
+    if (sel.toIdx != null && !tg.includes(sel.toIdx)) sel.toIdx = null;
+    if (sel.toIdx == null && tg.length === 1) sel.toIdx = tg[0];
+    const D0 = TRAIN_DEPTH;
+    const add = (o) => { gameScene.cardsSprites.add(o); return o; };
+    add(gameScene.add.rectangle(stageCX(), stageCY(), stageW(), stageH(), 0x000000, 0.8)
+        .setInteractive().setDepth(D0));
+    const b = gtrEvanBang(state);
+    const title = themeTitle(gameScene, 960, stageTop() + 90,
+        `↪ Evan Babbit – odklonit ${b ? b.name : 'BANG!'} (${b ? effSuit(state, b) : ''}): odhoď kartu stejné barvy`, { fontSize: '30px' });
+    title.bg.setDepth(D0 + 2);
+    title.txt.setDepth(D0 + 3);
+    const sc = 0.34, cw = CARD_TEX_W * sc;
+    const step = Math.min(cw + 24, 1600 / Math.max(1, cards.length));
+    const cy = stageTop() + 160 + CARD_TEX_H * sc / 2;
+    const x0 = 960 - (cards.length - 1) * step / 2;
+    cards.forEach((c, k) => {
+        const picked = sel.cardId === c.id;
+        const img = add(gameScene.add.image(x0 + k * step, cy - (picked ? 18 : 0), getCardTex(c.id)).setScale(sc).setDepth(D0 + 4));
+        if (picked) img.setTint(0xffe28a);
+        img.setInteractive({ useHandCursor: true });
+        img.on('pointerover', () => startCardZoom(getCardTex(c.id), 'gtrevan:' + c.id));
+        img.on('pointerout', scheduleZoomFade);
+        img.on('pointerdown', () => { App.gtrEvan = { ...sel, cardId: picked ? null : c.id }; renderUI(); });
+    });
+    // Nový cíl (vzdálenost 1, ne střelec).
+    const ty = cy + CARD_TEX_H * sc / 2 + 50;
+    add(gameScene.add.text(960, ty, 'Na koho výstřel odkloníš:', {
+        fontFamily: THEME.fontUI, fontSize: '20px', color: THEME.color.textMuted }).setOrigin(0.5).setDepth(D0 + 3));
+    const bw = 200, gap = 12, bx0 = 960 - (tg.length - 1) * (bw + gap) / 2;
+    tg.forEach((ti, k) => {
+        const on = sel.toIdx === ti;
+        const { bg } = themeButton(gameScene, bx0 + k * (bw + gap), ty + 48, bw, 42, state.players[ti].name || `#${ti}`, {
+            ...themeToggleStyle(on), fontSize: '18px',
+            onClick: () => { App.gtrEvan = { ...sel, toIdx: ti }; renderUI(); },
+        });
+        bg.setDepth(D0 + 4);
+    });
+    const ready = sel.cardId != null && sel.toIdx != null;
+    const by = ty + 130;
+    const { bg: b1 } = themeButton(gameScene, 960 - 170, by, 300, 52, '↪ ODKLONIT', {
+        ...themeToggleStyle(ready), fontSize: '21px',
+        onClick: () => {
+            if (!ready || App.blockInput) return;
+            socket.emit('gtr_evan', { cardId: sel.cardId, toIdx: sel.toIdx });
+            App.blockInput = true;
+            App.gtrEvan = null;
+            renderUI();
+        },
+    });
+    b1.setDepth(D0 + 6);
+    if (!ready) b1.setAlpha(0.5);
+    const { bg: b2 } = themeButton(gameScene, 960 + 170, by, 300, 52, '✕ Zpět k obraně', {
+        fill: THEME.color.panelNum, fillHover: THEME.color.panelHiNum, stroke: THEME.color.borderNum,
+        fontSize: '20px', onClick: () => { App.gtrEvan = null; renderUI(); } });
+    b2.setDepth(D0 + 6);
+}
 // Vlaková loupež: cíl za každou svou kartu ve hře rozhodne – odhodit, nebo BANG!.
 // Okno drží fáze GTR_ROBBERY (jen pro cíl); vybraná karta žije v `App.gtrRobPick`.
 function renderGtrRobberyOverlay() {

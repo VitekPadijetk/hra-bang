@@ -544,6 +544,28 @@ const TrainRobberyMixin = {
         return false;
     },
 
+    // Evan Babbit (akce gtr_evan { cardId, toIdx }, V6c): odhodí z ruky kartu barvy karty
+    // BANG! a výstřel se rozjede znovu na hráče ve vzdálenosti 1 – od TÉHOŽ střelce
+    // (odměna, El Gringo, Slab: 2× Vedle!) a se stejným kontextem výstřelu. Nový cíl se
+    // brání normálně (Barel, i on může být Evan); Soukromý vagon ho nechrání (pravidla
+    // – hlídá se jen v playBang).
+    gtrEvan(playerIdx, cardId, toIdx) {
+        if (!gtrEvanOk(this, playerIdx, cardId, toIdx)) return false;
+        const p = this.players[playerIdx];
+        const pr = this.pendingResponse;
+        const hi = p.hand.findIndex(c => c && c.id === cardId);
+        const card = p.hand.splice(hi, 1)[0];
+        this.deck.discard(card);
+        this._gtrAnimPush({ type: 'hand_to_discard', fromPlayerIdx: playerIdx, cardId: card.id });
+        this.logEvent('special', { who: p.name, card: 'Evan Babbit', target: this.players[toIdx].name,
+                                   msg: `odklání ${pr.sourceCardName || 'BANG!'} (odhazuje ${card.name})` });
+        this.logEvent('shot_end', { who: p.name, wi: playerIdx, outcome: 'unik', note: 'Evan Babbit' });
+        this.pendingResponse = null;
+        this._beginBangResolution(pr.originatorIdx, toIdx, pr.bangEffect, pr.sourceCardName, pr.ricochet, null, pr.vos);
+        this.checkSuzyLafayette(p);
+        return true;
+    },
+
     // Zippy Roy (akce gtr_zippy): „Jednou za svůj tah můžeš posunout vlak o 1 stanici."
     // Jen posun – vagon tím nezíská. Dojede-li vlak na konečnou, vyhodnotí se hned
     // (i se šancí vzít vagon) a vrátí se do fáze 2.

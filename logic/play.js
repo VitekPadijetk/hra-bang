@@ -307,7 +307,10 @@ const PlayMixin = {
             { weapon: adWeapon, up: adUp, pay: ao.pay, bangCard: _bangCardPlay, targetIdx });
         if (_adCtx) vos = { ...(vos || {}), ..._adCtx };
         // Velká vlaková loupež – K zemi!: obránce si vezme kartu, proti které uhnul.
-        if (this.gtrTrain) vos = { ...(vos || {}), gtrCardId: card.id };
+        // Evan Babbit: KARTU BANG! (R13 – ne bang-efekt) smí odklonit kartou stejné barvy,
+        // proto si výstřel nese i kartu samotnou (gtrEvanOk, core/trainRobbery.js).
+        if (this.gtrTrain) vos = { ...(vos || {}), gtrCardId: card.id,
+            ...(_bangCardPlay ? { gtrBang: { id: card.id, name: card.name, type: card.type, suit: card.suit, value: card.value } } : {}) };
         // Ms. Abigail: hnědou kartu J–A smí v obraně ignorovat (adAbigailRespondOk).
         vos = this._adAbbyVos(vos, card);
 

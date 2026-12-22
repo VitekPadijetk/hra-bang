@@ -4050,6 +4050,20 @@ function drawMyArea(ctx) {
             if (App.blockInput) { _abBtn.setAlpha(0.45); _abBtn.disableInteractive(); }
         }
 
+        // ── Velká vlaková loupež – Evan Babbit: ODKLONIT BANG! ──────────────────────
+        // Otevře okno (view/train.js, renderGtrEvanOverlay): karta stejné barvy + nový cíl.
+        if (gtrEvanOk(state, myIndex, null)) {
+            const { bg: _evBtn } = themeButton(gameScene, _abilX, L.btnAbilY, 340, L.btnH, '↪ ODKLONIT (Evan Babbit)', {
+                ...themeToggleStyle(true), fontSize: '20px',
+                onClick: () => {
+                    if (App.blockInput) return;
+                    App.gtrEvan = { cardId: null, toIdx: null };
+                    renderUI();
+                },
+            });
+            if (App.blockInput) { _evBtn.setAlpha(0.45); _evBtn.disableInteractive(); }
+        }
+
         // ── Údolí stínů – okno záchrany: nezachraňovat ───────────────────────────
         // Záchrana je klik na Obětavý skok v ruce (VOS_SAVE), tady je „nechat to být".
         if (state.phase === "SAVE_OFFER" && state.pendingSave?.saverIdx === myIndex) {

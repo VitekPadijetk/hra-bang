@@ -196,6 +196,7 @@ const TRAIN_CHARACTERS = [
 const GTR_READY = [
     "Benny Brawler", "Jimmy Texas", "Manuelita", "Sancho", "Zippy Roy",   // V6a
     "Shade O'Connor",                                                      // V6b
+    "Evan Babbit",                                                         // V6c
 ];
 
 class Card {

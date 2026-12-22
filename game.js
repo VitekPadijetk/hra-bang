@@ -3430,6 +3430,8 @@ function renderUI() {
     // …Shade O'Connor: po posunu vlaku vymění kartu z ruky (fáze GTR_SHADE).
     if (state.phase === 'GTR_SHADE') renderGtrShadeOverlay();
     else App.gtrShadePick = null;
+    // …Evan Babbit: odklon BANG! (okno otevřené tlačítkem v obraně, drží App.gtrEvan).
+    if (App.gtrEvan) renderGtrEvanOverlay();
     // …a Vlaková loupež: cíl rozhoduje kartu po kartě (fáze GTR_ROBBERY).
     if (state.phase === 'GTR_ROBBERY') renderGtrRobberyOverlay();
     else App.gtrRobPick = null;

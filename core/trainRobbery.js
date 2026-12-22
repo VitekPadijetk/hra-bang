@@ -375,6 +375,46 @@ function gtrShadeOk(state, idx, cardId) {
     return (p.hand || []).some(c => c && c.id === cardId);
 }
 
+// Evan Babbit: „Pokud jsi cílem karty BANG!, můžeš odhodit z ruky kartu stejné barvy
+// a odklonit ji na jiného hráče ve vzdálenosti 1" – ne na toho, kdo BANG! zahrál
+// (podklad §10). Karta BANG! = `vos.gtrBang` (playBang, jen KARTA BANG! – R13), barva
+// obou karet přes effSuit. Odklání se v obraně (RESPOND), dokud nepadlo žádné Vedle!
+// (a po Barelu, který nevyšel). Big Fifty mu schopnost vypíná.
+function gtrEvanBang(state) {
+    const pr = state && state.pendingResponse;
+    return (pr && pr.vos && pr.vos.gtrBang) || null;
+}
+function gtrEvanCards(state, idx) {
+    const b = gtrEvanBang(state);
+    const p = state && state.players && state.players[idx];
+    if (!b || !p) return [];
+    const suit = effSuit(state, b);
+    return (p.hand || []).filter(c => c && effSuit(state, c) === suit);
+}
+function gtrEvanTargets(state, idx) {
+    const pr = state && state.pendingResponse;
+    if (!pr) return [];
+    return (state.players || []).map((q, j) => j).filter(j => {
+        const q = state.players[j];
+        if (j === idx || j === pr.originatorIdx || !isInPlay(q) || isVosGhost(q)) return false;
+        return _gtrDistance(state, idx, j) <= 1;
+    });
+}
+// `cardId == null` = jde vůbec odklonit (tlačítko, bot)?
+function gtrEvanOk(state, idx, cardId, toIdx) {
+    if (!gtrOn(state) || !state || state.phase !== 'RESPOND' || state.winner) return false;
+    const pr = state.pendingResponse;
+    if (!pr || pr.targetIdx !== idx || !gtrEvanBang(state)) return false;
+    const p = state.players[idx];
+    if (!p || !hasAbility(p, 'Evan Babbit') || _gtrMuted(p)) return false;
+    if ((state.missesPlayed || 0) > 0 || (pr.partialMisses || []).length) return false;
+    if ((pr.responded || []).includes(idx)) return false;
+    const cards = gtrEvanCards(state, idx);
+    const tg = gtrEvanTargets(state, idx);
+    if (cardId == null) return cards.length > 0 && tg.length > 0;
+    return cards.some(c => c.id === cardId) && tg.includes(toIdx);
+}
+
 // Zippy Roy: „Jednou za svůj tah můžeš posunout vlak o 1 stanici" – jen posun, vagon tím
 // nezíská. Ve fázi 2 (jako karty, které hýbou vlakem), ne když lokomotiva stojí na
 // konečné (to se nestává mimo krokovač konečné, ale pojistka nic nestojí).
@@ -1018,7 +1058,8 @@ if (typeof module !== 'undefined' && module.exports) {
         gtrCoalTargets, gtrUseOk, gtrUseKind, gtrUseDraws, gtrGreenActivate, gtrReactOptions, gtrReactOk,
         gtrCattlePhase, gtrMailPhase, gtrMailOk, gtrLoungePhase, gtrLoungeOk,
         gtrDragoonExtra, gtrEndDrawSources, gtrEndDrawCount,
-        gtrSanchoOk, gtrSanchoOptions, gtrZippyOk, gtrShadePhase, gtrShadeOk, gtrKnifeBack, gtrCactusHeals, gtrKnifeTargetOk,
+        gtrSanchoOk, gtrSanchoOptions, gtrZippyOk, gtrShadePhase, gtrShadeOk,
+        gtrEvanBang, gtrEvanCards, gtrEvanTargets, gtrEvanOk, gtrKnifeBack, gtrCactusHeals, gtrKnifeTargetOk,
         gtrRobberyTargetOk, gtrRobberyCards, gtrRobberyPhase, gtrRobberyOk,
         gtrMapOn, gtrMapPhase, gtrMapOk, gtrRefundOn,
         gtrSwitchCards, gtrSwitchOk, gtrSwitchPairs,
