@@ -216,6 +216,9 @@ const DodgeCityMixin = {
         const idx = player.board.findIndex(c => c.id === cardId);
         if (idx === -1) return;
         const card = player.board[idx];
+        // Velká vlaková loupež: vagon „odhoď" jde stejnou cestou (klik na kartu na stole,
+        // míření, výběr karty soupeře) – pravidla má vlastní (logic/trainRobbery.js).
+        if (card.railcar) { this.gtrUseCar(playerIdx, cardId, target); return; }
         if (!card.green) return;
         if (card._playedTurn === this.turnId) return;   // nelze ve stejném tahu, kdy byla položena
         if (card.activate === 'miss') return;            // Vedle!-zelené jen jako reakce

@@ -263,7 +263,10 @@ const ResponseMixin = {
 
     // `adOpts` = Ozbrojení a nebezpeční – vylepšení Skrč se! ({ up, pay }): karta se po
     // zrušení výstřelu vrátí do ruky. Platí se mimo tah (pravidla to nebrání).
-    handleResponse(playerIdx, cardIdx, boardCardId = null, adOpts = null) {
+    // `gtrVia` = Velká vlaková loupež: vagon, jehož efektem se odhazuje karta `boardCardId`
+    // (Služební vůz jako Vedle!, Spací vůz jako BANG!). Zavazadlový vůz odhazuje sám sebe
+    // (stačí `boardCardId`). Co smí, říká gtrReactOptions (core/trainRobbery.js).
+    handleResponse(playerIdx, cardIdx, boardCardId = null, adOpts = null, gtrVia = null) {
         if (this.phase !== "RESPOND") return;
         if (!this.pendingResponse || !this.pendingResponse.active || this.pendingResponse.targetIdx !== playerIdx) return;
 
@@ -353,9 +356,14 @@ const ResponseMixin = {
             // Karta obrany může přijít z ruky (cardIdx) NEBO ze stolu jako zelená
             // Vedle!-karta (boardCardId: Železný plát/Stetson/Sombrero/Bible).
             const fromBoard = boardCardId != null;
+            // Velká vlaková loupež: obrana vagonem (i zbraní, kterou Služební / Spací vůz
+            // odhazuje – zbraň je modrá karta).
+            const gtrReact = fromBoard && !!this.gtrTrain && (gtrVia != null ||
+                player.board.some(c => c && c.id === boardCardId && c.railcar));
+            const gtrWeapon = gtrReact && !!player.weapon && player.weapon.id === boardCardId && boardCardId !== -1;
             const sourceArr = fromBoard ? player.board : player.hand;
-            const sourceIdx = fromBoard ? player.board.findIndex(c => c.id === boardCardId) : cardIdx;
-            const card = sourceArr[sourceIdx];
+            const sourceIdx = gtrWeapon ? -1 : (fromBoard ? player.board.findIndex(c => c.id === boardCardId) : cardIdx);
+            const card = gtrWeapon ? player.weapon : sourceArr[sourceIdx];
             if (!card) return;
 
             // Údolí stínů – Útěk proti bang-EFEKTU na jediný cíl (Úder, Tomahawk,
@@ -381,7 +389,9 @@ const ResponseMixin = {
             } else {
 
                 let isValid = false;
-                if (fromBoard) {
+                if (gtrReact) {
+                    isValid = gtrReactOk(this, playerIdx, boardCardId, gtrVia);
+                } else if (fromBoard) {
                     // Zelená Vedle!-karta se počítá jako Vedle! (jen proti požadavku „Vedle!").
                     // Belle Star útočí → cizí karty na stole (i zelené) na jejím tahu neplatí.
                     isValid = card.green && card.activate === 'miss' &&
@@ -426,7 +436,14 @@ const ResponseMixin = {
                     this.pendingResponse.adDuck.push({ playerIdx, cardId: card.id });
                 }
 
-                const playedCard = sourceArr.splice(sourceIdx, 1)[0];
+                let playedCard;
+                if (gtrWeapon) {
+                    playedCard = player.weapon;
+                    player.weapon = { id: -1, name: "Colt .45", type: CardType.WEAPON, props: { range: 1 } };
+                } else {
+                    playedCard = sourceArr.splice(sourceIdx, 1)[0];
+                }
+                if (gtrReact) this._gtrReacted(playerIdx, playedCard, gtrVia);
                 respondedWithCard = true;
                 if (playedCard.type === CardType.AD_DUCK) {
                     this.logEvent('special', { who: player.name, card: playedCard.name,

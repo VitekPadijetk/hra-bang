@@ -369,6 +369,8 @@ const DrawMixin = {
         const wwsFlip = this.drawPhaseState.wwsFlip ? this.drawPhaseState.playerIdx : null;
         // Velká vlaková loupež – Příští stanice: vlak se posune až po líznutí.
         const gtrNextStop = !!this.drawPhaseState.gtrNextStop;
+        // …a Poštovní vůz: po líznutí 3 karet se jedna z nich dává (fáze GTR_MAIL).
+        const gtrMail = this.drawPhaseState.gtrMail || null;
         this.drawPhaseState.active = false;
         if (isValentine) {
             // Divoký západ – Miláček Valentýn: výměna ruky je KROK STARTU TAHU, ne fáze 1.
@@ -393,6 +395,7 @@ const DrawMixin = {
             if (wasStartOfTurn && this._startDutchWill(this.drawPhaseState.playerIdx)) return;
             // Konečná, která čeká na hráče, si frontu dobere sama (_gtrEotlReturn).
             if (gtrNextStop && this._gtrAdvance(1, { cause: 'next_stop', ret: 'PLAY' })) return;
+            if (gtrMail && this._gtrMailAfterDraw(this.drawPhaseState.playerIdx, gtrMail)) return;
             this._finishDrawTail(wasStartOfTurn, wwsFlip);
         }
     },

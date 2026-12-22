@@ -24,6 +24,16 @@ if (typeof require === 'function') {
     if (typeof boardDeadFor === 'undefined') globalThis.boardDeadFor = require('./highNoon.js').boardDeadFor;
     if (typeof effSuit === 'undefined') globalThis.effSuit = require('./highNoon.js').effSuit;
 }
+// Vzdálenost a dostřel: v Node lokální odkaz, ne globál – na `typeof computeDistance`
+// se ptají shimy jiných modulů (botPolicy, playability) a podle toho zakládají celé sady
+// helperů. Kdyby je tenhle soubor definoval dřív, ty sady by chyběly.
+const __gtrDist = typeof require === 'function' ? require('./distance.js') : null;
+function _gtrCanHit(state, a, t) { return (__gtrDist ? __gtrDist.computeCanHit : computeCanHit)(state, a, t); }
+function _gtrDistance(state, a, t) { return (__gtrDist ? __gtrDist.computeDistance : computeDistance)(state, a, t); }
+// Big Fifty (core/armed.js adMuted) a nezrušitelný výstřel (core/valley.js vosUnavoidable)
+// – stejné dotazy nad stavem, opsané kvůli stejnému problému se shimy.
+function _gtrMuted(p) { return !!(p && p._adMuted); }
+function _gtrUnavoidable(state) { const pr = state && state.pendingResponse; return !!(pr && pr.vos && pr.vos.unavoidable); }
 
 // Zapnuté rozšíření? (Klíč drží menu i server: options.expansions.vlakova_loupez.)
 function gtrOn(state) {
@@ -347,6 +357,262 @@ function gtrPlaceTargets(state, idx, car) {
     return out;
 }
 
+// ── Použití vagonů (§2.10, fáze V3) ──────────────────────────────────────────
+// Vagony „odhoď" se používají ve vlastním tahu ve fázi PLAY, i v tahu, kdy je hráč
+// získal (R11). Cesta je STEJNÁ jako u zelených karet Dodge City: klik na kartu na
+// stole → `activate_green_card` → activateGreenCard předá vagon `gtrUseCar`. Míření,
+// výběr karty soupeře i animace (panic_sequence / catbalou_sequence) jsou tytéž.
+// `target` = { targetIdx, area, boardIdx, gtr, gtrPay }: `gtr` = režim Zavazadlového
+// vozu ('bang' | 'panic' | 'catbalou'), `gtrPay` = karta, kterou Spací vůz odhazuje.
+const GTR_BAGGAGE_MODES = ['bang', 'panic', 'catbalou'];
+
+// Hráč na tahu ve fázi 2 (vagon ze stolu). Fistful – Právo západu řeší server.
+function gtrPlayTurnOk(state, idx) {
+    if (!gtrOn(state) || !state.gtrTrain || state.winner) return false;
+    if (state.phase !== 'PLAY' || state.currentPlayerIndex !== idx) return false;
+    const p = state.players && state.players[idx];
+    return !!p && isInPlay(p);
+}
+
+// Má hráč nějakou kartu (ruka, zbraň, stůl)? `exceptId` = karta, která se právě
+// odhazuje a cílem být nemůže.
+function gtrHasAnyCard(p, exceptId = null) {
+    if (!p) return false;
+    return (p.hand || []).length > 0 || (p.weapon && p.weapon.id !== -1 && p.weapon.id != null) ||
+        (p.board || []).some(c => c && c.id !== exceptId);
+}
+
+// Karty ve hře (zbraň + stůl), které jsou modré (i vagony) – kromě `exceptId`. Ptá se
+// Služební vůz („jednu svou modrou kartu nebo kartu svého vagonu, kromě této") a Spací
+// vůz. Zbraň je modrá karta (Volcanic, Schofield…), oranžová Nebezpečná ne.
+function gtrBlueSources(state, idx, exceptId) {
+    const p = state && state.players && state.players[idx];
+    if (!p) return [];
+    const out = [];
+    if (p.weapon && p.weapon.id !== -1 && p.weapon.id != null && isBlueCard(p.weapon)) out.push(p.weapon);
+    (p.board || []).forEach(c => { if (c && c.id !== exceptId && isBlueCard(c)) out.push(c); });
+    return out;
+}
+
+// Karta, na kterou se cílí (`area` / `boardIdx`), u hráče `t`.
+function gtrPickedCard(t, area, boardIdx) {
+    if (!t) return null;
+    if (area === 'hand') return (t.hand || []).length ? { hidden: true } : null;
+    if (area === 'weapon') return (t.weapon && t.weapon.id !== -1 && t.weapon.id != null) ? t.weapon : null;
+    if (area === 'board') return (t.board || [])[boardIdx] || null;
+    return null;
+}
+
+// Výběr karty u cíle pro „vezmi / odhoď kartu": cíl ve hře, karta existuje, u sebe
+// jen karty ve hře (ne z ruky) a nikdy právě odhazovaný vagon.
+function gtrPickOk(state, idx, target, car) {
+    if (!target || !Number.isInteger(target.targetIdx)) return false;
+    const t = state.players[target.targetIdx];
+    if (!t || !isInPlay(t)) return false;
+    if (target.targetIdx === idx && target.area === 'hand') return false;
+    const c = gtrPickedCard(t, target.area, target.boardIdx);
+    return !!c && c !== car && c.id !== car.id;
+}
+
+// Je ve hře vagon, který může Vagon s uhlím odhodit (kromě něj samotného)?
+function gtrCoalTargets(state, exceptId) {
+    const out = [];
+    (state.players || []).forEach((p, i) => {
+        if (!isInPlay(p)) return;
+        (p.board || []).forEach((c, b) => {
+            if (c && c.railcar && c.id !== exceptId) out.push({ targetIdx: i, area: 'board', boardIdx: b });
+        });
+    });
+    return out;
+}
+
+// Smí hráč TEĎ použít vagon `car` ze svého stolu (s cílem `target`)? Bez `target`
+// odpovídá „jde ho vůbec nějak použít" (klient podle toho kartu rozsvítí).
+function gtrUseOk(state, idx, car, target = null) {
+    if (!car || !car.railcar || !gtrPlayTurnOk(state, idx)) return false;
+    const p = state.players[idx];
+    if (!(p.board || []).some(c => c && c.id === car.id)) return false;
+    if (!gtrBoardLive(state, idx)) return false;
+    const has = target && Number.isInteger(target.targetIdx);
+    switch (car.effect) {
+        case 'GTR_BAGGAGE': {
+            if (!has) return true;
+            const mode = target.gtr || 'bang';
+            if (!GTR_BAGGAGE_MODES.includes(mode)) return false;
+            const ti = target.targetIdx;
+            const t = state.players[ti];
+            if (!t || !isInPlay(t)) return false;
+            // „Toto se považuje za použití karty BANG!" – dostřel zbraně, na sebe smí
+            // (jako zelený Pepperbox). Limit karet BANG! nečerpá.
+            if (mode === 'bang') return ti === idx ? !isVosGhost(t) : _gtrCanHit(state, idx, ti);
+            if (!gtrPickOk(state, idx, target, car)) return false;
+            // Panika se vzdáleností 1 („považuje se za použití karty Panika!").
+            if (mode === 'panic' && ti !== idx) return _gtrDistance(state, idx, ti) <= 1;
+            return true;
+        }
+        case 'GTR_SLEEPER': {
+            // Ve vlastním tahu: jednou za tah jiná modrá karta / vagon jako BANG! navíc.
+            if (p._gtrSleeperTurn === state.turnId) return false;
+            const src = gtrBlueSources(state, idx, car.id);
+            if (!src.length) return false;
+            if (!has) return true;
+            if (!src.some(c => c.id === target.gtrPay)) return false;
+            const ti = target.targetIdx;
+            const t = state.players[ti];
+            if (!t || !isInPlay(t)) return false;
+            return ti === idx ? !isVosGhost(t) : _gtrCanHit(state, idx, ti);
+        }
+        case 'GTR_PASSENGER':
+            // „Vezmi si 1 kartu od libovolného hráče" – bez vzdálenosti, i od sebe (rozhodl
+            // uživatel, český art), u sebe jen kartu ve hře.
+            if (!has) return (state.players || []).some((q, i) => isInPlay(q) &&
+                (i === idx ? ((q.weapon && q.weapon.id !== -1) || (q.board || []).some(c => c.id !== car.id)) : gtrHasAnyCard(q)));
+            return gtrPickOk(state, idx, target, car);
+        case 'GTR_COAL': {
+            // Líznutí jde vždycky; vagon odhodit jen, když nějaký ve hře leží.
+            const tg = gtrCoalTargets(state, car.id);
+            if (!has) return true;
+            if (!tg.length) return false;
+            return tg.some(x => x.targetIdx === target.targetIdx && x.boardIdx === target.boardIdx) &&
+                target.area === 'board';
+        }
+        case 'GTR_CATTLE': {
+            const pile = (state.deck && state.deck.discardPile) || [];
+            return pile.length > 0;
+        }
+        case 'GTR_EXPRESS':
+            // „Po dodatečném tahu nemůžete získat žádný další tah navíc."
+            return !state._gtrExpressDone;
+        case 'GTR_LOUNGE':
+            return ((state.deck && state.deck.railcars) || []).length > 0;
+        case 'GTR_CIRCUS':
+        case 'GTR_MAIL':
+            return true;
+        default:
+            return false;
+    }
+}
+
+// Jak se klikne na vagon ve vlastním tahu (klient): 'SHOOT' (Zavazadlový jako BANG!,
+// Spací vůz po výběru karty), 'STEAL' (Osobní), 'COAL' (Vagon s uhlím s cílem),
+// 'SELF' (potvrzení klikem na odhoz), nebo null.
+function gtrUseKind(state, idx, car) {
+    if (!gtrUseOk(state, idx, car)) return null;
+    switch (car.effect) {
+        case 'GTR_BAGGAGE': return 'BAGGAGE';
+        case 'GTR_SLEEPER': return 'SLEEPER';
+        case 'GTR_PASSENGER': return 'STEAL';
+        case 'GTR_COAL': return gtrCoalTargets(state, car.id).length ? 'COAL' : 'SELF';
+        default: return 'SELF';
+    }
+}
+
+// Jakou „zelenou" aktivaci použití vagonu napodobuje – podle toho server vybere animaci
+// (activate_green_card: 'steal_any' = panic_sequence, 'discard_any' = catbalou_sequence).
+function gtrGreenActivate(car, target) {
+    if (!car || !target || !Number.isInteger(target.targetIdx)) return null;
+    if (car.effect === 'GTR_PASSENGER') return 'steal_any';
+    if (car.effect === 'GTR_COAL') return 'discard_any';
+    if (car.effect === 'GTR_BAGGAGE') {
+        const m = target.gtr || 'bang';
+        return m === 'panic' ? 'steal_any' : m === 'catbalou' ? 'discard_any' : null;
+    }
+    return null;
+}
+
+// Kolik karet si hráč použitím vagonu lízne (Fistful – Právo západu: karta navíc v ruce).
+function gtrUseDraws(car) {
+    if (!car) return 0;
+    return car.effect === 'GTR_MAIL' ? 3 : (car.effect === 'GTR_COAL' || car.effect === 'GTR_PASSENGER' ||
+        car.effect === 'GTR_CATTLE') ? 1 : 0;
+}
+
+// ── Vagony jako reakce (§2.10) ───────────────────────────────────────────────
+// Obrana (fáze RESPOND) vagonem: [{ payId, via }] – `payId` = odhozená karta, `via` =
+// vagon, jehož efekt se použil. Zavazadlový vůz odhazuje sám sebe (jako Vedle! i jako
+// BANG! v Duelu / proti Indiánům – české pravidlo), Služební vůz jinou modrou kartu
+// jako Vedle! (bez omezení počtu), Spací vůz jinou modrou kartu jako BANG! (jednou za
+// tah). Laso, Belle Star a Big Fifty vagony vypínají; nezrušitelný výstřel (Colorado
+// Bill) nejde zrušit ničím.
+function gtrReactOptions(state, idx) {
+    const out = [];
+    if (!gtrOn(state) || !state.gtrTrain) return out;
+    const pr = state.pendingResponse;
+    if (state.phase !== 'RESPOND' || !pr || !pr.active || pr.targetIdx !== idx) return out;
+    const p = state.players && state.players[idx];
+    if (!p || !gtrBoardLive(state, idx) || _gtrMuted(p) || _gtrUnavoidable(state)) return out;
+    const req = pr.requiredCard;
+    const isMiss = req === 'Vedle!', isBang = req === 'Bang!';
+    if (!isMiss && !isBang) return out;
+    const bag = gtrCarOf(p, 'GTR_BAGGAGE');
+    if (bag) out.push({ payId: bag.id, via: bag.id });
+    if (isMiss) {
+        const cab = gtrCarOf(p, 'GTR_CABOOSE');
+        if (cab) gtrBlueSources(state, idx, cab.id).forEach(c => out.push({ payId: c.id, via: cab.id }));
+    } else {
+        const sl = gtrCarOf(p, 'GTR_SLEEPER');
+        if (sl && p._gtrSleeperTurn !== state.turnId) {
+            gtrBlueSources(state, idx, sl.id).forEach(c => out.push({ payId: c.id, via: sl.id }));
+        }
+    }
+    return out;
+}
+
+// Je obrana kartou `payId` (efektem vagonu `via`, u Zavazadlového chybí) platná?
+function gtrReactOk(state, idx, payId, via) {
+    const v = via == null ? payId : via;
+    return gtrReactOptions(state, idx).some(o => o.payId === payId && o.via === v);
+}
+
+// ── Fáze vagonů (Dobytčák, Poštovní a Salonní vůz) ────────────────────────────
+// Dobytčák: „Podívej se na vrchní 3 karty z hromádky odhozených karet a jednu z nich si
+// vezmi do ruky." Karty leží v odhozu (veřejné), `pendingGtrCattle.cards` jsou jejich ID.
+function gtrCattlePhase(state, idx) {
+    const c = state && state.pendingGtrCattle;
+    return !!c && state.phase === 'GTR_CATTLE' && c.playerIdx === idx;
+}
+
+// Poštovní vůz: „Dober si 3 karty a 1 z nich dej hráči podle své volby." Komu: jinému
+// hráči ve hře (dát kartu sám sobě nic nedělá).
+function gtrMailPhase(state, idx) {
+    const m = state && state.pendingGtrMail;
+    return !!m && state.phase === 'GTR_MAIL' && m.playerIdx === idx;
+}
+function gtrMailOk(state, idx, cardId, toIdx) {
+    if (!gtrMailPhase(state, idx)) return false;
+    const m = state.pendingGtrMail;
+    if (!(m.cards || []).includes(cardId)) return false;
+    const p = state.players[idx];
+    if (!(p.hand || []).some(c => c && c.id === cardId)) return false;
+    return toIdx !== idx && Number.isInteger(toIdx) && isInPlay(state.players[toIdx]);
+}
+
+// Salonní vůz: „Dober si 2 karty vagonů. Jednu z nich vylož před sebe a druhou před
+// jiného hráče." Šerif si Vagon duchů nechat nesmí a před šerifa nejde (podklad §11).
+// `keepId` = vagon pro sebe, `toIdx` = komu druhý. Když se líznul jen jeden vagon,
+// patří hráči (u šerifa s Vagonem duchů jinému – `toIdx`).
+function gtrLoungePhase(state, idx) {
+    const l = state && state.pendingGtrLounge;
+    return !!l && state.phase === 'GTR_LOUNGE' && l.playerIdx === idx;
+}
+function gtrLoungeOk(state, idx, keepId, toIdx) {
+    if (!gtrLoungePhase(state, idx)) return false;
+    const cars = state.pendingGtrLounge.cars || [];
+    const me = state.players[idx];
+    const okFor = (car, i) => i != null && !!state.players[i] && staysInPlay(state.players[i]) &&
+        !(car.notSheriff && state.players[i].role === 'Sheriff');
+    const otherOk = (car) => Number.isInteger(toIdx) && toIdx !== idx && okFor(car, toIdx);
+    if (cars.length === 1) {
+        const car = cars[0];
+        if (car.notSheriff && me.role === 'Sheriff') return otherOk(car);
+        return keepId === car.id;
+    }
+    const keep = cars.find(c => c.id === keepId);
+    const other = cars.find(c => c.id !== keepId);
+    if (!keep || !other) return false;
+    return okFor(keep, idx) && otherOk(other);
+}
+
 // ── Fáze Velké vlakové loupeže – registr fází (core/phases.js) ──
 if ((typeof registerPhase === 'undefined' || typeof phaseActorBy === 'undefined') && typeof require === 'function') {
     const __ph = require('./phases.js');
@@ -361,6 +627,43 @@ if ((typeof registerPhase === 'undefined' || typeof phaseActorBy === 'undefined'
         text: 'konečná – bere si vagon?',
         safeAction: () => ({ event: 'gtr_eotl_pass', payload: {} }),
     });
+    // Dobytčák: vybírá si 1 ze 3 vrchních karet odhozu (nouzově tu první).
+    registerPhase('GTR_CATTLE', {
+        actor: phaseActorBy('pendingGtrCattle'),
+        text: 'Dobytčák – bere si kartu z odhozu',
+        safeAction: (s) => ({ event: 'gtr_cattle', payload: { cardId: s.pendingGtrCattle.cards[0] } }),
+    });
+    // Poštovní vůz: komu dá kterou z líznutých karet (nouzově první kartu dalšímu ve hře).
+    registerPhase('GTR_MAIL', {
+        actor: phaseActorBy('pendingGtrMail'),
+        text: 'Poštovní vůz – dává kartu',
+        safeAction: (s) => {
+            const m = s.pendingGtrMail;
+            const n = s.players.length;
+            let to = null;
+            for (let k = 1; k < n; k++) { const i = (m.playerIdx + k) % n; if (isInPlay(s.players[i])) { to = i; break; } }
+            return { event: 'gtr_mail', payload: { cardId: m.cards[0], toIdx: to } };
+        },
+    });
+    // Salonní vůz: který ze dvou vagonů si nechá a komu dá druhý.
+    registerPhase('GTR_LOUNGE', {
+        actor: phaseActorBy('pendingGtrLounge'),
+        text: 'Salonní vůz – rozdává vagony',
+        safeAction: (s) => {
+            const l = s.pendingGtrLounge;
+            const n = s.players.length;
+            for (const keep of l.cars.concat([null])) {
+                for (let k = 1; k < n; k++) {
+                    const to = (l.playerIdx + k) % n;
+                    if (gtrLoungeOk(s, l.playerIdx, keep ? keep.id : null, to)) {
+                        return { event: 'gtr_lounge', payload: { keepId: keep ? keep.id : null, toIdx: to } };
+                    }
+                }
+                if (keep && gtrLoungeOk(s, l.playerIdx, keep.id, null)) return { event: 'gtr_lounge', payload: { keepId: keep.id, toIdx: null } };
+            }
+            return { event: 'gtr_lounge', payload: { keepId: l.cars[0].id, toIdx: null } };
+        },
+    });
 })();
 
 if (typeof module !== 'undefined' && module.exports) {
@@ -372,5 +675,8 @@ if (typeof module !== 'undefined' && module.exports) {
         gtrCardPays, gtrPaySources, gtrLifePayOk, gtrPayCount, gtrPayOk, gtrPayCandidates, gtrCanPay,
         gtrTakesThisTurn, gtrTakeLimitOk, gtrTurnOk, gtrFreeAdvanceOk, gtrTakeStation, gtrTakeOk,
         gtrTakeOptions, gtrPlaceTargets, gtrEotlTakePhase, gtrEotlChanceOk, gtrWaterOk, gtrFullSteamTimes,
+        GTR_BAGGAGE_MODES, gtrPlayTurnOk, gtrHasAnyCard, gtrBlueSources, gtrPickedCard, gtrPickOk,
+        gtrCoalTargets, gtrUseOk, gtrUseKind, gtrUseDraws, gtrGreenActivate, gtrReactOptions, gtrReactOk,
+        gtrCattlePhase, gtrMailPhase, gtrMailOk, gtrLoungePhase, gtrLoungeOk,
     };
 }

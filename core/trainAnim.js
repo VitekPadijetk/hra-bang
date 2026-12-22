@@ -68,6 +68,10 @@ function gtrAnimMs(a) {
     if (a.type === 'gtr_take') return gtrTakeMs();
     if (a.type === 'gtr_restart') return gtrRestartMs(a);
     if (a.type === 'hand_to_discard' || a.type === 'board_to_discard') return GTR_ANIM.payMs;
+    // V3: karta z odhozu do ruky (Dobytčák), vagon z balíčku na stůl (Salonní vůz),
+    // karta z ruky do ruky (Poštovní vůz).
+    if (a.type === 'discard_to_hand' || a.type === 'gtr_mail') return 400 + GTR_ANIM.bufMs;
+    if (a.type === 'gtr_deal') return GTR_ANIM.takeFlyMs + GTR_ANIM.bufMs;
     return 400;
 }
 

@@ -74,6 +74,8 @@ module.exports = function installActionGuard(ctx) {
         // Velká vlaková loupež (V1) – braní vagonu (hráč na tahu, fáze PLAY, i šance na
         // konečné ve fázi GTR_EOTL_TAKE); V2 – vzdát se šance na konečné.
         'gtr_take', 'gtr_eotl_pass',
+        // V3 – fáze vagonů (aktér = pendingGtrCattle / pendingGtrMail / pendingGtrLounge).
+        'gtr_cattle', 'gtr_mail', 'gtr_lounge',
     ]);
 
     // Akce mimo pořadí (Sid Ketchum léčí kdykoli, i v cizím tahu) – tady nelze

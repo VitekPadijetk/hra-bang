@@ -344,6 +344,13 @@ class Deck {
         this.shuffleArray(this.railcars);
     }
 
+    // Vrchních `n` karet odhozu (vrch první) – jen k nahlédnutí (Dobytčák, Velká vlaková
+    // loupež); kartu z nich vezme takeFromDiscard.
+    discardTopN(n) {
+        const pile = this._discardPile;
+        return pile.slice(Math.max(0, pile.length - n)).reverse();
+    }
+
     // Kit Carlson vrací nevybrané karty navrch TÉ hromádky, ze které si je vzal.
     returnToTop(card) { if (card) this._drawPile.push(card); }
 

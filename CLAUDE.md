@@ -68,7 +68,7 @@ přečti si tam jeho řádek.
 | `logic/shadow.js` | Varianta Stínoví pistolníci. |
 | `logic/valley.js` | Údolí stínů. Viz [udoli-stinu.md](docs/pravidla/udoli-stinu.md). |
 | `logic/armed.js` | Ozbrojení a nebezpeční: žetony nabití, Nebezpečné karty, postavy. Viz [ozbrojeni.md](docs/pravidla/ozbrojeni.md). |
-| `logic/trainRobbery.js` | Velká vlaková loupež (rozpracované, fáze V2): stanice, vlak, posun na začátku šerifova tahu, braní vagonů (`takeRailcar`, platba, `_gtrTake` = vagon nikdy do ruky), Jídelní vůz, krokovač konečné (`pendingGtrEotl`: šance vzít vagon, Ironhorse/Leland, odložená výhra `_gtrDeferWin`, restart), Příští stanice / Plnou parou vpřed / Vodojem. Plán [vlakova-loupez-plan.md](docs/vlakova-loupez-plan.md). |
+| `logic/trainRobbery.js` | Velká vlaková loupež (rozpracované, fáze V3): stanice, vlak, posun na začátku šerifova tahu, braní vagonů (`takeRailcar`, platba, `_gtrTake` = vagon nikdy do ruky), Jídelní vůz, krokovač konečné (`pendingGtrEotl`: šance vzít vagon, Ironhorse/Leland, odložená výhra `_gtrDeferWin`, restart), Příští stanice / Plnou parou vpřed / Vodojem, vagony „odhoď" (`gtrUseCar` přes `activate_green_card`) a obranné vagony (`respond_to_card` + `gtrVia`). Plán [vlakova-loupez-plan.md](docs/vlakova-loupez-plan.md). |
 | `server.js` | Socket.IO bootstrap; logika v `server/*`. |
 | `server/rooms.js` | Místnosti, `broadcastRoom`, **`redactState`**, `closeRoom`/`roomAlive` (nikdy holé `rooms.delete`), `leaveSpectate`, `swapRoomSeats`, `emitChat`. |
 | `server/intro.js` | Serverová intro sekvence (timeouty). |

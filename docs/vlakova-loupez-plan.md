@@ -4,7 +4,7 @@ Podklad: [`docs/vlakova-loupez.md`](vlakova-loupez.md) (texty všech 16 vagonů,
 lokomotivy, 16 hracích karet a 8 postav, česká a mezinárodní upřesnění, rozdíly vydání,
 co pravidla neřeší).
 
-**Stav (2026-12-22): hotové fáze V0 (kostra), V1 (braní) a V2 (konečná).** Rozšíření jde
+**Stav (2026-12-22): hotové fáze V0 (kostra), V1 (braní), V2 (konečná) a V3 (vagony).** Rozšíření jde
 zapnout v běžné hře (`MENU_EXPANSIONS`, klíč `vlakova_loupez`, nápověda „Rozpracované…"):
 vlak se postaví, šerif ho na začátku tahu posouvá a na konečné hráč na tahu dostane šanci
 vzít vagon, pak proběhne efekt lokomotivy (Ironhorse = BANG! na všechny bez útočníka,
@@ -12,7 +12,8 @@ Leland = Hokynářství), výhra se vyhodnotí až po celém efektu a vlak se re
 tahu bere vagony (`gtr_take`: platba stanice, posun zdarma, limit 1×/tah, doplňování)
 v okně „Vlak", které otevře klik na pás (desktop) / jízdní řád (mobil); trvalé vagony
 (Plošinový, Vyhlídkový, Vězeňský, Soukromý, Jídelní) mají efekt a bot vagony bere.
-Hratelné karty: Příští stanice, Plnou parou vpřed, Vodojem. Na PC
+Všech 8 vagonů „odhoď" a obranné vagony (Služební, Spací, Zavazadlový) mají efekt a bot je
+používá. Hratelné karty: Příští stanice, Plnou parou vpřed, Vodojem. Na PC
 je výchozí **režim A „celý stůl"** (S0 pro vlak): stanice a vlak leží celými kartami
 uprostřed stolu, horní soupeři se posunou a scéna se oddálí; přepíná se v herním menu
 ☰ → Nastavení i v hlavním menu. Co se ve V0–V2 odchýlilo od plánu, je v §8 pod tabulkou. Rozhodnutí z §10 čekají na
@@ -1150,6 +1151,40 @@ a push, a po renderu prosba o ověření v prohlížeči.
   „Vlak" v režimu `water` (všechny vagony včetně čekajících, bez platby a posunu, mimo
   limit) a posílá `play_card { index, gtrCar, placeOn }`.
 
+**Co se ve V3 odchýlilo od tabulky:**
+
+- **Vagony se používají cestou zelených karet Dodge City**, ne vlastní akcí `gtr_use`:
+  klik na vagon → `activate_green_card` → `activateGreenCard` → `gtrUseCar` (je-li
+  `card.railcar`). Doplňky jdou v `target`: `gtr` (režim Zavazadlového vozu
+  `bang`/`panic`/`catbalou`), `gtrPay` (modrá karta, kterou Spací vůz odhodí). Co je
+  platné, říká jediný predikát `gtrUseOk` (core/trainRobbery.js), pro server, klienta
+  i bota; míření klienta vybírá `gtrUseKind`, server `gtrGreenActivate` (animace).
+  Použitý vagon jde pod balíček vagonů (`deck.discard`), Spací vůz zůstává (je trvalý).
+- **Obrana** jde akcí `respond_to_card { boardCardId: platba, gtrVia: vagon }`:
+  `gtrReactOptions` vrací dvojice „čím platím / čí efekt", Zavazadlový vůz platí sám
+  sebou, Služební a Spací vůz jinou modrou kartou nebo zbraní (místo zbraně pak Colt).
+  Spací vůz 1× za tah (`_gtrSleeperTurn`). Na stole svítí přímo karty, kterými jde platit.
+- **BANG! z vagonu** (Zavazadlový, Spací) jde `_beginBangResolution` mimo limit BANG!.
+  Panika / Cat Balou ze Zavazadlového a Osobního vozu jdou bránou úniku
+  `_enterTargetSelection` (únik jen u Zavazadlového – Osobní vůz není hnědá karta).
+- **Cirkusácký vagon** znovu používá výběr karty na vlastním stole jako Daltonové
+  (`SELECTING_TARGET_CARD`, `isGtrCircus`, `_gtrCircus = { byIdx, queue }`), hráči
+  odhazují po řadě. **Vagon s uhlím** = líznutí (`UHYB_DRAW`) + výběr s `gtrRailOnly`.
+- **Expresní vůz** odhodí celou ruku a ukončí tah; další tah stejného hráče zařídí brána
+  v `nextTurn` za Zvonem (`_gtrExpressCheck` → `_vendettaExtraTurn`, `_extraTurn` =
+  vlak se neposouvá, R3). Sedadlo `_gtrExpressIdx` je v `SEAT_KEYS`.
+- **Poštovní vůz** líže jednotnou cestou (fáze DRAW, `drawPhaseState.gtrMail`) a v
+  `_finishDraw` přejde do `GTR_MAIL`; líznuté karty jsou v redakci jen pro majitele
+  a animace `gtr_mail` jde soukromě (`emitAnimPrivate` dárci a obdarovanému).
+- **Nové fáze** `GTR_CATTLE`, `GTR_MAIL`, `GTR_LOUNGE` (registr v core/trainRobbery.js,
+  akce `gtr_cattle`/`gtr_mail`/`gtr_lounge` v `TURN_ACTIONS`), jedno okno
+  `renderGtrPickOverlay` (view/train.js). Salonní vůz s jediným vagonem k ponechání
+  rozhodne sám.
+- **Animace:** ukradený vagon (Panika, Osobní vůz) letí na stůl zloděje (`panic_sequence`
+  s `toBoard`), použitý vagon na rub balíčku vagonů; nové `gtr_deal` (Salonní vůz)
+  a `gtr_mail` (let Ragtimu), `discard_to_hand` pro Dobytčák.
+- **Kronika:** `gtr` s `act` `use`/`react`/`cattle`/`express`/`lounge`/`mail` → druh `play`.
+
 ---
 
 ## 9. Co plán vědomě nedělá
@@ -1240,11 +1275,10 @@ Babbit, Jimmy Texas, Manuelita, Sancho, Sgt. Blaze, Shade O'Connor, Zippy Roy).
 **Volitelně:** značka rozšíření `assets/card_marks/velka_vlakova_loupez.webp` (malá
 lokomotiva v pravém horním rohu hracích karet).
 
-**Stav dodávky (V2, 2026-12-22):** hotové všechny hrací karty, značka, lokomotiva (obě
-strany), 8 portrétů, všech 16 vagonů (Poštovní vůz leží jako `postovni_vagon`) a stanice
-`oathman`, `santa_fe`, `dodgeville`, `fort_woth`, `tombrock`, `virginian_city`, `callico`,
-`cripple_crack`, `deathwood`, `silverado`. **Chybí** 3 stanice (`boom_town`, `st_francis`,
-`yooma`) a oba ruby (vagon, stanice). Co chybí, má v `cards.vlakova_loupez.json` `art: null` a peče se jako štítek
+**Stav dodávky (V3, 2026-12-22):** hotové všechny hrací karty, značka, lokomotiva (obě
+strany), 8 portrétů, všech 16 vagonů (Poštovní vůz leží jako `postovni_vagon`) a všech
+13 stanic. Dodaná je i prázdná stanice `stations/empty_station.webp` (cedule bez nápisu)
+– zatím se nikde nepoužívá. **Chybí** rub vagonu. Co chybí, má v `cards.vlakova_loupez.json` `art: null` a peče se jako štítek
 (`buildGtrTextures`, view/train.js); po dodání souboru se jen doplní `art`. PNG se
 převádí `node tools/webp.js --quality=70 --replace`.
 

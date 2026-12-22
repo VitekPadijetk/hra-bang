@@ -412,6 +412,143 @@ function gtrBotTake(state, idx, beliefs) {
     return best;
 }
 
+// ── Velká vlaková loupež – použití vagonů ve vlastním tahu (V3) ──────────────
+// Návrhy pro decidePlay: [{ score, intent }]. Každý cíl se ověřuje gtrUseOk – tentýž
+// dotaz má server (gtrUseCar), takže bot nepošle akci, kterou by server mlčky odmítl.
+// Zavazadlový a Služební/Spací vůz drží bot hlavně na obranu.
+function gtrBotUses(state, idx, beliefs) {
+    const out = [];
+    const me = state.players[idx];
+    if (!me || !gtrPlayTurnOk(state, idx) || lawForcedCard(state, me, idx)) return out;
+    const act = (car, target) => ({ event: 'activate_green_card', payload: { playerIdx: idx, cardId: car.id, target } });
+    const hostile = (i) => hostilityOf(state, idx, i, beliefs) > ENEMY_EPS;
+    const friendly = (i) => i === idx || hostilityOf(state, idx, i, beliefs) < -ENEMY_EPS;
+    (me.board || []).forEach(car => {
+        if (!car || !car.railcar || !gtrUseOk(state, idx, car)) return;
+        switch (car.effect) {
+            case 'GTR_BAGGAGE': {
+                // Jako BANG! navíc, když má bot čím se bránit i bez něj (Vedle! v ruce).
+                const misses = (me.hand || []).filter(c => c && c.type === T.MISSED).length;
+                if (!misses) return;
+                const tgt = shootTargets(state, idx, beliefs)
+                    .find(e => gtrUseOk(state, idx, car, { targetIdx: e.idx, gtr: 'bang' }));
+                if (tgt) out.push({ score: 26, intent: act(car, { targetIdx: tgt.idx, gtr: 'bang' }) });
+                return;
+            }
+            case 'GTR_SLEEPER': {
+                // BANG! navíc za nejméně cennou modrou kartu (vlastní Vězení / Dynamit = zisk).
+                const pay = gtrBlueSources(state, idx, car.id)
+                    .map(c => ({ c, v: boardCardValue(c) })).sort((a, b) => a.v - b.v)[0];
+                if (!pay || pay.v > 1) return;
+                const tgt = shootTargets(state, idx, beliefs)
+                    .find(e => gtrUseOk(state, idx, car, { targetIdx: e.idx, gtrPay: pay.c.id }));
+                if (tgt) out.push({ score: 36 - pay.v * 4, intent: act(car, { targetIdx: tgt.idx, gtrPay: pay.c.id }) });
+                return;
+            }
+            case 'GTR_PASSENGER': {
+                const tgt = henryAwarePick(state, idx, rankEnemies(state, idx, beliefs, false),
+                    e => _hasWorthTaking(state.players[e.idx]));
+                if (!tgt) return;
+                const a = chooseTargetCardArea(state.players[tgt.idx], T.PANIC);
+                const target = { targetIdx: tgt.idx, area: a.area, boardIdx: a.cardIdx ?? 0 };
+                if (gtrUseOk(state, idx, car, target)) out.push({ score: 24, intent: act(car, target) });
+                return;
+            }
+            case 'GTR_COAL': {
+                // Odhodit se MUSÍ, je-li co: vybere se vagon, jehož ztráta bota nejmíň bolí
+                // (nepřítelův dobrý, vlastní Plošinový vůz…). Když by bolelo, nepoužije ho.
+                const tg = gtrCoalTargets(state, car.id);
+                if (!tg.length) { out.push({ score: 18, intent: act(car, null) }); return; }
+                let best = null;
+                tg.forEach(t => {
+                    const c = state.players[t.targetIdx].board[t.boardIdx];
+                    const v = boardCardValue(c);
+                    const harm = friendly(t.targetIdx) ? v : hostile(t.targetIdx) ? -v : 0;
+                    if (!best || harm < best.harm) best = { harm, t };
+                });
+                if (best && best.harm <= 0) out.push({ score: 22 - best.harm * 3, intent: act(car, best.t) });
+                return;
+            }
+            case 'GTR_CATTLE': out.push({ score: 20, intent: act(car, null) }); return;
+            case 'GTR_LOUNGE': out.push({ score: 22, intent: act(car, null) }); return;
+            case 'GTR_MAIL': out.push({ score: 50, intent: act(car, null) }); return;
+            case 'GTR_CIRCUS': {
+                let pos = 0, neg = 0;
+                state.players.forEach((p, i) => {
+                    if (i === idx || !isInPlay(p)) return;
+                    if (!((p.weapon && p.weapon.id !== -1) || (p.board || []).length)) return;
+                    if (hostile(i)) pos++; else if (friendly(i)) neg++;
+                });
+                if (pos >= 1 && pos > neg) out.push({ score: 24, intent: act(car, null) });
+                return;
+            }
+            case 'GTR_EXPRESS':
+                // Tah navíc za ruku: jen s prázdnou (nebo jednou kartou v) rukou – až když už
+                // není nic lepšího (nízké skóre, decidePlay vezme maximum).
+                if ((me.hand || []).length <= 1) out.push({ score: 6, intent: act(car, null) });
+                return;
+            default: return;
+        }
+    });
+    return out;
+}
+
+// Obrana vagonem (RESPOND): nejlevnější platba z gtrReactOptions, nebo null.
+function gtrBotReact(state, idx) {
+    const me = state.players[idx];
+    const opts = gtrReactOptions(state, idx);
+    if (!opts.length) return null;
+    const card = (id) => (me.weapon && me.weapon.id === id) ? me.weapon : (me.board || []).find(c => c && c.id === id);
+    const best = opts.map(o => ({ o, v: boardCardValue(card(o.payId)) })).sort((a, b) => a.v - b.v)[0];
+    return { event: 'respond_to_card', payload: { playerIdx: idx, cardIndex: null, boardCardId: best.o.payId,
+                                                  ...(best.o.via !== best.o.payId ? { gtrVia: best.o.via } : {}) } };
+}
+
+// Bot ve fázích vagonů (Dobytčák, Poštovní, Salonní vůz).
+function gtrBotPhase(state, idx, kind, beliefs) {
+    const me = state.players[idx];
+    if (kind === 'GTR_CATTLE') {
+        const ids = state.pendingGtrCattle.cards;
+        const pile = state.deck.discardPile || [];
+        const best = ids.map(id => pile.find(c => c && c.id === id)).filter(Boolean)
+            .sort((a, b) => keepScore(b) - keepScore(a))[0];
+        return { event: 'gtr_cattle', payload: { cardId: best ? best.id : ids[0] } };
+    }
+    if (kind === 'GTR_MAIL') {
+        const m = state.pendingGtrMail;
+        const cards = m.cards.map(id => me.hand.find(c => c && c.id === id)).filter(Boolean);
+        const worst = cards.sort((a, b) => keepScore(a) - keepScore(b))[0];
+        // Spojenci (nejvíc přátelský); když žádný není, komukoli ve hře.
+        const others = state.players.map((p, i) => i).filter(i => i !== idx && isInPlay(state.players[i]));
+        others.sort((a, b) => hostilityOf(state, idx, a, beliefs) - hostilityOf(state, idx, b, beliefs));
+        return { event: 'gtr_mail', payload: { cardId: worst ? worst.id : m.cards[0], toIdx: others[0] } };
+    }
+    if (kind === 'GTR_LOUNGE') {
+        const l = state.pendingGtrLounge;
+        const others = state.players.map((p, i) => i).filter(i => i !== idx && staysInPlay(state.players[i]));
+        let best = null;
+        const tryPick = (keepId, to) => {
+            if (!gtrLoungeOk(state, idx, keepId, to)) return;
+            const keep = l.cars.find(c => c.id === keepId);
+            const give = l.cars.find(c => c.id !== keepId);
+            let v = keep ? gtrCarValue(state, idx, keep, beliefs).value : 0;
+            if (give && to != null) {
+                // Plošinový vůz nepříteli, dobrý vagon spojenci.
+                const h = hostilityOf(state, idx, to, beliefs);
+                const gv = give.effect === 'GTR_LUMBER' ? -2 : 3;
+                v += h > ENEMY_EPS ? -gv : h < -ENEMY_EPS ? gv : 0;
+            }
+            if (!best || v > best.v) best = { v, keepId, to };
+        };
+        l.cars.concat([null]).forEach(k => {
+            others.forEach(to => tryPick(k ? k.id : null, to));
+            if (k) tryPick(k.id, null);
+        });
+        return best ? { event: 'gtr_lounge', payload: { keepId: best.keepId, toIdx: best.to } } : null;
+    }
+    return null;
+}
+
 // Údolí stínů – má aspoň jeden jiný hráč ve hře kartu v ruce? (Divoká banda a Poker
 // bez toho nic neudělají.)
 function _vosOthersHoldCards(state, myIndex) {
@@ -1836,6 +1973,8 @@ function decidePlay(state, myIndex, beliefs) {
     // ── Velká vlaková loupež – braní vagonu (V1) ────────────────────────────
     const _gtrTake = gtrBotTake(state, myIndex, beliefs);
     if (_gtrTake) consider(_gtrTake.score, { event: 'gtr_take', payload: _gtrTake.payload });
+    // …a použití vagonů „odhoď" / Spacího vozu (V3).
+    gtrBotUses(state, myIndex, beliefs).forEach(u => consider(u.score, u.intent));
 
     // ── Aktivace zelených karet už ležících na stole (z minulých tahů) ──────────
     // Laso (Fistful): karty na stole nemají efekt → server aktivaci odmítne (stall).
@@ -2275,6 +2414,9 @@ function _decideBotActionRun(state, myIndex, beliefs) {
                     && c._playedTurn !== state.turnId);
                 if (greenMiss) return { event: 'respond_to_card', payload: { playerIdx: myIndex, cardIndex: null, boardCardId: greenMiss.id } };
             }
+            // Velká vlaková loupež – vagon jako Vedle! / BANG! (Zavazadlový, Služební, Spací vůz).
+            const _gtrReact = gtrBotReact(state, myIndex);
+            if (_gtrReact) return _gtrReact;
             // Údolí stínů – Útěk proti bang-efektu na jediný cíl (až po obyčejném Vedle!:
             // Útěk je jediná karta, která uhne i Vězení nebo Panice).
             const escIdx = me.hand.findIndex(c => escapeRespondOk(state, myIndex, c));
@@ -2586,6 +2728,12 @@ function _decideBotActionRun(state, myIndex, beliefs) {
         // komukoli – předat ji musí.
         // Velká vlaková loupež – šance vzít vagon na konečné: stejný výběr jako ve fázi 2
         // (gtrBotTake, posun zdarma tu nejde), jinak se šance vzdá.
+        // Velká vlaková loupež – fáze vagonů (V3).
+        case 'GTR_CATTLE':
+        case 'GTR_MAIL':
+        case 'GTR_LOUNGE':
+            return gtrBotPhase(state, myIndex, pa.kind, beliefs);
+
         case 'GTR_EOTL_TAKE': {
             const tk = gtrBotTake(state, myIndex, beliefs);
             return tk ? { event: 'gtr_take', payload: tk.payload } : { event: 'gtr_eotl_pass', payload: {} };
@@ -2822,6 +2970,15 @@ function _decideBotActionRun(state, myIndex, beliefs) {
             const sel = state.pendingSelection;
             const target = state.players[sel.targetIdx];
             // High Noon – Daltonové: nevybírám soupeřovu kartu, ale odhazuju svou modrou.
+            // Velká vlaková loupež – Cirkusácký vagon: odhazuju vlastní kartu ve hře
+            // (jakoukoli, i zelenou), tu nejméně cennou.
+            if (sel.isGtrCircus) {
+                let pk = null, bv = Infinity;
+                (target.board || []).forEach((c, i) => { const v = boardCardValue(c); if (v < bv) { bv = v; pk = { area: 'board', cardIdx: i }; } });
+                if (target.weapon && target.weapon.id !== -1 && weaponValue(target.weapon) < bv) pk = { area: 'weapon', cardIdx: null };
+                pk = pk || { area: 'weapon', cardIdx: null };
+                return { event: 'select_target_card', payload: { attackerIdx: myIndex, targetIdx: sel.targetIdx, ...pk } };
+            }
             if (sel.isDaltons) {
                 const pick = daltonsDiscard(target);
                 return { event: 'select_target_card', payload: { attackerIdx: myIndex, targetIdx: sel.targetIdx, ...pick } };

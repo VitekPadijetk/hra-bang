@@ -177,6 +177,8 @@ function phaseActorBy(field, key = 'playerIdx') {
             if (state.pendingSelection?.isDaltons) return 'Daltonové – odhazuje modrou kartu';
             // Víc Vulture Samů si dělí karty vyřazeného hráče (viz logic/characters.js).
             if (state.pendingSelection?.isVultureSplit) return 'Vulture Sam – dělí karty vyřazeného';
+            // Velká vlaková loupež – Cirkusácký vagon: odhazuje vlastní kartu ve hře.
+            if (state.pendingSelection?.isGtrCircus) return 'Cirkusácký vagon – odhazuje kartu ve hře';
             return this.text;
         },
     });

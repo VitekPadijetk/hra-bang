@@ -424,6 +424,9 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
                 // podle něj odebere správnou kartu (u vlastní ruky je to vidět!) a rozehraje
                 // let z jejího místa – stejně jako Jesse Jones.
                 const victimHandBefore = (d.area === 'hand' && target) ? target.hand.map(c => c.id) : null;
+                // Velká vlaková loupež: ukradený vagon jde na stůl zloděje (toBoard), zničený
+                // pod balíček vagonů – v odhozu tedy navrchu NENÍ.
+                const stolenIsRail = d.area === 'board' && !!target?.board?.[d.cardIdx]?.railcar;
                 delete room._pendingPanicCard;
                 // Paniku/CB jsme na play_special dočasně vrátili do ruky útočníka (ať v ní
                 // zůstane vidět, než ji zvedne animace). Teď, když animaci pouštíme, ji z ruky
@@ -466,12 +469,15 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
                         { ...pending, area: d.area, boardIdx, stolenIndex, stolenCardId: ownerStolenId },
                         { ...pending, area: d.area, boardIdx, stolenIndex, stolenCardId: null });
                 } else {
+                    const atkBoard = gs.players[attackerIdx]?.board || [];
+                    const toBoard = isPanic && stolenIsRail && atkBoard.some(c => c.id === stolenCardId);
                     emitAnim(room, { ...pending, area: d.area, boardIdx, stolenCardId,
-                                     stolenIndex: d.area === 'hand' ? handSlotOf(stolenCardId) : null });
+                                     stolenIndex: d.area === 'hand' ? handSlotOf(stolenCardId) : null,
+                                     ...(toBoard ? { toBoard: true, toBoardIdx: atkBoard.length } : {}) });
                 }
                 // Cat Balou: ukradená karta právě skončila navrchu odhozu – taky ji
                 // podržíme, ať se u diváků neobjeví dřív, než ji tam doveze animace.
-                if (!isPanic) {
+                if (!isPanic && !stolenIsRail) {
                     const top = gs.deck.discardTop();
                     if (top) { gs.deck.takeFromDiscard(top.id); held.push(top); }
                 }
@@ -492,7 +498,8 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
             const sel = gs.pendingSelection;
             // Daltonové (High Noon) letí do odhozu úplně stejně jako Rvačka – jen si kartu
             // vybírá její vlastník sám (attacker === target) a nikdy to není karta z ruky.
-            const isBrawl = sel?.isBrawl || sel?.isDaltons;
+            // Velká vlaková loupež – Cirkusácký vagon: odhazuje majitel sám, jako u Daltonů.
+            const isBrawl = sel?.isBrawl || sel?.isDaltons || sel?.isGtrCircus;
             const victimIdx = sel?.targetIdx;
             const victim = gs.players[victimIdx];
             // Dělení karet mrtvého mezi víc Vulture Samů: vzatá karta letí od mrtvého do
@@ -503,7 +510,7 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
             // Lee Van Kliffem, nebo zahraný Láhví / Komplicem (Zlatá horečka). Letí tedy jen
             // to, co se opravdu hýbe – ukradená karta k útočníkovi (stejně jako u dělení
             // mezi Vulture Samy), zničená do odhozu (stejně jako u Rvačky).
-            const isPlainSel = !!sel && !sel.isBrawl && !sel.isDaltons && !isVultureSplit;
+            const isPlainSel = !!sel && !sel.isBrawl && !sel.isDaltons && !sel.isGtrCircus && !isVultureSplit;
             const isPlainSteal = isPlainSel && sel.sourceCardType === 'Panika!';
             const isPlainDiscard = isPlainSel && sel.sourceCardType === 'Cat Balou';
             let vsCardId = null, vsVisBoardIdx = null;
@@ -604,8 +611,10 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
                 const respPlayer = gs.players[d.playerIdx];
                 if (d.boardCardId != null) {
                     // Zelená Vedle!-karta ze stolu (Železný plát/Stetson/Sombrero/Bible).
+                    // (Velká vlaková loupež: i zbraň, kterou odhazuje Služební / Spací vůz.)
                     const bi = respPlayer?.board.findIndex(c => c.id === d.boardCardId) ?? -1;
-                    const visBoardIdx = 1 + (bi >= 0 ? bi : 0);
+                    const isWeap = bi === -1 && respPlayer?.weapon?.id === d.boardCardId;
+                    const visBoardIdx = isWeap ? 0 : 1 + (bi >= 0 ? bi : 0);
                     emitAnim(room, { type: 'board_to_discard', fromPlayerIdx: d.playerIdx, cardId: d.boardCardId, boardIdx: visBoardIdx });
                 } else {
                     const card = respPlayer?.hand[d.cardIndex];
@@ -620,7 +629,8 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
                 const _adR = (d.up || (Array.isArray(d.pay) && d.pay.length))
                     ? { up: d.up || 0, pay: Array.isArray(d.pay) ? d.pay : [] } : null;
                 const _adBeforeR = adSnapshot(gs);
-                gs.handleResponse(d.playerIdx, d.cardIndex, d.boardCardId ?? null, _adR);
+                gs.handleResponse(d.playerIdx, d.cardIndex, d.boardCardId ?? null, _adR,
+                                  Number.isInteger(d.gtrVia) ? d.gtrVia : null);
                 adDepleted(gs, _adBeforeR).forEach(x => emitAnim(room, { type: 'board_to_discard',
                     fromPlayerIdx: x.playerIdx, cardId: x.cardId, boardIdx: x.boardIdx }));
                 // Fistful – Odražená střela: obrana kartou střelu odrazí, takže tudy
@@ -684,7 +694,10 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
             if (bi === -1) { broadcastRoom(room); return; }
             const card = player.board[bi];
             const greenVisIdx = 1 + bi;
-            const eff = card.activate;
+            // Velká vlaková loupež: vagon „odhoď" napodobuje Krytý vůz / Kankán (Osobní vůz,
+            // Zavazadlový jako Panika / Cat Balou, Vagon s uhlím) – stejné animace.
+            const isRail = !!card.railcar;
+            const eff = isRail ? gtrGreenActivate(card, d.target || null) : card.activate;
             const isSteal = eff === 'steal_any', isDiscard = eff === 'discard_any';
             const target = d.target || null;
 
@@ -706,17 +719,29 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
             const useSeq = (isSteal || isDiscard) && !!target;
             const emitGreenToDiscard = () => emitAnim(room,
                 { type: 'board_to_discard', fromPlayerIdx: playerIdx, cardId: card.id, boardIdx: greenVisIdx });
-            if (!useSeq) emitGreenToDiscard();
+            // Vagon: odlet až podle výsledku (Spací vůz je trvalý, odmítnuté použití nic).
+            if (!useSeq && !isRail) emitGreenToDiscard();
             // Stav před aktivací: podle toho poznáme, jestli se efekt vůbec provedl (Apache Kid
             // je imunní vůči károvému Krytému vozu/Kankánu → karta se odhodí naprázdno, nic se
             // nevezme/neodhodí → nesmí se pak přehrát animace brané/odhozené karty).
             const stealHandBefore = gs.players[playerIdx].hand.length;
+            const stealBoardBefore = gs.players[playerIdx].board.length;
             const discardBefore = gs.deck._discardPile.length;
+            // Vagon: zda cílová karta zmizela, se pozná u cíle (vagon do odhozu nejde).
+            const vCount = (pl) => pl ? pl.hand.length + (pl.board || []).length + (pl.weapon && pl.weapon.id !== -1 ? 1 : 0) : 0;
+            const victimCountBefore = (useSeq && target) ? vCount(gs.players[target.targetIdx]) : 0;
+            const victimIsRail = !!(useSeq && target && target.area === 'board' &&
+                gs.players[target.targetIdx]?.board?.[target.boardIdx]?.railcar);
             // Krádež/odhoz z ruky (Krytý vůz/Kankán): pořadí ruky oběti PŘED aktivací → slot
             // vzaté karty (klient podle něj zvedne SPRÁVNOU kartu z vějíře).
             const victimHandIds = (useSeq && target?.area === 'hand')
                 ? (gs.players[target.targetIdx]?.hand || []).map(c => c.id) : null;
             gs.activateGreenCard(playerIdx, d.cardId, target);
+            if (isRail) {
+                const stillThere = gs.players[playerIdx].board.some(c => c.id === card.id);
+                if (stillThere && card.effect !== 'GTR_SLEEPER') { broadcastRoom(room); return; }
+                if (!useSeq && !stillThere) emitGreenToDiscard();
+            }
             // Cílená zelená karta (bang-efekt / krádež / odhoz) → ledger chování (dedukce rolí).
             // Střelba/odhoz na sebe se do ledgeru nepočítá (není to nepřátelský akt).
             if (target && target.targetIdx != null && target.targetIdx !== playerIdx) {
@@ -731,6 +756,17 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
                 for (const id of holdIds) { const c = gs.deck.takeFromDiscard(id); if (c) held.push(c); }
                 setTimeout(() => { held.forEach(c => gs.deck.discard(c)); broadcastRoom(room); }, ms);
             };
+            if (isSteal && isRail && useSeq && victimIsRail) {
+                // Vagon ukradený vagonem: jde na stůl zloděje (toBoard), nikdy do ruky.
+                const atkBoard = gs.players[playerIdx].board;
+                if (!atkBoard.some(c => c.id === victimPublicId)) { emitGreenToDiscard(); broadcastRoomDelayed(room, 500); return; }
+                emitAnim(room, { type: 'panic_sequence', attackerIdx: playerIdx, targetIdx: target.targetIdx,
+                                 cardId: card.id, fromBoardIdx: greenVisIdx, area: target.area,
+                                 boardIdx: victimVisIdx, stolenCardId: victimPublicId, stolenIndex: null,
+                                 toBoard: true, toBoardIdx: atkBoard.length });
+                broadcastRoomDelayed(room, 620);
+                return;
+            }
             if (isSteal) {
                 const atkHand = gs.players[playerIdx].hand;
                 if (!useSeq || atkHand.length <= stealHandBefore) {   // nic neukradeno (Apache) → jen odlet zelené
@@ -751,7 +787,10 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
             }
             if (isDiscard) {
                 // > discardBefore + 1 = kromě zelené karty se odhodila i cílová (efekt proběhl).
-                const hit = gs.deck._discardPile.length > discardBefore + 1;
+                const selfT = target && target.targetIdx === playerIdx;
+                const hit = isRail
+                    ? (victimCountBefore - vCount(gs.players[target.targetIdx])) >= (selfT ? 2 : 1)
+                    : gs.deck._discardPile.length > discardBefore + 1;
                 if (!useSeq || !hit) {
                     if (useSeq) emitGreenToDiscard();
                     broadcastRoomDelayed(room, 500);
@@ -759,7 +798,7 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
                 }
                 // Zničená karta leží navrchu odhozu = je veřejná (i ta z ruky), takže se za
                 // letu smí odhalit rub→líc přesně jako u Cat Balou.
-                const top = gs.deck.discardTop();
+                const top = victimIsRail ? null : gs.deck.discardTop();
                 const stolenCardId = target.area === 'hand' ? (top?.id ?? null) : victimPublicId;
                 const vsi = victimHandIds && top ? victimHandIds.indexOf(top.id) : -1;
                 emitAnim(room, { type: 'catbalou_sequence', attackerIdx: playerIdx, targetIdx: target.targetIdx,
@@ -1675,6 +1714,44 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
             if (gs.phase === 'STORE') {
                 const t = ctx.storeCinematicMs?.(gs);
                 room._storeShuffleUntil = t?.shuffleEnd > 0 ? Date.now() + t.shuffleEnd : 0;
+            }
+            handleReshuffleAndBroadcast(room, gs);
+        });
+    });
+
+    // Velká vlaková loupež (V3) – fáze vagonů. Animace (karta z odhozu, rozdání vagonů,
+    // předání karty) zapíšou pravidla do `_gtrAnim`, pošle je hák před stavem.
+    // Dobytčák: 1 ze 3 vrchních karet odhozu do ruky.
+    on('gtr_cattle', (d) => {
+        withRoom((room, p, gs) => {
+            const idx = gs.pendingGtrCattle?.playerIdx;
+            if (idx == null) return;
+            gs.gtrCattlePick(idx, d && d.cardId);
+            handleReshuffleAndBroadcast(room, gs);
+        });
+    });
+    // Poštovní vůz: komu dát kterou z líznutých karet.
+    on('gtr_mail', (d) => {
+        withRoom((room, p, gs) => {
+            const idx = gs.pendingGtrMail?.playerIdx;
+            if (idx == null) return;
+            const to = d && Number.isInteger(d.toIdx) ? d.toIdx : null;
+            if (gs.gtrMailGive(idx, d && d.cardId, to) && to != null) {
+                ctx.recordBehavior?.(room, { actorIdx: idx, targetIdx: to, kind: 'support' });
+            }
+            handleReshuffleAndBroadcast(room, gs);
+        });
+    });
+    // Salonní vůz: který vagon si hráč nechá a komu dá druhý.
+    on('gtr_lounge', (d) => {
+        withRoom((room, p, gs) => {
+            const idx = gs.pendingGtrLounge?.playerIdx;
+            if (idx == null) return;
+            const to = d && Number.isInteger(d.toIdx) ? d.toIdx : null;
+            const give = (gs.pendingGtrLounge.cars || []).find(c => c.id !== (d && d.keepId));
+            if (gs.gtrLoungePick(idx, d && d.keepId, to) && give && to != null) {
+                const kind = give.effect === 'GTR_LUMBER' ? 'hostile' : 'support';
+                ctx.recordBehavior?.(room, { actorIdx: idx, targetIdx: to, kind });
             }
             handleReshuffleAndBroadcast(room, gs);
         });

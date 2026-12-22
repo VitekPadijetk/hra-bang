@@ -465,7 +465,9 @@ test('Duch pod Právem západu: vynucený BANG! bez jiného cíle ho v tahu nedr
 // Blockem (F7 – výběr, který už jednou prošel _enterTargetSelection, se jen obnoví).
 test('SELECTING_TARGET_CARD zakládá jen _enterTargetSelection (+ hromadné výběry)', () => {
     const ALLOWED = new Set(['_enterTargetSelection', '_evadeContinue', '_henryResume',
-                             '_advanceBrawl', '_nextVultureSplitPick', '_advanceDaltons']);
+                             '_advanceBrawl', '_nextVultureSplitPick', '_advanceDaltons',
+                             // Velká vlaková loupež – Cirkusácký vagon (hromadný výběr jako Daltonové).
+                             '_gtrCircusNext']);
     const dir = path.join(__dirname, '..', 'logic');
     const files = fs.readdirSync(dir).filter(f => f.endsWith('.js')).map(f => path.join(dir, f));
     files.push(path.join(__dirname, '..', 'logic.js'));

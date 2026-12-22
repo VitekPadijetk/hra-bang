@@ -53,7 +53,13 @@ const TrainRobberyMixin = {
         this.pendingGtrEotl = null;
         this._gtrIronhorse = null;
         this._gtrDeferWin = false;
-        const on = options.expansions && options.expansions.vlakova_loupez;
+        this.pendingGtrCattle = null;
+        this.pendingGtrMail = null;
+        this.pendingGtrLounge = null;
+        this._gtrCircus = null;
+        this._gtrExpressIdx = null;
+        this._gtrExpressDone = false;
+        const on =options.expansions && options.expansions.vlakova_loupez;
         const data = this.gtrData;
         if (!on || !data || !Array.isArray(data.stations) || !Array.isArray(data.railcars)) return;
 
@@ -516,6 +522,296 @@ const TrainRobberyMixin = {
     // `opts.placeOn`). Neplatná volba kartu odmítne (zůstane v ruce).
     _gtrPlayWater(opts = {}) {
         return this.takeRailcar(this.currentPlayerIndex, { mode: 'water', carIdx: opts.gtrCar, placeOn: opts.placeOn });
+    },
+
+    // ── Použití vagonů „odhoď" (V3, §2.10) ──────────────────────────────────────
+    // Jde stejnou cestou jako zelené karty (activateGreenCard → sem): vagon se odhodí
+    // (pod balíček vagonů – Deck.discard to udělá sám a vlak se hned doplní) a spustí
+    // efekt. Ověřuje gtrUseOk (tentýž dotaz má klient i bot). Vrací true, když se použil.
+    gtrUseCar(playerIdx, cardId, target = null) {
+        const p = this.players[playerIdx];
+        if (!p) return false;
+        const bi = p.board.findIndex(c => c && c.id === cardId);
+        if (bi === -1) return false;
+        const car = p.board[bi];
+        const eff = car.effect;
+        const needT = eff === 'GTR_BAGGAGE' || eff === 'GTR_SLEEPER' || eff === 'GTR_PASSENGER' ||
+            (eff === 'GTR_COAL' && gtrCoalTargets(this, car.id).length > 0);
+        const t = needT ? target : null;
+        if (needT && !(t && Number.isInteger(t.targetIdx))) return false;
+        if (!gtrUseOk(this, playerIdx, car, t)) return false;
+        // Fistful – Právo západu: dokud drží vynucenou kartu, nesmí nic jiného – a to, co
+        // vagon přinese do ruky, by mohlo povinnost zrušit.
+        if (this._lawForced(playerIdx) || this._lawLocked(playerIdx, null, { draws: gtrUseDraws(car) })) return false;
+        const mode = eff === 'GTR_BAGGAGE' ? (t.gtr || 'bang') : null;
+        // Cíl na VLASTNÍM stole: odhozením vagonu se posunou indexy → cíl podle ID.
+        const selfPickId = (t && t.targetIdx === playerIdx && t.area === 'board')
+            ? (p.board[t.boardIdx] || {}).id : null;
+
+        // 1. Spací vůz platí jinou modrou kartou (zbraň / stůl).
+        if (eff === 'GTR_SLEEPER') {
+            p._gtrSleeperTurn = this.turnId;
+            this._gtrDiscardOwn(playerIdx, t.gtrPay);
+        }
+        // 2. Vagon „odhoď" pod balíček vagonů (Deck.discard ho přesměruje, vlak se doplní).
+        // Spací vůz je trvalý – odhazuje se jiná karta.
+        if (eff !== 'GTR_SLEEPER') {
+            p.board.splice(p.board.indexOf(car), 1);
+            this.deck.discard(car);
+        }
+        this.logEvent('gtr', { act: 'use', who: p.name, wi: playerIdx, card: car.name,
+                               ...(mode ? { mode } : {}),
+                               ...(t && t.targetIdx != null ? { target: this.players[t.targetIdx]?.name, ti: t.targetIdx } : {}) });
+        const pickBoard = selfPickId != null ? p.board.findIndex(c => c.id === selfPickId)
+                                                : (t ? t.boardIdx : null);
+
+        // 3. Efekt.
+        if ((eff === 'GTR_BAGGAGE' && mode === 'bang') || eff === 'GTR_SLEEPER') {
+            // „Toto se považuje za použití karty BANG!" (Zavazadlový) / „…jako BANG!
+            // navíc" (Spací). Do limitu se nepočítá; Slab the Killer chce 2× Vedle!.
+            // Kartou BANG! to ale není (Soukromý vagon se ptá jen playBang, R13).
+            p.stats.bangsFired++;
+            this.currentAttacker = playerIdx;
+            this._beginBangResolution(playerIdx, t.targetIdx, false, car.name);
+            this._processSpecialQueue();
+            return true;
+        }
+        if (eff === 'GTR_BAGGAGE' || eff === 'GTR_PASSENGER') {
+            // Zavazadlový vůz jako Panika (vzdálenost 1) / Cat Balou: je to použití té
+            // karty, takže se jí cíl smí vyhnout (Útěk, Mick). Osobní vůz je vagon –
+            // okno úniku se neotevře (R10) a vzdálenost se nepočítá.
+            const steal = eff === 'GTR_PASSENGER' || mode === 'panic';
+            this.checkSuzyLafayette(p);
+            this._enterTargetSelection({
+                attackerIdx: playerIdx, targetIdx: t.targetIdx,
+                sourceCardType: steal ? CardType.PANIC : CardType.CAT_BALOU,
+                ...(mode === 'panic' ? {} : { ignoreDistance: true }),
+            }, { ...(eff === 'GTR_BAGGAGE' ? { evade: car.name } : {}),
+                 pick: { area: t.area, boardIdx: pickBoard } });
+            return true;
+        }
+        if (eff === 'GTR_COAL') {
+            // „Dober si 1 kartu a odhoď 1 kartu vagonu vyloženou před libovolným hráčem."
+            // Líznutí jednotně frontou (UHYB_DRAW), odhoz výběrem karty (jen vagon).
+            this.specialActionQueue.push({ type: 'UHYB_DRAW', playerIdx });
+            if (t) {
+                this._enterTargetSelection({
+                    attackerIdx: playerIdx, targetIdx: t.targetIdx, sourceCardType: CardType.CAT_BALOU,
+                    ignoreDistance: true, gtrRailOnly: true,
+                }, { pick: { area: 'board', boardIdx: pickBoard } });
+                return true;
+            }
+            this.phase = 'PLAY';
+            this._processSpecialQueue();
+            return true;
+        }
+        if (eff === 'GTR_CATTLE') return this._gtrCattleStart(playerIdx);
+        if (eff === 'GTR_CIRCUS') return this._gtrCircusStart(playerIdx);
+        if (eff === 'GTR_EXPRESS') return this._gtrExpressStart(playerIdx);
+        if (eff === 'GTR_LOUNGE') return this._gtrLoungeStart(playerIdx);
+        if (eff === 'GTR_MAIL') return this._gtrMailStart(playerIdx);
+        this.phase = 'PLAY';
+        this._processSpecialQueue();
+        return true;
+    },
+
+    // Odhodí vlastní kartu ve hře podle ID (zbraň nebo stůl) – platba Spacího / Služebního
+    // vozu. Vrací kartu, nebo null.
+    _gtrDiscardOwn(playerIdx, cardId) {
+        const p = this.players[playerIdx];
+        let card = null;
+        if (p.weapon && p.weapon.id === cardId && cardId !== -1) {
+            card = p.weapon;
+            p.weapon = { id: -1, name: "Colt .45", type: CardType.WEAPON, props: { range: 1 } };
+            this._gtrAnimPush({ type: 'board_to_discard', fromPlayerIdx: playerIdx, cardId: card.id, boardIdx: 0 });
+        } else {
+            const bi = p.board.findIndex(c => c && c.id === cardId);
+            if (bi === -1) return null;
+            card = p.board.splice(bi, 1)[0];
+            this._gtrAnimPush({ type: 'board_to_discard', fromPlayerIdx: playerIdx, cardId: card.id, boardIdx: 1 + bi });
+        }
+        this.deck.discard(card);
+        return card;
+    },
+
+    // Obrana vagonem doběhla (handleResponse): Spací vůz je jednou za tah, log.
+    _gtrReacted(playerIdx, card, via) {
+        const p = this.players[playerIdx];
+        const viaCar = via != null ? (p.board.find(c => c && c.id === via) || null) : card;
+        if (viaCar && viaCar.effect === 'GTR_SLEEPER') p._gtrSleeperTurn = this.turnId;
+        this.logEvent('gtr', { act: 'react', who: p.name, wi: playerIdx, card: card.name,
+                               ...(viaCar && viaCar !== card ? { via: viaCar.name } : {}) });
+    },
+
+    // ── Dobytčák ──────────────────────────────────────────────────────────────
+    _gtrCattleStart(playerIdx) {
+        const ids = this.deck.discardTopN(3).map(c => c.id);
+        if (!ids.length) { this.phase = 'PLAY'; this._processSpecialQueue(); return true; }
+        this.pendingGtrCattle = { playerIdx, cards: ids };
+        this.phase = 'GTR_CATTLE';
+        return true;
+    },
+
+    // Akce gtr_cattle { cardId }: vybraná karta z odhozu do ruky.
+    gtrCattlePick(playerIdx, cardId) {
+        if (!gtrCattlePhase(this, playerIdx)) return false;
+        const pc = this.pendingGtrCattle;
+        if (!pc.cards.includes(cardId)) return false;
+        const card = this.deck.takeFromDiscard(cardId);
+        if (!card) return false;
+        const p = this.players[playerIdx];
+        p.hand.push(card);
+        this.pendingGtrCattle = null;
+        this.logEvent('gtr', { act: 'cattle', who: p.name, wi: playerIdx, card: card.name });
+        this._gtrAnimPush({ type: 'discard_to_hand', toPlayerIdx: playerIdx, cardId: card.id });
+        this.phase = 'PLAY';
+        this._processSpecialQueue();
+        return true;
+    },
+
+    // ── Cirkusácký vagon ────────────────────────────────────────────────────────
+    // „Všichni ostatní hráči musí odhodit 1 kartu, kterou mají před sebou ve hře." Po
+    // směru od souseda vlevo, každý si kartu vybírá SÁM (výběr jako u Daltonů: attacker
+    // = target). Kdo kartu ve hře nemá, přeskočí se. Henry Block ani Odškodnění se
+    // nespouští – odhazuje majitel sám.
+    _gtrCircusStart(playerIdx) {
+        const n = this.players.length;
+        const queue = [];
+        for (let k = 1; k < n; k++) queue.push((playerIdx + k) % n);
+        this._gtrCircus = { byIdx: playerIdx, queue };
+        this._gtrCircusNext();
+        return true;
+    },
+
+    _gtrCircusNext() {
+        const c = this._gtrCircus;
+        while (c && c.queue.length) {
+            const i = c.queue.shift();
+            const v = this.players[i];
+            if (!isInPlay(v)) continue;
+            const hasInPlay = (v.weapon && v.weapon.id !== -1) || (v.board || []).length > 0;
+            if (!hasInPlay) continue;
+            this.pendingSelection = { attackerIdx: i, targetIdx: i, sourceCardType: CardType.CAT_BALOU,
+                                      ignoreDistance: true, isGtrCircus: true };
+            this.phase = 'SELECTING_TARGET_CARD';
+            return true;
+        }
+        this._gtrCircus = null;
+        this.pendingSelection = null;
+        this.phase = 'PLAY';
+        this._processSpecialQueue();
+        return false;
+    },
+
+    // ── Expresní vůz ────────────────────────────────────────────────────────────
+    // „Tvůj tah okamžitě končí. Odhoď všechny karty z ruky a poté odehraj další svůj
+    // tah." Konec tahu jde obvyklou cestou (tryEndTurn → nextTurn: Zuzana, Vendeta…)
+    // a tah navíc dá brána `_gtrExpressCheck` v nextTurn (vzor Vendety: bez posunu vlaku
+    // a odkrytí události, R3).
+    _gtrExpressStart(playerIdx) {
+        const p = this.players[playerIdx];
+        const hand = p.hand.splice(0);
+        hand.forEach(c => this._gtrAnimPush({ type: 'hand_to_discard', fromPlayerIdx: playerIdx, cardId: c.id }));
+        this.deck.discard(...hand);
+        p.stats.cardsDiscarded += hand.length;
+        this._gtrExpressIdx = playerIdx;
+        this.logEvent('gtr', { act: 'express', who: p.name, wi: playerIdx, discarded: hand.length });
+        this.phase = 'PLAY';
+        // Fronta (Suzy s prázdnou rukou) by si v tahu, který právě končí, nelízla – pravidlo
+        // tah ukončuje hned, takže se jí zbavíme (prázdná ruka je tu cílem efektu).
+        this.specialActionQueue = this.specialActionQueue.filter(a => !(a.type === 'SUZY_DRAW' && a.playerIdx === playerIdx));
+        this.tryEndTurn();
+        return true;
+    },
+
+    // Brána v nextTurn (za Vendetou, Zlatou horečkou a Donem Bellem): tah navíc.
+    _gtrExpressCheck() {
+        const i = this._gtrExpressIdx;
+        if (i == null) return false;
+        this._gtrExpressIdx = null;
+        if (this.winner || i !== this.currentPlayerIndex || !isInPlay(this.players[i])) return false;
+        this._gtrExpressDone = true;
+        this._vendettaExtraTurn('Expresní vůz');
+        return true;
+    },
+
+    // ── Salonní vůz ─────────────────────────────────────────────────────────────
+    // „Dober si 2 karty vagonů (z balíčku, ne z vlaku). Jednu vylož před sebe a druhou
+    // před jiného hráče." Do limitu braní se nepočítá. Dokud hráč nerozhodne, leží
+    // vagony v `pendingGtrLounge.cars` (veřejné – stejně jdou lícem na stůl).
+    _gtrLoungeStart(playerIdx) {
+        const cars = [];
+        for (let k = 0; k < 2; k++) { const c = this.deck.drawRailcar(); if (c) cars.push(c); }
+        if (!cars.length) { this.phase = 'PLAY'; this._processSpecialQueue(); return true; }
+        this.pendingGtrLounge = { playerIdx, cars };
+        this.phase = 'GTR_LOUNGE';
+        // Jediný vagon, který si hráč smí nechat → bez otázky.
+        const me = this.players[playerIdx];
+        if (cars.length === 1 && !(cars[0].notSheriff && me.role === 'Sheriff')) {
+            this.gtrLoungePick(playerIdx, cars[0].id, null);
+        }
+        return true;
+    },
+
+    // Akce gtr_lounge { keepId, toIdx }.
+    gtrLoungePick(playerIdx, keepId, toIdx) {
+        if (!gtrLoungeOk(this, playerIdx, keepId, toIdx)) return false;
+        const cars = this.pendingGtrLounge.cars;
+        this.pendingGtrLounge = null;
+        const p = this.players[playerIdx];
+        const place = (car, i) => {
+            const q = this.players[i];
+            q.board.push(car);
+            this._gtrAnimPush({ type: 'gtr_deal', carId: car.id, toIdx: i, boardIdx: q.board.length });
+        };
+        const keep = cars.find(c => c.id === keepId) || null;
+        if (keep) place(keep, playerIdx);
+        cars.filter(c => c !== keep).forEach(c => place(c, toIdx));
+        this.logEvent('gtr', { act: 'lounge', who: p.name, wi: playerIdx, keep: keep ? keep.name : null,
+                               ...(cars.length > (keep ? 1 : 0) ? { to: this.players[toIdx]?.name, ti: toIdx,
+                                   gave: cars.filter(c => c !== keep).map(c => c.name) } : {}) });
+        this.phase = 'PLAY';
+        this._processSpecialQueue();
+        return true;
+    },
+
+    // ── Poštovní vůz ────────────────────────────────────────────────────────────
+    // „Dober si 3 karty a 1 z nich dej hráči podle své volby." Líže se jednotně (fáze
+    // DRAW, `gtrMail` – ID karet v ruce před lízáním), pak fáze GTR_MAIL.
+    _gtrMailStart(playerIdx) {
+        const p = this.players[playerIdx];
+        this._setDrawPhase({ active: true, playerIdx, cardsNeeded: 3, cardsDrawn: 0, options: ['deck'],
+                             isStartOfTurn: false, gtrMail: { before: p.hand.map(c => c.id) } });
+        this.phase = 'DRAW';
+        return true;
+    },
+
+    // Z _finishDraw: líznuté karty → výběr, komu kterou dát. Vrací true, když se čeká.
+    _gtrMailAfterDraw(playerIdx, mail) {
+        const p = this.players[playerIdx];
+        if (!p || !isInPlay(p)) return false;
+        const before = new Set((mail && mail.before) || []);
+        const drawn = p.hand.filter(c => c && !before.has(c.id)).map(c => c.id);
+        if (!drawn.length || !this.players.some((q, i) => i !== playerIdx && isInPlay(q))) return false;
+        this.pendingGtrMail = { playerIdx, cards: drawn };
+        this.phase = 'GTR_MAIL';
+        return true;
+    },
+
+    // Akce gtr_mail { cardId, toIdx }.
+    gtrMailGive(playerIdx, cardId, toIdx) {
+        if (!gtrMailOk(this, playerIdx, cardId, toIdx)) return false;
+        const p = this.players[playerIdx];
+        const hi = p.hand.findIndex(c => c && c.id === cardId);
+        const card = p.hand.splice(hi, 1)[0];
+        this.players[toIdx].hand.push(card);
+        this.pendingGtrMail = null;
+        this.logEvent('gtr', { act: 'mail', who: p.name, wi: playerIdx, to: this.players[toIdx].name, ti: toIdx });
+        this._gtrAnimPush({ type: 'gtr_mail', fromIdx: playerIdx, toIdx, cardId: card.id, fromSlot: hi });
+        this.checkSuzyLafayette(p);
+        this.phase = 'PLAY';
+        this._finishDrawTail(false, null);
+        return true;
     },
 
     // „Zamíchejte všechny karty stanic (ve hře i v balíčku) a vytvořte novou řadu stanic.

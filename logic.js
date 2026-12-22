@@ -706,6 +706,9 @@ class GameState {
         // káro, hraje tah navíc." Poslední z gatů, které umí tah prodloužit – a stejně
         // jako Vendeta si příznak nastaví hned, takže se smyčka udělat nedá.
         if (this._donBellCheck()) return;
+        // Velká vlaková loupež – Expresní vůz: „tvůj tah okamžitě končí… a poté odehraj další
+        // svůj tah". Tah skončil (Zuzana i Vendeta proběhly), tah navíc jako u Vendety.
+        if (this._gtrExpressCheck && this._gtrExpressCheck()) return;
         // High Noon – Město duchů: končí-li právě tah ducha, odejde ze hry ještě předtím,
         // než se posune tah (odloží karty, spustí Grega Diggera/Herba Huntera). Když se
         // tím naplní fronta odložených akcí, posune tah až _resumeAfterSpecial.
@@ -761,6 +764,9 @@ class GameState {
         this._extraTurn = false;
         // Zlatá horečka – Don Bell: totéž („na konci tahu navíc už neotáčí znovu").
         this._donBellDone = false;
+        // Velká vlaková loupež – Expresní vůz: tah navíc jen jednou (patří jednomu hráči).
+        this._gtrExpressDone = false;
+        this._gtrExpressIdx = null;
         // Divoký západ – Madam Zuzana: totéž pro její penalizaci (jen jednou za tah)
         // a pro počítadlo zahraných karet, které patří vždy jednomu tahu jednoho hráče.
         this._zuzanaDone = false;

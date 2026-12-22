@@ -46,6 +46,8 @@ const SEAT_KEYS = new Set([
     // Ozbrojení a nebezpeční – okno Stepního běžce (`pendingAdRedraw`): kdo snímal
     // (majitel karty je `ownerIdx`).
     'checkerIdx',
+    // Velká vlaková loupež – Expresní vůz: komu patří tah navíc (do příštího nextTurn).
+    '_gtrExpressIdx',
 ]);
 // Klíč, jehož hodnota je POLE sedadel (fronty, pořadí, seznamy):
 const SEAT_LIST_KEYS = new Set([

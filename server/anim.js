@@ -758,6 +758,12 @@ module.exports = function installAnimService(ctx) {
         list.forEach(a => {
             const ms = gtrAnimMs(a);
             if (a.type === 'gtr_advance' && !ms) return;   // posun o nula sloupců
+            // Poštovní vůz: kartu z ruky do ruky vidí jen dárce a obdarovaný.
+            if (a.type === 'gtr_mail') {
+                emitAnimPrivate(room, [a.fromIdx, a.toIdx], a, { ...a, cardId: null });
+                hold += ms;
+                return;
+            }
             emitAnim(room, a);
             hold += ms;
         });

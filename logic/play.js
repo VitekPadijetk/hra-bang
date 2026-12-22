@@ -674,6 +674,11 @@ const PlayMixin = {
         if (sel.ignoreDistance && sel.attackerIdx === sel.targetIdx && targetCardArea === 'hand') return;
         // Ozbrojení a nebezpeční – Bič a Squaw: „má vliv pouze na karty ve hře".
         if (sel.adNoHand && targetCardArea === 'hand') return;
+        // Velká vlaková loupež – Cirkusácký vagon odhazuje kartu ve hře (ne z ruky), Vagon
+        // s uhlím jen vagon.
+        if (sel.isGtrCircus && targetCardArea === 'hand') return;
+        if (sel.gtrRailOnly && !(targetCardArea === 'board' &&
+            (this.players[sel.targetIdx]?.board || [])[targetCardIdx]?.railcar)) return;
 
         const attacker = this.players[sel.attackerIdx];
         const target = this.players[sel.targetIdx];
@@ -695,7 +700,7 @@ const PlayMixin = {
         // doběhne – a jen když zloděj přežil. Daltonové (odhazuje sám Henry) a dělení mezi
         // Vulture Samy (Henry je mrtvý) se to netýká. Bez karty, kterou by šlo vzít, se
         // nestřílí. Rvačka spouští Henryho jednou za jeho kartu – každý cíl je vlastní výběr.
-        if (!sel.isDaltons && !sel.isVultureSplit) {
+        if (!sel.isDaltons && !sel.isVultureSplit && !sel.isGtrCircus) {
             const tc = targetCardArea === 'hand' ? (target.hand.length ? target.hand[0] : null)
                      : targetCardArea === 'weapon' ? (target.weapon && target.weapon.id !== -1 ? target.weapon : null)
                      : (target.board[targetCardIdx] || null);
@@ -742,6 +747,7 @@ const PlayMixin = {
         const wasBrawl = sel.isBrawl;
         const wasVultureSplit = sel.isVultureSplit;
         const wasDaltons = sel.isDaltons;
+        const wasCircus = sel.isGtrCircus;
         // Dělení karet mezi Samy: klik do oblasti, kde už nic neleží, nic nepřesune –
         // výběr proto nech běžet dál (jinak by se dělení zacyklilo na kartách, které
         // nikdo nemůže vzít, protože tam nejsou).
@@ -756,6 +762,9 @@ const PlayMixin = {
         } else if (wasBrawl) {
             // Rvačka: pokračuj dalším cílem ve frontě (každý ostatní odhodí 1 kartu).
             this._advanceBrawl();
+        } else if (wasCircus) {
+            // Velká vlaková loupež – Cirkusácký vagon: další hráč po směru.
+            this._gtrCircusNext();
         } else if (wasDaltons) {
             // High Noon – Daltonové: na řadu jde další hráč, po posledním se dokončí
             // start tahu (viz logic/highNoon.js).

@@ -293,6 +293,9 @@ test('konečná: přejetí poslední stanice zamíchá trať, otočí lokomotivu
     // Další konečná otočí lokomotivu zpátky.
     g.gtrTrain.pos = 3;
     g._gtrAdvance(1, { cause: 'test', times: 0 });   // bez efektu Lelandu (Hokynářství)
+    // Nová řada je náhodná: vyjde-li Tombrock (platba životem), dostane hráč na tahu
+    // šanci vzít vagon – vzdá se jí.
+    if (g.phase === 'GTR_EOTL_TAKE') g.gtrEotlPass(0);
     assert.equal(g.gtrTrain.loco, 'IRONHORSE');
 });
 

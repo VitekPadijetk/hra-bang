@@ -196,7 +196,16 @@ function renderGameBoard() {
         // kartu soupeře = cíl aktivace. Pošleme activate_green_card.
         if (selectedState.greenCardId != null &&
             (selectedState.action === 'DE_STEAL' || selectedState.action === 'GREEN_DISCARD')) {
-            socket.emit('activate_green_card', { playerIdx: myIndex, cardId: selectedState.greenCardId, target: { targetIdx, area, boardIdx } });
+            // Velká vlaková loupež: vagon nese doplňky (režim Zavazadlového vozu). Co server
+            // přijme, říká gtrUseOk – neplatný klik (Panika dál než 1, Vagon s uhlím na
+            // kartu, která není vagon) se tu tiše ignoruje, výběr zůstává.
+            const _gx = selectedState.gtrExtra || null;
+            const _gt = { targetIdx, area, boardIdx, ...(_gx || {}) };
+            if (_gx) {
+                const _gc = (me.board || []).find(c => c.id === selectedState.greenCardId);
+                if (_gc && !gtrUseOk(state, myIndex, _gc, _gt)) return true;
+            }
+            socket.emit('activate_green_card', { playerIdx: myIndex, cardId: selectedState.greenCardId, target: _gt });
             selectedState = { cardIndex: null, action: null };
             App.blockInput = true;
             renderUI();
@@ -1305,7 +1314,8 @@ function drawOpponents(ctx) {
                             socket.emit('doc_holyday', { cardIndices: selectedState.doc.staged, targetIdx: actualIdx });
                         } else if (selectedState.greenCardId != null) {
                             // Aktivace zelené bang-efekt karty ze stolu (Pepperbox/Nůž/…).
-                            socket.emit('activate_green_card', { playerIdx: myIndex, cardId: selectedState.greenCardId, target: { targetIdx: actualIdx } });
+                            socket.emit('activate_green_card', { playerIdx: myIndex, cardId: selectedState.greenCardId,
+                                target: { targetIdx: actualIdx, ...(selectedState.gtrExtra || {}) } });
                         } else if (adQuickClick(actualIdx)) {
                             // Rychlopalba: čeká se na další cíl – výstřel ještě neodchází.
                             renderUI();
@@ -2419,7 +2429,8 @@ function drawMyArea(ctx) {
         if (selectedState.action === 'SHOOT') {
             if (selectedState.greenCardId != null) {
                 charImg.on('pointerdown', () => {
-                    socket.emit('activate_green_card', { playerIdx: myIndex, cardId: selectedState.greenCardId, target: { targetIdx: myIndex } });
+                    socket.emit('activate_green_card', { playerIdx: myIndex, cardId: selectedState.greenCardId,
+                        target: { targetIdx: myIndex, ...(selectedState.gtrExtra || {}) } });
                     state.phase = "RESPOND";
                     selectedState = { cardIndex: null, action: null };
                     App.blockInput = true;
@@ -2827,7 +2838,7 @@ function drawMyArea(ctx) {
                     const boardIdx = isWeapon ? null : (i - 1);
                     if (isGreenStealSelf) {
                         socket.emit('activate_green_card', { playerIdx: myIndex, cardId: selectedState.greenCardId,
-                            target: { targetIdx: myIndex, area, boardIdx } });
+                            target: { targetIdx: myIndex, area, boardIdx, ...(selectedState.gtrExtra || {}) } });
                     } else {
                         socket.emit('discard_extra_choose', { cardIdx: selectedState.cardIndex, targetIdx: myIndex, area, boardIdx });
                     }
@@ -2835,6 +2846,63 @@ function drawMyArea(ctx) {
                     App.blockInput = true;
                     renderUI();
                 });
+            });
+        }
+
+        // ── Velká vlaková loupež: vagony na mém stole (V3) ───────────────────────
+        // (a) Obrana: Zavazadlový vůz jako Vedle! / BANG!, Služební a Spací vůz odhazují
+        // JINOU modrou kartu (i zbraň) – klikatelné jsou přímo karty, kterými jde platit
+        // (gtrReactOptions). (b) Ve vlastním tahu klik na vagon „odhoď" / Spací vůz
+        // spustí míření cestou zelených karet (activate_green_card); druhý klik ruší.
+        // (c) Spací vůz ve vlastním tahu: nejdřív výběr modré karty, kterou odhodí.
+        if (state.gtrTrain) {
+            const _gtrReact = !App.blockInput ? gtrReactOptions(state, myIndex) : [];
+            const _gtrSlPay = selectedState.action === 'GTR_SLEEPER_PAY' && selectedState.greenCardId != null
+                ? gtrBlueSources(state, myIndex, selectedState.greenCardId).map(c => c.id) : [];
+            const _gtrTurn = state.phase === 'PLAY' && state.currentPlayerIndex === myIndex && !App.blockInput &&
+                selectedState.cardIndex === null && !_lawForced;
+            myBoardSprites.forEach(({ sprite, card }) => {
+                if (!card || card._isColt) return;
+                let tint = null, hover = 0xddffdd, onClick = null;
+                const _rx = _gtrReact.find(o => o.payId === card.id);
+                if (_rx) {
+                    tint = 0xffff44; hover = 0xffff88;
+                    onClick = () => {
+                        if (state.pendingResponse) state.pendingResponse.active = false;
+                        socket.emit('respond_to_card', { playerIdx: myIndex, cardIndex: null, boardCardId: card.id,
+                                                         ...(_rx.via !== _rx.payId ? { gtrVia: _rx.via } : {}) });
+                        App.blockInput = true;
+                        renderUI();
+                    };
+                } else if (_gtrSlPay.includes(card.id)) {
+                    tint = 0xffd27a; hover = 0xffe9b0;
+                    onClick = () => {
+                        selectedState = { cardIndex: null, action: 'SHOOT', greenCardId: selectedState.greenCardId,
+                                          gtrExtra: { gtrPay: card.id } };
+                        renderUI();
+                    };
+                } else if (card.railcar && selectedState.greenCardId === card.id) {
+                    tint = 0xddffdd;
+                    onClick = () => { selectedState = { cardIndex: null, action: null }; renderUI(); };
+                } else if (card.railcar && _gtrTurn && selectedState.greenCardId == null && !selectedState.adBand) {
+                    const kind = gtrUseKind(state, myIndex, card);
+                    if (!kind) return;
+                    onClick = () => {
+                        if (kind === 'BAGGAGE') selectedState = { cardIndex: null, action: 'SHOOT', greenCardId: card.id, gtrExtra: { gtr: 'bang' } };
+                        else if (kind === 'SLEEPER') selectedState = { cardIndex: null, action: 'GTR_SLEEPER_PAY', greenCardId: card.id };
+                        else if (kind === 'STEAL') selectedState = { cardIndex: null, action: 'DE_STEAL', greenCardId: card.id, gtrExtra: {} };
+                        else if (kind === 'COAL') selectedState = { cardIndex: null, action: 'GREEN_DISCARD', greenCardId: card.id, gtrExtra: {} };
+                        else selectedState = { cardIndex: null, action: 'GREEN_SELF', greenCardId: card.id };
+                        renderUI();
+                    };
+                }
+                if (!onClick) return;
+                sprite.setInteractive({ useHandCursor: true });
+                if (sprite.input) sprite.input.cursor = 'pointer';
+                if (tint != null) sprite.setTint(tint);
+                sprite.on('pointerover', (pointer) => { if (!pointer?.wasTouch) sprite.setTint(hover); });
+                sprite.on('pointerout', () => { if (tint != null) sprite.setTint(tint); else sprite.clearTint(); });
+                sprite.on('pointerdown', () => { if (!App.blockInput) onClick(); });
             });
         }
 
@@ -4083,6 +4151,28 @@ function drawMyArea(ctx) {
                 },
             });
             if (App.blockInput) { _sdBtn.setAlpha(0.45); _sdBtn.disableInteractive(); }
+        }
+
+        // ── Velká vlaková loupež – Zavazadlový vůz: jako BANG! / Panika! / Cat Balou ──
+        // Klik na přepínač cykluje režim; míří se pak jako u té karty (BANG! na hráče,
+        // Panika / Cat Balou na kartu soupeře).
+        const _bagSel = selectedState.greenCardId != null && selectedState.gtrExtra && selectedState.gtrExtra.gtr &&
+            (me.board || []).some(c => c.id === selectedState.greenCardId && c.effect === 'GTR_BAGGAGE');
+        if (_bagSel) {
+            const _bm = selectedState.gtrExtra.gtr;
+            const _bmLabel = { bang: 'BANG! (mimo limit)', panic: 'Panika! (vzdálenost 1)', catbalou: 'Cat Balou' }[_bm];
+            const { bg: _bmBtn } = themeButton(gameScene, _abilX, L.btnAbilY, 380, L.btnH,
+                `🧳 Zavazadlový vůz: ${_bmLabel}`, {
+                ...themeToggleStyle(true), fontSize: '19px',
+                onClick: () => {
+                    if (App.blockInput) return;
+                    const next = { bang: 'panic', panic: 'catbalou', catbalou: 'bang' }[_bm];
+                    selectedState = { cardIndex: null, greenCardId: selectedState.greenCardId, gtrExtra: { gtr: next },
+                                      action: next === 'bang' ? 'SHOOT' : next === 'panic' ? 'DE_STEAL' : 'GREEN_DISCARD' };
+                    renderUI();
+                },
+            });
+            if (App.blockInput) { _bmBtn.setAlpha(0.45); _bmBtn.disableInteractive(); }
         }
 
         // ── Velká vlaková loupež – Plnou parou vpřed: efekt lokomotivy 2× / vůbec ──

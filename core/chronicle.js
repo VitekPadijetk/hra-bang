@@ -312,6 +312,23 @@ const CHRONICLE_TYPES = {
                                e.eotl ? 'na konečné' : null),
             };
         }
+        // Vagony „odhoď" a reakce (V3). Karta z ruky Poštovního vozu je tajná – zapíše
+        // se jen, komu šla. Kartu z Dobytčáku všichni viděli v odhozu.
+        if (e.act === 'use' || e.act === 'react' || e.act === 'cattle' || e.act === 'express' ||
+            e.act === 'lounge' || e.act === 'mail') {
+            const MODE = { bang: 'jako BANG!', panic: 'jako Panika!', catbalou: 'jako Cat Balou' };
+            const note = e.act === 'use' ? (MODE[e.mode] || null)
+                : e.act === 'react' ? joinNote('obrana', e.via ? `přes ${e.via}` : null)
+                : e.act === 'cattle' ? `vzal z odhozu: ${e.card}`
+                : e.act === 'express' ? joinNote('odhodil celou ruku', 'hraje ještě jednou')
+                : e.act === 'lounge' ? joinNote(e.keep ? `nechal si: ${e.keep}` : null,
+                                                e.gave && e.gave.length ? `dal: ${e.gave.join(', ')}` : null)
+                : 'dal 1 z líznutých karet';
+            const card = e.act === 'cattle' ? 'Dobytčák' : e.act === 'express' ? 'Expresní vůz'
+                : e.act === 'lounge' ? 'Salonní vůz' : e.act === 'mail' ? 'Poštovní vůz' : (e.card || 'Vagon');
+            return { kind: 'play', actor: _pid(c, e.wi, e.who),
+                     target: e.ti != null ? _pid(c, e.ti, e.to || e.target) : null, card, note };
+        }
         // Plnou parou vpřed (V2): kdo a jak rozhodl o efektu lokomotivy.
         if (e.act === 'full_steam') {
             return { kind: 'play', actor: _pid(c, e.wi, e.who), target: null, card: 'Plnou parou vpřed',

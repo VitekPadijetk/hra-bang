@@ -4,6 +4,7 @@
 // Fáze V1: boti berou vagony (platba stanice, posun zdarma), vagony se kradou a odhazují.
 // Fáze V2: konečná s efektem lokomotivy (Ironhorse, Leland), šance vzít vagon, Příští
 // stanice, Plnou parou vpřed a Vodojem.
+// Fáze V3: vagony „odhoď" a obrana vagony; zvláštní běh s vlakem jen z těchto vagonů.
 const { test, before } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -44,16 +45,19 @@ function checkTrain(gs, tag) {
     // Žádný vagon se neztratí ani nezdvojí: vlak + balíček vagonů + vagony před hráči.
     const onBoards = [];
     gs.players.forEach(p => (p.board || []).forEach(c => { if (c && c.railcar) onBoards.push(c); }));
-    const ids = t.cars.concat(gs.deck.railcars, onBoards).map(c => c.id);
-    assert.equal(ids.length, 16, `${tag}: vagonů je ${ids.length}`);
-    assert.equal(new Set(ids).size, 16, `${tag}: vagonů je ${ids.length} (${new Set(ids).size} různých)`);
+    // (Salonní vůz: dva líznuté vagony čekají na rozhodnutí v pendingGtrLounge.)
+    const lounge = (gs.pendingGtrLounge && gs.pendingGtrLounge.cars) || [];
+    const ids = t.cars.concat(gs.deck.railcars, onBoards, lounge).map(c => c.id);
+    const total = (gs.gtrData && gs.gtrData.railcars.length) || 16;
+    assert.equal(ids.length, total, `${tag}: vagonů je ${ids.length}`);
+    assert.equal(new Set(ids).size, total, `${tag}: vagonů je ${ids.length} (${new Set(ids).size} různých)`);
     // Vlak má 3 vagony, kdykoli je v balíčku z čeho doplnit (R6 – průběžně).
     if (gs.deck.railcars.length) assert.equal(t.cars.length, 3, `${tag}: vlak se nedoplnil`);
     // Vagon nikdy jako zbraň (Výhybka ve V5 ho zbraní neudělá).
     gs.players.forEach(p => assert.ok(!(p.weapon && p.weapon.railcar), `${tag}: vagon jako zbraň`));
 }
 
-test('Velká vlaková loupež (V2): hra jen botů doběhne 3–8 hráčů, vlak jezdí i se vším', () => {
+test('Velká vlaková loupež (V2–V3): hra jen botů doběhne 3–8 hráčů, vlak jezdí i se vším', () => {
     const ctx = buildCtx();
     let stalls = 0;
     const origSystem = ctx.glog.system;
@@ -64,6 +68,8 @@ test('Velká vlaková loupež (V2): hra jen botů doběhne 3–8 hráčů, vlak 
     let advances = 0, restarts = 0, takes = 0, free = 0;
     const loco = { IRONHORSE: 0, LELAND: 0 }, cause = {};
     let eotlTakes = 0, eotlPass = 0, water = 0;
+    // V3: použité vagony „odhoď" / Spací vůz (podle jména) a obrana vagonem.
+    const used = {}; let reacts = 0;
     try {
         COMBOS.forEach(({ n, all }, ci) => {
             const gs = new GameState();
@@ -90,6 +96,8 @@ test('Velká vlaková loupež (V2): hra jen botů doběhne 3–8 hráčů, vlak 
                 if (e.act === 'loco') loco[e.loco]++;
                 if (e.act === 'eotl') cause[e.cause] = (cause[e.cause] || 0) + 1;
                 if (e.act === 'eotl_pass') eotlPass++;
+                if (e.act === 'use') used[e.card] = (used[e.card] || 0) + 1;
+                if (e.act === 'react') reacts++;
             };
             gs.setupGame(n, Array.from({ length: n }, (_, i) => 'B' + i), opts);
             gs.players.forEach(p => ctx.createBot(room, p.name));
@@ -106,6 +114,49 @@ test('Velká vlaková loupež (V2): hra jen botů doběhne 3–8 hráčů, vlak 
     // V2: konečná s oběma efekty lokomotivy a karty, které hýbou vlakem.
     assert.ok(loco.IRONHORSE > 0 && loco.LELAND > 0, `efekty lokomotivy: ${JSON.stringify(loco)}`);
     assert.ok(eotlTakes + eotlPass > 0, 'na konečné se nikdy nenabídla šance vzít vagon');
+    if (process.env.GTR_DEBUG) process.stderr.write(JSON.stringify({ used, reacts }) + '\n');
+    assert.ok(Object.keys(used).length >= 3, `boti skoro nepoužívají vagony: ${JSON.stringify(used)}`);
     assert.ok(cause.next_stop > 0 || cause.full_steam > 0, `konečná z karet: ${JSON.stringify(cause)}`);
     assert.ok(water > 0, 'boti nikdy nezahráli Vodojem');
+});
+
+// V3: balíček vagonů jen z vagonů „odhoď" a reakčních (Zavazadlový, Spací, Služební…),
+// ať se fáze Dobytčáku, Poštovního a Salonního vozu i Cirkusácký vagon protočí často.
+test('Velká vlaková loupež (V3): vlak jen z vagonů „odhoď" a reakčních doběhne 3–8 hráčů', () => {
+    const ctx = buildCtx();
+    let stalls = 0;
+    const origSystem = ctx.glog.system;
+    ctx.glog.system = (...a) => { if (String(a[0]).includes('stall')) stalls++; };
+    const data = { ...gtrData, railcars: gtrData.railcars.filter(c => c.props.use !== 'permanent') };
+    const used = {}; let reacts = 0;
+    try {
+        [3, 4, 5, 6, 7, 8, 5, 6].forEach((n, ci) => {
+            const all = ci >= 6;
+            const gs = new GameState();
+            gs.cardData = cardData;
+            Object.assign(gs, { dodgeCityCardData, highNoonCardData, fistfulCardData, wwsCardData,
+                                gearCardData, vosCardData, adCardData });
+            gs.gtrData = data;
+            const opts = { expansions: { dodge_city: all, high_noon: all, fistful: all, divoky_zapad: all,
+                                         zlata_horecka: all, udoli_stinu: all, ozbrojeni: all,
+                                         vlakova_loupez: true } };
+            const tag = `V3 ${all ? 'vše' : 'jen vlak'} (${n}p)`;
+            const room = { id: `gtr3_${ci}`, players: [], gameState: gs, maxPlayers: n, options: opts };
+            ctx.rooms.set(room.id, room);
+            gs._onEvent = (e) => {
+                if (!e || e.ev !== 'gtr') return;
+                if (e.act === 'use') used[e.card] = (used[e.card] || 0) + 1;
+                if (e.act === 'react') reacts++;
+            };
+            gs.setupGame(n, Array.from({ length: n }, (_, i) => 'B' + i), opts);
+            gs.players.forEach(p => ctx.createBot(room, p.name));
+            const guard = pumpToWinner(ctx, room, (st) => checkTrain(st, tag));
+            assert.ok(gs.winner, `${tag} doběhla (guard=${guard}, phase=${gs.phase})`);
+            assert.ok(guard < 8000, `${tag} nebyla patologicky dlouhá (guard=${guard})`);
+        });
+    } finally { ctx.glog.system = origSystem; }
+    if (process.env.GTR_DEBUG) process.stderr.write(JSON.stringify({ used, reacts }) + '\n');
+    assert.equal(stalls, 0, 'policy nikdy nepotřebovala nouzovou akci');
+    assert.ok(Object.keys(used).length >= 5, `použité vagony: ${JSON.stringify(used)}`);
+    assert.ok(reacts > 0, 'boti se nikdy nebránili vagonem');
 });

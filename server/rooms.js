@@ -155,6 +155,9 @@ module.exports = function installRoomService(ctx) {
                  // ale potřebuje jen počet. Řada stanic a vlak (`gtrStations`, `gtrTrain`)
                  // jsou veřejné. Balíček vagonů (`deck.railcars`) skrývá blok `deck` výš.
                  gtrStationPile: hideAll(gs.gtrStationPile),
+                 // Poštovní vůz: ID líznutých karet (leží v ruce) zná jen ten, kdo je líznul.
+                 pendingGtrMail: (gs.pendingGtrMail && gs.pendingGtrMail.playerIdx !== viewerIdx && !revealAll)
+                     ? { ...gs.pendingGtrMail, cards: gs.pendingGtrMail.cards.map(() => null) } : gs.pendingGtrMail,
                  _vosSaveAnim: null };
     }
 

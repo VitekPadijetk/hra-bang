@@ -864,3 +864,124 @@ function playGtrTake(data, h) {
         },
     });
 }
+
+// Salonní vůz (V3): vagon z balíčku vagonů (rub) přeletí na stůl hráče a cestou se
+// překlopí lícem. Startuje ve velikosti rubu balíčku vagonů, dosedá ve velikosti stolu.
+function playGtrDeal(data, h) {
+    const from = gtrRailDeckPos();
+    const to = h.getBoardPos(data.toIdx, data.boardIdx ?? 1);
+    App.stealHideIds.add(data.carId);
+    renderUI();
+    animateCardFlip(from.x, from.y, to.x, to.y, 'card_back', getCardTex(data.carId), {
+        flip: true, startAngle: 0, endAngle: h.sideAngle(data.toIdx),
+        startScale: from.scale, endScale: h.sideScale(data.toIdx), duration: GTR_ANIM.takeFlyMs,
+        onComplete: () => { App.stealHideIds.delete(data.carId); renderUI(); },
+    });
+}
+
+// ── Vagony „odhoď" s volbou (V3): Dobytčák, Poštovní vůz, Salonní vůz ──────────
+// Jedno okno pro tři fáze. Dobytčák: klik na jednu ze 3 karet z odhozu = vezmi si ji.
+// Poštovní vůz: vyber 1 ze 3 právě líznutých karet + komu ji dáš. Salonní vůz: vyber
+// vagon, který si necháš, a komu jde druhý. Volba se drží v `App.gtrPick` (vynuluje
+// se, jakmile fáze skončí). Ostatní hráči vidí jen titulek (hra čeká na hráče).
+function renderGtrPickOverlay() {
+    if (!state || myIndex == null) { App.gtrPick = null; return; }
+    const cattle = gtrCattlePhase(state, myIndex), mail = gtrMailPhase(state, myIndex),
+          lounge = gtrLoungePhase(state, myIndex);
+    if (!cattle && !mail && !lounge) { App.gtrPick = null; return; }
+    const kind = cattle ? 'cattle' : mail ? 'mail' : 'lounge';
+    if (!App.gtrPick || App.gtrPick.kind !== kind) App.gtrPick = { kind, cardId: null, toIdx: null };
+    const sel = App.gtrPick;
+    const D0 = TRAIN_DEPTH;
+    const add = (o) => { gameScene.cardsSprites.add(o); return o; };
+    add(gameScene.add.rectangle(stageCX(), stageCY(), stageW(), stageH(), 0x000000, 0.8)
+        .setInteractive().setDepth(D0));
+    const titleTxt = cattle ? '🐄 Dobytčák – vezmi si 1 ze 3 karet z odhozu'
+        : mail ? '✉️ Poštovní vůz – 1 z líznutých karet dej jinému hráči'
+        : '🛋️ Salonní vůz – jeden vagon si nech, druhý dej jinému hráči';
+    const title = themeTitle(gameScene, 960, stageTop() + 90, titleTxt, { fontSize: '32px' });
+    title.bg.setDepth(D0 + 2);
+    title.txt.setDepth(D0 + 3);
+
+    const ids = cattle ? (state.pendingGtrCattle.cards || [])
+        : mail ? (state.pendingGtrMail.cards || []).filter(id => id != null)
+        : (state.pendingGtrLounge.cars || []).map(c => c.id);
+    const cars = lounge ? (state.pendingGtrLounge.cars || []) : null;
+    const sc = 0.42, cw = CARD_TEX_W * sc, gap = 40;
+    const cy = stageTop() + 150 + CARD_TEX_H * sc / 2;
+    const x0 = 960 - (ids.length - 1) * (cw + gap) / 2;
+    ids.forEach((id, k) => {
+        const on = sel.cardId === id;
+        // Salonní vůz: vagon, který si šerif nechat nesmí (Vagon duchů), nejde vybrat.
+        const keepOk = !lounge || ids.length === 1 ||
+            gtrLoungeOk(state, myIndex, id, gtrPickOtherTarget(cars.find(c => c.id !== id)));
+        const img = add(gameScene.add.image(x0 + k * (cw + gap), cy, getCardTex(id)).setScale(sc).setDepth(D0 + 4));
+        if (on) img.setTint(0xffff66);
+        if (!keepOk) { img.setAlpha(0.45); return; }
+        img.setInteractive({ useHandCursor: true });
+        img.on('pointerover', () => img.setScale(sc * 1.05));
+        img.on('pointerout', () => img.setScale(sc));
+        img.on('pointerdown', () => {
+            if (App.blockInput) return;
+            if (cattle) {
+                socket.emit('gtr_cattle', { cardId: id });
+                App.blockInput = true;
+                App.gtrPick = null;
+            } else {
+                App.gtrPick = { ...sel, cardId: id };
+            }
+            renderUI();
+        });
+    });
+    if (cattle) return;
+
+    // Komu: Poštovní vůz = vybraná karta, Salonní vůz = ten DRUHÝ vagon.
+    const by = cy + CARD_TEX_H * sc / 2 + 50;
+    const loneKeep = lounge && ids.length === 1 && gtrLoungeOk(state, myIndex, ids[0], null);
+    const targets = loneKeep ? [] : state.players.map((p, i) => i).filter(i => i !== myIndex && (
+        mail ? isInPlay(state.players[i])
+        : ids.length === 1 ? gtrLoungeOk(state, myIndex, null, i)
+        : sel.cardId != null ? gtrLoungeOk(state, myIndex, sel.cardId, i)
+        : staysInPlay(state.players[i])));
+    if (sel.toIdx != null && !targets.includes(sel.toIdx)) sel.toIdx = null;
+    add(gameScene.add.text(960, by, loneKeep ? 'Líznul se jen jeden vagon – patří tobě.'
+        : lounge && ids.length === 1 ? 'Líznul se jen jeden vagon a šerif si ho nechat nesmí – komu ho dáš?'
+        : mail ? 'Komu kartu dáš?' : 'Komu dáš druhý vagon?',
+        { fontFamily: THEME.fontUI, fontSize: '22px', color: THEME.color.textMuted }).setOrigin(0.5).setDepth(D0 + 3));
+    const bw = 190, bgap = 12, bx0 = 960 - (targets.length - 1) * (bw + bgap) / 2;
+    targets.forEach((ti, k) => {
+        const { bg } = themeButton(gameScene, bx0 + k * (bw + bgap), by + 50, bw, 44,
+            state.players[ti].name || `#${ti}`, {
+            ...themeToggleStyle(sel.toIdx === ti), fontSize: '18px',
+            onClick: () => { if (!App.blockInput) { App.gtrPick = { ...sel, toIdx: ti }; renderUI(); } },
+        });
+        bg.setDepth(D0 + 4);
+    });
+    const keepId = lounge && ids.length === 1 ? (loneKeep ? ids[0] : null) : sel.cardId;
+    const ready = mail ? gtrMailOk(state, myIndex, sel.cardId, sel.toIdx)
+        : gtrLoungeOk(state, myIndex, keepId, loneKeep ? null : sel.toIdx);
+    const { bg: ok } = themeButton(gameScene, 960, by + 120, 300, 52, mail ? '✉️ DÁT KARTU' : '🛋️ VYLOŽIT VAGONY', {
+        ...themeToggleStyle(ready), fontSize: '21px',
+        onClick: () => {
+            if (!ready || App.blockInput) return;
+            if (mail) socket.emit('gtr_mail', { cardId: sel.cardId, toIdx: sel.toIdx });
+            else socket.emit('gtr_lounge', { keepId, toIdx: loneKeep ? null : sel.toIdx });
+            App.blockInput = true;
+            App.gtrPick = null;
+            renderUI();
+        },
+    });
+    ok.setDepth(D0 + 6);
+    if (!ready) ok.setAlpha(0.5);
+}
+// Pomocník pro šedivění: smí si hráč nechat vagon, když ten druhý půjde PRVNÍMU hráči,
+// kterému smí? (Šerif a Vagon duchů – víc zakázaných kombinací nejsou.)
+function gtrPickOtherTarget(otherCar) {
+    if (!otherCar) return null;
+    for (let i = 0; i < state.players.length; i++) {
+        if (i === myIndex) continue;
+        const p = state.players[i];
+        if (p && staysInPlay(p) && !(otherCar.notSheriff && p.role === 'Sheriff')) return i;
+    }
+    return null;
+}
