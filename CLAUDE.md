@@ -74,7 +74,7 @@ přečti si tam jeho řádek.
 | `server/anim.js` | `emitAnim*`, cinematiky, držení botů. |
 | `server/lifecycle.js` | `startGame`, `startNextGame`. |
 | `server/gamelog.js` | Herní log `logs/*.jsonl`. **Při hlášení chyby čti nejnovější log a `reports/`.** |
-| `server/guard.js` | Autorizace akcí podle `pendingActor`. |
+| `server/guard.js` | Autorizace akcí podle `pendingActor`. Fail-closed: nová akce musí do `TURN_ACTIONS`/`SELF_ACTIONS`/`FREE_ACTIONS`, jinak se handler nezaregistruje. |
 | `server/ledger.js` | Veřejný ledger chování (pro dedukci rolí botem). |
 | `server/bots.js` | Boti (fake socket, `decideBotAction`), hlášky do chatu. |
 | `server/handlers.*.js` | Socket handlery podle subsystému (lobby, nextgame, game, characters, debug, menu). |
@@ -103,7 +103,8 @@ přečti si tam jeho řádek.
 | `core/distance.js` | Vzdálenost, dostřel, **`hasAbility`** (jediný dotaz „umí X?"), `effectiveCharacter` (jen k zobrazení), `isInPlay`, `canHeal`. |
 | `core/layout.js` | Jeviště, profily rozložení, geometrie ruky/stolu/životů. |
 | `core/playability.js` | Smí se karta teď zahrát? **Každé pravidlo, na které se ptá server, klient i bot naráz.** |
-| `core/pending.js` | `pendingActor` – na koho a na co hra čeká. |
+| `core/phases.js` | **Registr fází**: jeden descriptor na fázi (aktér, štítek, `safeAction`, `queueOwned`). **Nová fáze = jeden `registerPhase`**; rozšíření s vlastním zrcadlem registrují u sebe. Pojmy v [GLOSSARY.md](GLOSSARY.md). |
+| `core/pending.js` | `pendingActor` – na koho a na co hra čeká (dotazy nad registrem fází). |
 | `core/botPolicy.js` + `core/beliefs.js` | Mozek bota + dedukce rolí. |
 | `core/roles.js` | Role, životy, startovní karty, české názvy rolí. |
 | `core/winCondition.js` | `evaluateWinner`. |

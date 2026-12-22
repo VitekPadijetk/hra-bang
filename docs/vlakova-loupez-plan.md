@@ -367,9 +367,11 @@ by běžel souběžně.
 - Osobní a Uhelný vůz cílí **přes `_enterTargetSelection`** (jediný vstup do
   `SELECTING_TARGET_CARD`). **Okno úniku se neotevře**, vagon není hnědá karta (bez
   `opts.card`, R10).
-- Každá nová fáze potřebuje větev v `pendingActor` (core/pending.js), štítek
-  v `waitingStatus` a rozhodnutí bota. **Tři strukturální testy „bot se nikdy nezasekne"**
-  spadnou dřív, než na chybějící zrcadlo přijde zátěž.
+- Každá nová fáze potřebuje **descriptor v registru fází** – `registerPhase` v
+  core/trainRobbery.js (aktér, čekací štítek, nouzová akce `safeAction`, u fází fronty
+  `queueOwned`; viz [core/phases.js](../core/phases.js)) – a rozhodnutí bota.
+  **Strukturální testy** (`test/phases.test.js`, „bot má větev pro každý kind") spadnou
+  dřív, než na chybějící zrcadlo přijde zátěž.
 
 ### 2.11 Vagon duchů = Duch z Údolí stínů
 
@@ -754,6 +756,7 @@ Letící karty startují ve velikosti zdroje a dosedají ve velikosti cíle
   `play_card`/`play_special` (`fullSteam`, `exempt`, `mine`/`theirs`), `respond_to_card`
   (`gtrCar`, `gtrPayCard`, `evanDivert`).
 - **Guard** (`server/guard.js`): akce do `TURN_ACTIONS`/`SELF_ACTIONS` podle aktéra.
+  Guard je fail-closed – nezařazená akce shodí registraci handleru.
   `GTR_SHADE`, `GTR_ROBBERY`, `GTR_CIRCUS` jedná někdo jiný než hráč na tahu, takže větev
   `pendingActor`. Test `test/server.handlers.test.js` má počet eventů natvrdo, je potřeba
   ho upravit.
@@ -795,14 +798,14 @@ Letící karty startují ve velikosti zdroje a dosedají ve velikosti cíle
 | `logic/play.js` | Vlaková loupež, Revolver s nožem, Výhybka, Nejhledanější, Pytel peněz, Plnou parou, Příští stanice, Vodojem; `_advanceMassAttack` větev `_gtrIronhorse`; Sgt. Blaze `exempt` ve všech hromadných vstupech |
 | `logic/response.js` | Kaktus, K zemi!, Zavazadlový/Služební/Spací vůz jako reakce; Evan Babbit (odklonění = nový cíl téhož výstřelu); Vězeňský vagon (Indiáni/Duel) |
 | `logic/combat.js` | `handlePlayerDeath`: vagony vyřazeného pod balíček vagonů, Vulture Sam je bere do hry (šerif + Vagon duchů → `GTR_GHOST_GIVE`); `_gtrDeferWin` |
-| `logic/characters.js` | fronta odložených akcí: `GTR_SHADE`, `MANUELITA_DRAW`, `GTR_GHOST_GIVE`; `_pruneSuzyQueue` vyhazuje neplatné položky (Shade bez karty, vyřazený) |
+| `logic/characters.js` | fronta odložených akcí: `GTR_SHADE`, `MANUELITA_DRAW`, `GTR_GHOST_GIVE`; `_pruneSuzyQueue` vyhazuje neplatné položky (Shade bez karty, vyřazený). Fáze vzniklé jen z fronty dostanou v descriptoru `queueOwned: true` (a do seznamu v `test/phases.test.js`) |
 | `logic/valley.js` | `hasDuchCard` přes core; `_vosGhostSettle` beze změny |
 | `logic/wildWest.js` | `SEAT_KEYS` nová pole; Doroty/LVK přes `GTR_KINDS` |
 | `logic/trainRobbery.js` | **nový mixin** – všechno ostatní |
 | `core/distance.js` | Plošinový vůz (+1 ke všem), Vyhlídkový vůz (−1 já, +1 na mě) v `computeDistance`; Soukromý vagon v `computeCanHit` (jen karta BANG!, prázdná ruka); `hasDuchCard` + Vagon duchů |
 | `core/cardRules.js` | `isGtrRailcar`; `isBlueCard` bere vagon |
 | `core/playability.js` | hratelnost nových karet (Pytel peněz jen ve svém tahu a s hnědou kartou navrchu odhozu; Revolver s nožem ne jako reakce v Duelu/proti Indiánům; Výhybka/Vlaková loupež cíle) |
-| `core/pending.js` | větve `pendingActor` pro všechny nové fáze, `waitingStatus` |
+| `core/trainRobbery.js` (registr fází) | `registerPhase` pro všechny nové fáze (aktér, štítek, `safeAction`, `queueOwned`); core/pending.js ani server/bots.js se nemění |
 | `core/winCondition.js` | nikdo živý → „Bandité vyhráli!" |
 | `core/layout.js` | `trainStrip`, `trainWidget`, `trainOverlay`, `GTR_TRAIN_CROP` |
 | `core/botPolicy.js` | braní a ceník vagonů, platba, použití, reakce, fáze (§6) |

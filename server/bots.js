@@ -10,7 +10,6 @@
 
 const { pendingActor, decideBotAction } = require('../core/botPolicy.js');
 const { pendingActors, safeActionFor } = require('../core/pending.js');
-const { adPlaceTargets, adBombPassTargets } = require('../core/armed.js');
 const { computeBeliefs } = require('../core/beliefs.js');
 const { botQuip, quipEvents, quipSnapshot } = require('../core/botChat.js');
 const registerGameHandlers = require('./handlers.game.js');
@@ -204,77 +203,6 @@ module.exports = function installBotService(ctx) {
     function clausDealMs(gs) {
         const n = gs?.clausState?.revealed?.length || 3;
         return 600 + (n - 1) * 110 + 420;
-    }
-
-    // STARÁ nouzová akce – nahradil ji descriptor fáze (`safeAction`, core/phases.js).
-    // Zůstává jen do smazání: zátěžové testy porovnávají oba výsledky (ctx._legacyForceSafeAction).
-    function _legacyForceSafeAction(kind, idx, gs) {
-        switch (kind) {
-            case 'PLAY': case 'DISCARD': return { event: 'end_turn' };
-            case 'RESPOND': return { event: 'respond_to_card', payload: { playerIdx: idx, cardIndex: null } };
-            case 'DYNAMITE_DAMAGE': return { event: 'take_dynamite_hit' };
-            case 'DRAW': return { event: 'draw_card', payload: { source: 'deck', sourceIdx: null } };
-            // Fistful: Peyote se hádá, dokud se netrefí (tip navíc nic nezablokuje);
-            // Ranč se dá vždycky přeskočit prázdným seznamem.
-            case 'PEYOTE': return { event: 'peyote_guess', payload: { red: true } };
-            case 'RANCH': return { event: 'ranch_exchange', payload: { cardIds: [] } };
-            // Divoký západ – Miláček Valentýn: odhoz celé ruky, začne se první kartou.
-            case 'VALENTINE_DISCARD': {
-                const c = gs.players[idx]?.hand?.[0];
-                return c ? { event: 'valentine_discard', payload: { cardId: c.id } } : null;
-            }
-            // Zlatá horečka – Panák: cíl léčení je povinný, vezme se první z nabídky.
-            case 'GEAR_TARGET': {
-                const t = gs.pendingGearTarget?.targets?.[0];
-                return t == null ? null : { event: 'gear_target', payload: { targetIdx: t } };
-            }
-            // Údolí stínů – Brokovnice: odhoz je povinný, odhodí se první karta v ruce.
-            case 'SHOTGUN_DISCARD': {
-                const c = gs.players[idx]?.hand?.[0];
-                return c ? { event: 'vos_pick', payload: { cardIds: [c.id], playerIdx: idx } } : null;
-            }
-            // Údolí stínů – kolečko voleb: první platná volba z ruky (prvních N karet; u Divoké
-            // bandy to vždycky projde, protože 2 karty jsou platné vždy). Poker: nebrat nic.
-            case 'BANDIDOS_DISCARD':
-            case 'TORNADO_PICK':
-            case 'POKER_PICK': {
-                const hand = gs.players[idx]?.hand || [];
-                const n = kind === 'POKER_PICK' ? Math.min(1, hand.length) : Math.min(2, hand.length);
-                return n ? { event: 'vos_pick', payload: { cardIds: hand.slice(0, n).map(c => c.id), playerIdx: idx } } : null;
-            }
-            case 'POKER_TAKE': return { event: 'vos_poker_take', payload: { cardIds: [], playerIdx: idx } };
-            // Údolí stínů – Limonádový Jim: nabídku jde vždycky odmítnout.
-            case 'LEMONADE_OFFER': return { event: 'vos_lemonade', payload: { cardId: null, playerIdx: idx } };
-            // Ozbrojení a nebezpeční – rozmístění žetonů: zbytek jde vždycky nechat v zásobě.
-            // Bass Greeves (`oneTarget`) žetony nechat nesmí – položí je na první platné místo.
-            case 'AD_PLACE': {
-                if (gs.pendingAdPlace?.oneTarget) {
-                    const t = adPlaceTargets(gs, idx)[0];
-                    if (t) return { event: 'ad_place', payload: { seat: t.seat, cardId: t.cardId } };
-                }
-                return { event: 'ad_place_done' };
-            }
-            // Bomba po červeném sejmutí: předat ji musí – komukoli platnému.
-            case 'AD_BOMB_PASS': {
-                const t = adBombPassTargets(gs, idx)[0];
-                return t == null ? null : { event: 'ad_bomb_pass', payload: { targetIdx: t } };
-            }
-            // Stepní běžec: nechat výsledek platit jde vždycky.
-            case 'AD_REDRAW_OFFER': return { event: 'ad_redraw', payload: { redo: false } };
-            // Al Preacher: nelíznout si jde vždycky.
-            case 'AD_AL_OFFER': return { event: 'ad_al', payload: { pay: null } };
-            // Údolí stínů – okno úniku: nevyhnout se jde vždycky.
-            case 'EVADE_OFFER': return { event: 'vos_evade', payload: { cardId: null, playerIdx: idx } };
-            // Údolí stínů – okno záchrany: nezachraňovat jde vždycky; odměna z balíčku taky.
-            case 'SAVE_OFFER': return { event: 'vos_save', payload: { use: false, playerIdx: idx } };
-            case 'SAVE_REWARD': return { event: 'vos_save_reward', payload: { from: 'deck', playerIdx: idx } };
-            // Divoký západ – Youl Grinner: dát kartu je povinné, dá se ta první v ruce.
-            case 'GRINNER_GIVE': {
-                const c = gs.players[idx]?.hand?.[0];
-                return c ? { event: 'grinner_give', payload: { cardId: c.id } } : null;
-            }
-            default: return null;
-        }
     }
 
     function scheduleBotTick(room) {
@@ -524,7 +452,6 @@ module.exports = function installBotService(ctx) {
     }
 
     // Napojení na hooky (rooms.js po broadcastu, intro.js po intro emitu).
-    ctx._legacyForceSafeAction = _legacyForceSafeAction;
     ctx.afterBroadcast = scheduleBotTick;
     ctx.afterIntroEmit = scheduleBotTick;
 
