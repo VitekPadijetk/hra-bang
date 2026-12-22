@@ -485,7 +485,8 @@ const FistfulMixin = {
     // Volá se ze všech tří míst, kde se obyčejný Bang! uzavírá – vrací true, když si
     // pokračování vzala na starost tahle cesta (volající pak už nesmí sahat na frontu).
     _afterFistfulHit() {
-        if (!this.pendingFistful) return false;
+        // Velká vlaková loupež – Ironhorse jde stejnou cestou (BANG! bez útočníka, cíl po cíli).
+        if (!this.pendingFistful) return this._gtrAfterHit();
         // Fronta odložených akcí (Bart Cassidy za ztracený život, Suzy s prázdnou rukou)
         // musí doběhnout dřív než další zásah; dojede přes _continueAfterQueue('BEGIN_TURN').
         // Pročistit ji je nutné DŘÍV, než se podle její délky rozhoduje (viz CLAUDE.md).

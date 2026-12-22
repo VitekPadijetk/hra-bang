@@ -3387,7 +3387,15 @@ function renderUI() {
     // PŘED deskou, jinak by se jeden snímek kreslila podle už neplatného režimu.
     if (App.gearShop && state.phase !== "PLAY") App.gearShop = false;
     // Velká vlaková loupež: okno „Vlak" platí stejné pravidlo (view/train.js).
-    if (App.gtrTrain && state.phase !== "PLAY") App.gtrTrain = null;
+    // Výjimkou je konečná: šance vzít vagon (fáze GTR_EOTL_TAKE) okno otevře SAMA (R21),
+    // a Vodojem drží okno jen, dokud je karta vybraná.
+    const _gtrEotlMine = myIndex != null && gtrEotlTakePhase(state, myIndex);
+    if (App.gtrTrain && state.phase !== "PLAY" && !_gtrEotlMine) App.gtrTrain = null;
+    if (App.gtrTrain && App.gtrTrain.mode === 'water' &&
+        (selectedState?.action !== 'GTR_WATER' || selectedState.cardIndex !== App.gtrTrain.cardIdx)) App.gtrTrain = null;
+    if (!App.gtrTrain && _gtrEotlMine && !App.blockInput) {
+        App.gtrTrain = { carIdx: null, advance: false, pay: [], placeOn: null };
+    }
     if (selectedState?.gearForce && (state.phase !== "PLAY" || state.currentPlayerIndex !== myIndex)) {
         selectedState = { cardIndex: null, action: null };
     }

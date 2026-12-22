@@ -35,9 +35,8 @@ function gtrOn(state) {
 const GTR_TRAIN_CARS = 3;
 
 // Které DRUHY hracích karet (jméno karty) už mají hotový efekt, a tedy smí do balíčku
-// (vzor AD_CARDS_READY). Roste od fáze V2 (Příští stanice, Plnou parou, Vodojem) a V5;
-// do té doby jde do balíčku jen vlak, žádná hrací karta rozšíření.
-const GTR_CARDS_READY = [];
+// (vzor AD_CARDS_READY). Fáze V2 přidala karty, které hýbou vlakem; zbytek přijde ve V5.
+const GTR_CARDS_READY = ['Příští stanice', 'Plnou parou vpřed', 'Vodojem'];
 
 // Data hracích karet zúžená na hotové druhy – tohle jde do balíčku (`_deckDataFor`,
 // logic/setup.js). `data` je celý soubor cards.vlakova_loupez.json, nebo jen `cards`.
@@ -246,12 +245,34 @@ function gtrTakeLimitOk(state, idx) {
     return !!p && gtrTakesThisTurn(state, p) < 1;
 }
 
-// Hráč na tahu ve fázi 2 (jediná chvíle, kdy se vagony berou mimo konečnou).
+// Hráč na tahu ve fázi 2 – nebo na konečné, kde dostane šanci vzít vagon (fáze
+// GTR_EOTL_TAKE, i když jeho tah teprve začal).
 function gtrTurnOk(state, idx) {
     if (!gtrOn(state) || !state.gtrTrain || state.winner) return false;
-    if (state.phase !== 'PLAY' || state.currentPlayerIndex !== idx) return false;
+    if (state.currentPlayerIndex !== idx) return false;
+    if (state.phase !== 'PLAY' && !gtrEotlTakePhase(state, idx)) return false;
     const p = state.players && state.players[idx];
     return !!p && isInPlay(p);
+}
+
+// Čeká konečná na hráče `idx`, jestli si vezme vagon? (§2.9, krok „šance vzít vagon")
+function gtrEotlTakePhase(state, idx) {
+    const e = state && state.pendingGtrEotl;
+    return !!e && state.phase === 'GTR_EOTL_TAKE' && e.playerIdx === idx;
+}
+
+// Má hráč na konečné šanci vzít vagon? Limit mu to musí dovolit a aspoň jeden vagon
+// v dvojici se stanicí musí jít zaplatit (jinak se na něj nečeká). Lokomotiva stojí
+// za poslední stanicí, takže posun zdarma tu nejde (gtrFreeAdvanceOk) a všechny tři
+// vagony stojí pod stanicemi.
+function gtrEotlChanceOk(state, idx) {
+    const p = state && state.players && state.players[idx];
+    if (!p || !isInPlay(p) || !state.gtrTrain || !gtrTakeLimitOk(state, idx)) return false;
+    return (state.gtrTrain.cars || []).some((c, i) => {
+        const s = gtrTakeStation(state, i, false);
+        const st = (state.gtrStations || [])[s];
+        return s >= 0 && !!st && gtrCanPay(state, idx, st.cost);
+    });
 }
 
 // Posun zdarma: „Jednou za tah můžeš posunout vlak o 1 stanici – pak MUSÍŠ vzít vagon"
@@ -294,6 +315,25 @@ function gtrTakeOptions(state, idx) {
     return out;
 }
 
+// Vodojem: „Získáváš 1 libovolný vagon z vlaku zdarma." Libovolný = i čekající vlevo
+// od trati, bez platby, bez posunu a do limitu 1 vagonu za tah se nepočítá (§2.8).
+// Karta se hraje ve fázi PLAY hráče na tahu (playCard).
+function gtrWaterOk(state, idx, carIdx) {
+    if (!gtrOn(state) || !state.gtrTrain || state.winner) return false;
+    if (state.phase !== 'PLAY' || state.currentPlayerIndex !== idx) return false;
+    const p = state.players && state.players[idx];
+    if (!p || !isInPlay(p)) return false;
+    const cars = state.gtrTrain.cars || [];
+    if (carIdx == null) return cars.length > 0;
+    return Number.isInteger(carIdx) && carIdx >= 0 && carIdx < cars.length;
+}
+
+// Plnou parou vpřed: kolikrát proběhne efekt lokomotivy (volba se posílá se zahráním,
+// R16): 'cancel' = vůbec, jinak dvakrát.
+function gtrFullSteamTimes(choice) {
+    return choice === 'cancel' ? 0 : 2;
+}
+
 // Před koho jde vagon vyložit. Plošinový vůz a Vagon duchů „lze zahrát na kohokoli"
 // (Vagon duchů kromě šerifa), ostatní jen před sebe.
 function gtrPlaceTargets(state, idx, car) {
@@ -307,6 +347,22 @@ function gtrPlaceTargets(state, idx, car) {
     return out;
 }
 
+// ── Fáze Velké vlakové loupeže – registr fází (core/phases.js) ──
+if ((typeof registerPhase === 'undefined' || typeof phaseActorBy === 'undefined') && typeof require === 'function') {
+    const __ph = require('./phases.js');
+    globalThis.registerPhase = __ph.registerPhase;
+    globalThis.phaseActorBy = __ph.phaseActorBy;
+}
+(function () {
+    // Konečná (§2.9, krok „šance vzít vagon"): hráč na tahu si smí vzít vagon v dvojici
+    // se stanicí (zaplatí cenu), nebo se šance vzdát. Vzdát se jde vždycky.
+    registerPhase('GTR_EOTL_TAKE', {
+        actor: phaseActorBy('pendingGtrEotl'),
+        text: 'konečná – bere si vagon?',
+        safeAction: () => ({ event: 'gtr_eotl_pass', payload: {} }),
+    });
+})();
+
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         gtrOn, GTR_TRAIN_CARS, GTR_CARDS_READY, gtrReadyCards, gtrDebugCards,
@@ -315,6 +371,6 @@ if (typeof module !== 'undefined' && module.exports) {
         gtrBoardLive, gtrCarOf, gtrCarOn, gtrPrivateShield, gtrPrisonerShield,
         gtrCardPays, gtrPaySources, gtrLifePayOk, gtrPayCount, gtrPayOk, gtrPayCandidates, gtrCanPay,
         gtrTakesThisTurn, gtrTakeLimitOk, gtrTurnOk, gtrFreeAdvanceOk, gtrTakeStation, gtrTakeOk,
-        gtrTakeOptions, gtrPlaceTargets,
+        gtrTakeOptions, gtrPlaceTargets, gtrEotlTakePhase, gtrEotlChanceOk, gtrWaterOk, gtrFullSteamTimes,
     };
 }

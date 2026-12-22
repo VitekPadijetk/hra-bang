@@ -307,13 +307,23 @@ const CHRONICLE_TYPES = {
                 card: e.card || 'Vagon',
                 note: joinNote(e.station ? `stanice ${e.station}` : null,
                                (e.paid && e.paid.length) ? `zaplatil: ${e.paid.join(', ')}` : null,
-                               e.advance ? 'posun zdarma' : null),
+                               e.advance ? 'posun zdarma' : null,
+                               e.water ? 'Vodojem – zdarma' : null,
+                               e.eotl ? 'na konečné' : null),
             };
+        }
+        // Plnou parou vpřed (V2): kdo a jak rozhodl o efektu lokomotivy.
+        if (e.act === 'full_steam') {
+            return { kind: 'play', actor: _pid(c, e.wi, e.who), target: null, card: 'Plnou parou vpřed',
+                     note: e.times === 0 ? 'efekt lokomotivy neproběhne' : 'efekt lokomotivy dvakrát' };
         }
         let note = null;
         if (e.act === 'setup') note = joinNote(`lokomotiva ${loco}`, e.cut ? `sejmuto: ${e.cut}` : null);
         else if (e.act === 'advance') note = joinNote(`stanice ${e.from} → ${e.to}`, e.cause === 'free' ? 'posun zdarma' : null);
-        else if (e.act === 'eotl') note = `konečná (${loco})`;
+        else if (e.act === 'eotl') note = joinNote(`konečná (${loco})`,
+            e.times === 0 ? 'bez efektu' : e.times === 2 ? 'efekt dvakrát' : null);
+        else if (e.act === 'loco') note = loco === 'Ironhorse' ? 'Ironhorse: BANG! na každého' : 'Leland: Hokynářství';
+        else if (e.act === 'eotl_pass') note = `${e.who || 'hráč'} si vagon nevzal`;
         else if (e.act === 'restart') note = `nová trať, lokomotiva ${loco}`;
         else return null;
         return { kind: 'event', actor: null, target: null, card: 'Vlak', note };

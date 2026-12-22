@@ -533,7 +533,8 @@ const ResponseMixin = {
             // musí vynucený Bang! bez jiného cíle poslat na sebe. Smrt přišla ve fázi RESPOND,
             // takže ji handlePlayerDeath tahu nepřipsal a mrtvý by zůstal na tahu ve fázi PLAY.
             // Série zásahů Fistful of Cards běží ve startu tahu a smrt si řeší krokovač sám.
-            if (!this.pendingFistful && this._turnOwnerGone()) return;
+            // Totéž platí pro Ironhorse (Velká vlaková loupež) – konečná doběhne celá.
+            if (!this.pendingFistful && !this._gtrIronhorse && this._turnOwnerGone()) return;
             // Fistful of Cards: běží-li série zásahů, pošli hned další (viz logic/fistful.js).
             if (!this._afterFistfulHit()) this._processSpecialQueue();
             this.targetPlayer = null;

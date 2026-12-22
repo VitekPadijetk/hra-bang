@@ -130,6 +130,7 @@ if (typeof require === 'function') {
         globalThis.gtrPrisonerShield = __gtr.gtrPrisonerShield;
         globalThis.gtrPrivateShield = __gtr.gtrPrivateShield;
     }
+    if (typeof gtrWaterOk === 'undefined') globalThis.gtrWaterOk = require('./trainRobbery.js').gtrWaterOk;
 }
 
 // Údolí stínů – Opětovná palba: „Počítá se jako karta VEDLE!." Je to tedy KARTA Vedle!
@@ -418,6 +419,10 @@ function nativePlayInTurn(state, me, myIndex, card) {
     if (card.type === "Šíp") return adArrowTargets(state, myIndex).length > 0;
     if (card.type === "Squaw") return adBoardTargets(state, myIndex).length > 0;
     if (card.type === "Rez") return adRustOk(state, myIndex);
+    // Velká vlaková loupež (V2): karty, které hýbou vlakem, potřebují vlak; Vodojem
+    // i vagon, který jde vzít (gtrWaterOk – tentýž dotaz má server i bot).
+    if (card.type === "Příští stanice" || card.type === "Plnou parou vpřed") return !!state.gtrTrain;
+    if (card.type === "Vodojem") return gtrWaterOk(state, myIndex, null);
     // Fáze A4: Bomba jde na libovolného hráče (i sebe), jen ne na toho, kdo ji už má,
     // a jen se 3 žetony v zásobě (adBombTargets, core/armed.js).
     if (card.type === "Bomba") return adBombTargets(state, myIndex).length > 0;

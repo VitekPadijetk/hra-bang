@@ -213,6 +213,13 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
         withRoom((room, p, gs) => {
             const i = (d && typeof d === 'object') ? d.index : d;
             const adOpts = (d && typeof d === 'object') ? { up: d.up || 0, pay: Array.isArray(d.pay) ? d.pay : [] } : {};
+            // Velká vlaková loupež: Plnou parou vpřed (volba efektu lokomotivy) a Vodojem
+            // (který vagon, komu ho vyložit) jdou se zahráním.
+            if (d && typeof d === 'object') {
+                if (d.fullSteam === 'double' || d.fullSteam === 'cancel') adOpts.fullSteam = d.fullSteam;
+                if (Number.isInteger(d.gtrCar)) adOpts.gtrCar = d.gtrCar;
+                if (Number.isInteger(d.placeOn)) adOpts.placeOn = d.placeOn;
+            }
             const player = gs.getCurrentPlayer();
             const card = player?.hand[i];
             // Neplatné vylepšení / platba: pravidla kartu odmítnou, takže nic neanimuj.
@@ -1652,7 +1659,24 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
                 const kind = car.effect === 'GTR_LUMBER' ? 'hostile' : car.effect === 'GTR_GHOST_CAR' ? 'support' : null;
                 if (kind) ctx.recordBehavior?.(room, { actorIdx: idx, targetIdx: placeOn, kind });
             }
-            broadcastRoom(room);
+            // Šance na konečné vzatá → krokovač pokračuje, Leland otevře Hokynářství.
+            if (gs.phase === 'STORE') {
+                const t = ctx.storeCinematicMs?.(gs);
+                room._storeShuffleUntil = t?.shuffleEnd > 0 ? Date.now() + t.shuffleEnd : 0;
+            }
+            handleReshuffleAndBroadcast(room, gs);
+        });
+    });
+    // Konečná: hráč na tahu se vzdal šance vzít vagon (fáze GTR_EOTL_TAKE) – krokovač
+    // konečné pokračuje efektem lokomotivy (Ironhorse / Leland) a restartem.
+    on('gtr_eotl_pass', () => {
+        withRoom((room, p, gs) => {
+            gs.gtrEotlPass(gs.currentPlayerIndex);
+            if (gs.phase === 'STORE') {
+                const t = ctx.storeCinematicMs?.(gs);
+                room._storeShuffleUntil = t?.shuffleEnd > 0 ? Date.now() + t.shuffleEnd : 0;
+            }
+            handleReshuffleAndBroadcast(room, gs);
         });
     });
 

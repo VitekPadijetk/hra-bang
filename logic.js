@@ -838,10 +838,19 @@ class GameState {
         } while (!isInPlay(this.players[this.storePickerIndex]));
 
         if (this.storeCards.every(c => c === null)) {
-            this.phase = "PLAY";
             this.storeCards = [];
             this.storeAnim = null;
+            this._storeDone();
         }
+    }
+
+    // Konec Hokynářství. Obvykle se vrací do fáze 2; Leland (Velká vlaková loupež) ho
+    // vyhodnocuje na konečné, takže pokračuje krokovačem konečné (`_storeOnDone`).
+    _storeDone() {
+        const onDone = this._storeOnDone;
+        this._storeOnDone = null;
+        this.phase = "PLAY";
+        if (onDone === 'GTR_EOTL') this._gtrResumeEotl();
     }
 
     tryEndTurn() {
@@ -889,6 +898,9 @@ class GameState {
     }
 
     checkWinCondition() {
+        // Velká vlaková loupež – efekt lokomotivy (Ironhorse) se vyhodnotí celý a teprve
+        // pak výhra (R5: „všichni zabiti naráz → Bandité"); zavolá ji krokovač konečné.
+        if (this._gtrDeferWin) return;
         // Divoký západ (karta vespod balíčku Wild West Show): „Zůstaň poslední ve hře!"
         // Výhra je individuální a smrt šerifa hru nekončí – viz core/winCondition.js.
         const lastManStanding = this.hasEvent('DIVOKY_ZAPAD');

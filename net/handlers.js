@@ -3075,6 +3075,9 @@ function _playCardAnim(data) {
         case 'gtr_take':
             playGtrTake(data, { getBoardPos, sideAngle, sideScale, onBoardOf });
             break;
+        case 'gtr_restart':
+            playGtrRestart(data);
+            break;
         case 'duel_exchange':
             animateCard(getPlayerHandPos(data.fromPlayerIdx).x, getPlayerHandPos(data.fromPlayerIdx).y,
                         discard.x, discard.y, 'card_back', 280, null,
@@ -3878,7 +3881,7 @@ function _animDurationMs(data) {
     if (data.type === 'ad_tokens') return adTokensMs(data);
     // Velká vlaková loupež – jízda vlaku a braní vagonu (core/trainAnim.js; boty drží
     // stejný vzorec, flushGtrAnim v server/anim.js).
-    if (data.type === 'gtr_advance' || data.type === 'gtr_take') return gtrAnimMs(data);
+    if (data.type === 'gtr_advance' || data.type === 'gtr_take' || data.type === 'gtr_restart') return gtrAnimMs(data);
     // Divoký západ – Helena Zontero a obě půlky přerozdání rolí (Hřbitov i Helena).
     // `role_peek` trvá stejně u všech, i u těch, kdo si ho nepřehrají (role: null) –
     // jinak by se fronty klientů rozešly a stav by u každého dorazil jindy.

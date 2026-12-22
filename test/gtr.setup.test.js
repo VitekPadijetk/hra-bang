@@ -276,6 +276,11 @@ test('konečná: přejetí poslední stanice zamíchá trať, otočí lokomotivu
     const allRailcars = g.deck.railcars.length + g.gtrTrain.cars.length;
     g.currentPlayerIndex = 0;
     g._beginTurn();
+    // Ironhorse (V2): každý od šerifa po směru schytá BANG!, teprve pak restart.
+    for (let i = 0; i < 4; i++) {
+        assert.equal(g.pendingResponse.targetIdx, i);
+        g.handleResponse(i, null);
+    }
     assert.equal(g._gtrRounds, 1);
     assert.equal(g.gtrTrain.pos, 0, 'lokomotiva zase pod první stanicí');
     assert.equal(g.gtrTrain.loco, 'LELAND', 'otočená na druhou stranu');
@@ -287,7 +292,7 @@ test('konečná: přejetí poslední stanice zamíchá trať, otočí lokomotivu
     assert.deepEqual(keys, DATA.stations.map(s => s.key).sort());
     // Další konečná otočí lokomotivu zpátky.
     g.gtrTrain.pos = 3;
-    g._gtrAdvance(1, { cause: 'test' });
+    g._gtrAdvance(1, { cause: 'test', times: 0 });   // bez efektu Lelandu (Hokynářství)
     assert.equal(g.gtrTrain.loco, 'IRONHORSE');
 });
 

@@ -2,6 +2,8 @@
 // souboru, aby běžela souběžně s ostatní zátěží (harness: test/_botHarness.js).
 // Plán: docs/vlakova-loupez-plan.md §7. Fáze V0: vlak jezdí a na konečné se restartuje.
 // Fáze V1: boti berou vagony (platba stanice, posun zdarma), vagony se kradou a odhazují.
+// Fáze V2: konečná s efektem lokomotivy (Ironhorse, Leland), šance vzít vagon, Příští
+// stanice, Plnou parou vpřed a Vodojem.
 const { test, before } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -21,12 +23,17 @@ const gtrData = rd('cards.vlakova_loupez.json');
 before(() => { console.log = () => {}; console.warn = () => {}; });
 
 // Invarianty vlaku po každé akci: vagon nikdy v ruce ani v odhozu, vlak nejvýš 3 vagony,
-// lokomotiva nikdy za konečnou (konečná ve V0 proběhne synchronně), žádný vagon se
-// neztratí ani nezdvojí a řada má pořád N stanic.
+// lokomotiva za poslední stanicí jen během rozjeté konečné, žádný vagon se neztratí ani
+// nezdvojí a řada má pořád N stanic.
 function checkTrain(gs, tag) {
     const t = gs.gtrTrain;
     assert.ok(t, `${tag}: vlak existuje`);
-    assert.ok(t.pos >= 0 && t.pos < gs.gtrStationCount, `${tag}: pos ${t.pos} mimo trať`);
+    const maxPos = gs.pendingGtrEotl ? gs.gtrStationCount : gs.gtrStationCount - 1;
+    assert.ok(t.pos >= 0 && t.pos <= maxPos, `${tag}: pos ${t.pos} mimo trať`);
+    // Konečná stojí jen na lokomotivě za poslední stanicí; Ironhorse jen uvnitř konečné.
+    if (gs.pendingGtrEotl) assert.equal(t.pos, gs.gtrStationCount, `${tag}: konečná mimo konečnou`);
+    if (gs._gtrIronhorse) assert.ok(gs.pendingGtrEotl, `${tag}: Ironhorse bez konečné`);
+    if (gs.phase === 'GTR_EOTL_TAKE') assert.ok(gs.pendingGtrEotl, `${tag}: šance bez konečné`);
     assert.ok(t.cars.length <= 3, `${tag}: vlak má ${t.cars.length} vagonů`);
     assert.equal(gs.gtrStations.length, gs.gtrStationCount, `${tag}: řada stanic`);
     assert.equal(gs.gtrStations.length + gs.gtrStationPile.length, 13, `${tag}: stanice se ztratila`);
@@ -46,7 +53,7 @@ function checkTrain(gs, tag) {
     gs.players.forEach(p => assert.ok(!(p.weapon && p.weapon.railcar), `${tag}: vagon jako zbraň`));
 }
 
-test('Velká vlaková loupež (V1): hra jen botů doběhne 3–8 hráčů, vlak jezdí i se vším', () => {
+test('Velká vlaková loupež (V2): hra jen botů doběhne 3–8 hráčů, vlak jezdí i se vším', () => {
     const ctx = buildCtx();
     let stalls = 0;
     const origSystem = ctx.glog.system;
@@ -55,6 +62,8 @@ test('Velká vlaková loupež (V1): hra jen botů doběhne 3–8 hráčů, vlak 
     for (let n = 3; n <= 8; n++) COMBOS.push({ n, all: false });
     COMBOS.push({ n: 4, all: true }, { n: 6, all: true }, { n: 8, all: true });
     let advances = 0, restarts = 0, takes = 0, free = 0;
+    const loco = { IRONHORSE: 0, LELAND: 0 }, cause = {};
+    let eotlTakes = 0, eotlPass = 0, water = 0;
     try {
         COMBOS.forEach(({ n, all }, ci) => {
             const gs = new GameState();
@@ -77,7 +86,10 @@ test('Velká vlaková loupež (V1): hra jen botů doběhne 3–8 hráčů, vlak 
                 if (!e || e.ev !== 'gtr') return;
                 if (e.act === 'advance') advances++;
                 if (e.act === 'restart') restarts++;
-                if (e.act === 'take') { takes++; if (e.advance) free++; }
+                if (e.act === 'take') { takes++; if (e.advance) free++; if (e.eotl) eotlTakes++; if (e.water) water++; }
+                if (e.act === 'loco') loco[e.loco]++;
+                if (e.act === 'eotl') cause[e.cause] = (cause[e.cause] || 0) + 1;
+                if (e.act === 'eotl_pass') eotlPass++;
             };
             gs.setupGame(n, Array.from({ length: n }, (_, i) => 'B' + i), opts);
             gs.players.forEach(p => ctx.createBot(room, p.name));
@@ -91,4 +103,9 @@ test('Velká vlaková loupež (V1): hra jen botů doběhne 3–8 hráčů, vlak 
     assert.ok(restarts > 0, 'vlak v zátěži ani jednou nedojel na konečnou');
     assert.ok(takes > 0, 'boti v zátěži ani jednou nevzali vagon');
     assert.ok(free > 0, 'boti v zátěži ani jednou nepoužili posun zdarma');
+    // V2: konečná s oběma efekty lokomotivy a karty, které hýbou vlakem.
+    assert.ok(loco.IRONHORSE > 0 && loco.LELAND > 0, `efekty lokomotivy: ${JSON.stringify(loco)}`);
+    assert.ok(eotlTakes + eotlPass > 0, 'na konečné se nikdy nenabídla šance vzít vagon');
+    assert.ok(cause.next_stop > 0 || cause.full_steam > 0, `konečná z karet: ${JSON.stringify(cause)}`);
+    assert.ok(water > 0, 'boti nikdy nezahráli Vodojem');
 });

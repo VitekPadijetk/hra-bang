@@ -42,7 +42,11 @@ const CombatMixin = {
             // ho další zásahy míjejí (early return nahoře). Schopnosti za ztrátu života
             // (Bart Cassidy, El Gringo) se pod tím spustí normálně.
             if (!target._ghost) {
-                this.handlePlayerDeath(targetIdx, opts && opts.killerIdx != null ? opts.killerIdx : undefined);
+                // Velká vlaková loupež – Ironhorse střílí bez útočníka: vyřazení nikdo
+                // nezpůsobil (žádná odměna za banditu ani pokuta šerifovi), ne hráč na tahu.
+                const killer = opts && opts.killerIdx != null ? opts.killerIdx
+                    : (attackerIdx === null && this._gtrIronhorse) ? null : undefined;
+                this.handlePlayerDeath(targetIdx, killer);
                 return;
             }
         }

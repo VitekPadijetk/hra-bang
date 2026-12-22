@@ -149,6 +149,10 @@ const PlayMixin = {
             },
             // Rez: žetony ostatních na postavu (nehratelný, když nikdo jiný nic nemá).
             [CardType.AD_RUST]: () => this._adBrownEffect(this.currentPlayerIndex, card.type),
+            // Velká vlaková loupež – karty, které hýbou vlakem (logic/trainRobbery.js).
+            [CardType.GTR_NEXT_STOP]: () => this._gtrPlayNextStop(),
+            [CardType.GTR_FULL_STEAM]: () => this._gtrPlayFullSteam(cardIndex, opts.fullSteam),
+            [CardType.GTR_WATER_TOWER]: () => this._gtrPlayWater(opts),
         };
 
         const effect = cardEffects[card.type];

@@ -10,9 +10,12 @@
 // otáčejí a překlápějí.
 //
 //   gtr_advance – celý vlak (lokomotiva + vagony) sjede o `to − from` sloupců doprava;
-//                 cedule stanic stojí. Dojel-li vlak na konečnou, ve V1 ji hned vystřídá
-//                 restart (nová trať) – posun se pak nepřehrává (animace konečné a
-//                 restartu přijdou ve V2).
+//                 cedule stanic stojí. Jízda na konečnou dojede až za zarážku (sloupec
+//                 konečné) – tam vlak stojí, dokud konečná nedoběhne.
+//   gtr_restart – po konečné: ① starý vlak odjede za zarážku a zmizí, ② cedule stanic se
+//                 ve vlně zleva překlopí na novou trať (jen pás celých karet), ③ otočená
+//                 lokomotiva vjede zleva na 1. stanici, ④ 3 vagony vyjedou z balíčku
+//                 vagonů na čekající místa.
 //   gtr_take    – ① ořez vagonu se zvedne a přejde v celou kartu, ② karta přeletí do
 //                 pásu vyložených karet hráče, ③ vagony za ním se dosunou o sloupec
 //                 a z balíčku vagonů vyjede nový (refill).
@@ -25,6 +28,13 @@ const GTR_ANIM = {
     takeFlyMs:    480,   // celá karta → pás vyložených karet hráče
     takeSlideMs:  300,   // vagony za ním se dosunou, nový vyjede z balíčku
     payMs:        380,   // platba: karta do odhozu (= hand_to_discard / board_to_discard)
+    restartOutMs: 350,   // ① starý vlak odjede a zmizí
+    restartWaveMs: 70,   // ② odstup překlopení sousedních stanic
+    restartFlipMs: 300,  //    jedno překlopení (zúžení + rozšíření)
+    restartLocoMs: 450,  // ③ lokomotiva vjede na 1. stanici (začne po ①)
+    restartCarsAt: 500,  // ④ vagony vyjíždějí z balíčku vagonů…
+    restartCarStaggerMs: 90,
+    restartCarMs: 400,
     bufMs:         60,
 };
 
@@ -32,8 +42,18 @@ const GTR_ANIM = {
 function gtrAdvanceMs(a) {
     if (!a) return 0;
     const cols = Math.max(0, (a.to || 0) - (a.from || 0));
-    if (!cols || (a.n && a.to >= a.n)) return 0;
+    if (!cols) return 0;
     return Math.max(GTR_ANIM.advanceMinMs, cols * GTR_ANIM.advanceColMs) + GTR_ANIM.bufMs;
+}
+
+// Délka restartu tratě po konečné (`a.n` = počet stanic, `a.cars` = nové vagony).
+function gtrRestartMs(a) {
+    const A = GTR_ANIM;
+    const n = (a && a.n) || 0;
+    const cars = Math.max(1, ((a && a.cars) || []).length);
+    return Math.max(A.restartOutMs + A.restartLocoMs,
+                    Math.max(0, n - 1) * A.restartWaveMs + A.restartFlipMs,
+                    A.restartCarsAt + (cars - 1) * A.restartCarStaggerMs + A.restartCarMs) + A.bufMs;
 }
 
 // Délka braní vagonu (zvednutí, let, dosunutí).
@@ -46,10 +66,11 @@ function gtrAnimMs(a) {
     if (!a) return 0;
     if (a.type === 'gtr_advance') return gtrAdvanceMs(a);
     if (a.type === 'gtr_take') return gtrTakeMs();
+    if (a.type === 'gtr_restart') return gtrRestartMs(a);
     if (a.type === 'hand_to_discard' || a.type === 'board_to_discard') return GTR_ANIM.payMs;
     return 400;
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { GTR_ANIM, gtrAdvanceMs, gtrTakeMs, gtrAnimMs };
+    module.exports = { GTR_ANIM, gtrAdvanceMs, gtrRestartMs, gtrTakeMs, gtrAnimMs };
 }

@@ -71,8 +71,9 @@ module.exports = function installActionGuard(ctx) {
         'ad_redraw',
         // Fáze A6: okno Al Preachera (i mimo tah) a Ms. Abigail (okno úniku / obrana).
         'ad_al', 'ad_abigail',
-        // Velká vlaková loupež (V1) – braní vagonu (hráč na tahu, fáze PLAY).
-        'gtr_take',
+        // Velká vlaková loupež (V1) – braní vagonu (hráč na tahu, fáze PLAY, i šance na
+        // konečné ve fázi GTR_EOTL_TAKE); V2 – vzdát se šance na konečné.
+        'gtr_take', 'gtr_eotl_pass',
     ]);
 
     // Akce mimo pořadí (Sid Ketchum léčí kdykoli, i v cizím tahu) – tady nelze

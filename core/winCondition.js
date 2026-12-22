@@ -45,8 +45,12 @@ function evaluateWinner(players, opts = {}) {
     // Musí to padnout PŘED větví pro 3 hráče: pod touhle kartou přestávají platit cíle
     // v kruhu (TARGET_3P) i nárok získaný vyřazením vlastního cíle (`winClaimIdx`).
     //
-    // Nula živých nastat nemůže – vyřazení jde vždy po jednom (`handlePlayerDeath`
-    // vyhodnotí výhru po každém), takže se předposlední smrtí vítěz najde.
+    // Nula živých obvykle nastat nemůže – vyřazení jde po jednom (`handlePlayerDeath`
+    // vyhodnotí výhru po každém), takže se předposlední smrtí vítěz najde. Výjimka:
+    // Velká vlaková loupež – Ironhorse vyhodnotí výhru až po posledním cíli (R5), takže
+    // vypadnout můžou všichni naráz: „Pokud jsou všichni hráči zabiti současně, vítězí
+    // Bandité." Platí to ve všech variantách (i pro 3 hráče a pod Divokým západem).
+    if (players.length && !players.some(p => staysInPlay(p) || p._ghost)) return "Bandité vyhráli!";
     if (opts.lastManStanding) {
         const alive = players.filter(p => staysInPlay(p) || p._ghost);
         return alive.length === 1 ? `${alive[0].name} vyhrál!` : null;

@@ -367,6 +367,8 @@ const DrawMixin = {
         // (viz playCard). Kdo si líznul, je v `playerIdx` – Zuřivá Doroty umí lízání
         // poručit, a to i sedadlu, které na tahu není.
         const wwsFlip = this.drawPhaseState.wwsFlip ? this.drawPhaseState.playerIdx : null;
+        // Velká vlaková loupež – Příští stanice: vlak se posune až po líznutí.
+        const gtrNextStop = !!this.drawPhaseState.gtrNextStop;
         this.drawPhaseState.active = false;
         if (isValentine) {
             // Divoký západ – Miláček Valentýn: výměna ruky je KROK STARTU TAHU, ne fáze 1.
@@ -389,6 +391,8 @@ const DrawMixin = {
             // FÁZE 1, takže se ptá DŘÍV než Želízka a Ranč. Až doklikne, pokračuje se
             // TÍMTÉŽ ocasem (dutchWillDiscard → _finishDrawTail), aby se cesty nerozešly.
             if (wasStartOfTurn && this._startDutchWill(this.drawPhaseState.playerIdx)) return;
+            // Konečná, která čeká na hráče, si frontu dobere sama (_gtrEotlReturn).
+            if (gtrNextStop && this._gtrAdvance(1, { cause: 'next_stop', ret: 'PLAY' })) return;
             this._finishDrawTail(wasStartOfTurn, wwsFlip);
         }
     },

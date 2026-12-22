@@ -32,6 +32,9 @@ const AFTER_QUEUE = {
     // Výbuch dynamitu: Bartova líznutí za ztracené životy jsou dobraná → kontrola Vězení
     // a fáze lízání.
     CHECKS:     { rank: 5, method: 'handleStartOfTurnChecks' },
+    // Velká vlaková loupež – konečná: výstřel Ironhorse / šance vzít vagon přidaly do
+    // fronty líznutí (Bart Cassidy, Suzy) → další krok krokovače konečné.
+    GTR_EOTL:   { rank: 6, method: '_gtrResumeEotl' },
 };
 const CharactersMixin = {
     checkSuzyLafayette(player) {
@@ -262,6 +265,9 @@ const CharactersMixin = {
         // Ozbrojení a nebezpeční – okno Al Preachera je samo položka fronty: dokud
         // nerozhodl, nic dalšího se nespouští (adAl si frontu zavolá samo).
         if (this.pendingAdAl) return true;
+        // Velká vlaková loupež – konečná čeká, jestli si hráč na tahu vezme vagon: fronta
+        // počká (krokovač konečné si ji dobere sám, _gtrEotlQueueThen / _gtrEotlReturn).
+        if (this.pendingGtrEotl && this.phase === 'GTR_EOTL_TAKE') return true;
         this._pruneSuzyQueue();
         // Údolí stínů – Henry Block (F7): výstřel na zloděje doběhl, takže se dokončí
         // pozastavená akce (krádež / odhoz). Je to pořád efekt zahrané karty, proto jde

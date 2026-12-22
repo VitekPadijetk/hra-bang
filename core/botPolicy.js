@@ -1308,6 +1308,15 @@ function forcedLawIntent(state, myIndex, beliefs, card, cardIdx) {
             return t === -1 ? null : special(t);
         }
         // Ozbrojení a nebezpeční – Šíp a Squaw (bez vzdálenosti, bez vylepšení).
+        // Velká vlaková loupež – Vodojem: libovolný vagon (vlastní volba jde se zahráním).
+        case 'GTR_WATER': {
+            const cars = (state.gtrTrain && state.gtrTrain.cars) || [];
+            const ci = cars.findIndex((c, k) => gtrWaterOk(state, myIndex, k));
+            if (ci < 0) return null;
+            const tg = gtrPlaceTargets(state, myIndex, cars[ci]);
+            return { event: 'play_card', payload: { index: cardIdx, gtrCar: ci,
+                ...(cars[ci].placeAny ? { placeOn: tg.includes(myIndex) ? myIndex : tg[0] } : {}) } };
+        }
         case 'Šíp': {
             const ok = adArrowTargets(state, myIndex);
             const t = pick(i => ok.includes(i));
@@ -1729,6 +1738,42 @@ function decidePlay(state, myIndex, beliefs) {
                 gain += hostilityOf(state, myIndex, j, beliefs) > ENEMY_EPS ? n : -n;
             });
             if (gain >= 2 && (me.adLoads || 0) < 4) consider(14 + gain, intent);
+            return;
+        }
+
+        // ── Velká vlaková loupež (V2): karty, které hýbou vlakem ──────────────
+        // Konečná s Ironhorse střílí na každého (i na mě) – vyplatí se, když je u stolu
+        // víc nepřátel než spojenců a sám vydržím. Leland (Hokynářství) je pro mě ztráta
+        // karty, takže na něj se vlak netlačí.
+        if (state.gtrTrain && (card.type === 'Příští stanice' || card.type === 'Plnou parou vpřed')) {
+            const { pos, neg } = aoeBalance();
+            const iron = state.gtrTrain.loco === 'IRONHORSE';
+            const ironGood = iron && pos >= 1 && pos > neg && me.health >= 3;
+            const atEnd = state.gtrTrain.pos + 1 >= (state.gtrStationCount || 0);
+            if (card.type === 'Příští stanice') {
+                // Lízne si a posune vlak; na konečnou ho dotlačí, jen když se to hodí.
+                if (atEnd && !ironGood) return;
+                if (drawCardWorth(state, me, 1)) consider(40, intent);
+                return;
+            }
+            // Plnou parou vpřed: Ironhorse se vyplatí → dvakrát; jinak efekt zruší (trať
+            // se zamíchá a lokomotiva otočí – nikomu nic).
+            if (ironGood) consider(24, { event: 'play_card', payload: { index: i, fullSteam: 'double' } });
+            else consider(5, { event: 'play_card', payload: { index: i, fullSteam: 'cancel' } });
+            return;
+        }
+        // Vodojem: nejcennější vagon z celého vlaku zdarma (gtrWaterOk – tentýž dotaz jako
+        // server, jinak by karta mlčky zůstala v ruce).
+        if (card.type === 'Vodojem') {
+            let best = null;
+            ((state.gtrTrain && state.gtrTrain.cars) || []).forEach((car, ci) => {
+                if (!gtrWaterOk(state, myIndex, ci)) return;
+                const cv = gtrCarValue(state, myIndex, car, beliefs);
+                if (!cv.value || cv.placeOn == null || !gtrPlaceTargets(state, myIndex, car).includes(cv.placeOn)) return;
+                if (best && best.value >= cv.value) return;
+                best = { value: cv.value, payload: { index: i, gtrCar: ci, ...(car.placeAny ? { placeOn: cv.placeOn } : {}) } };
+            });
+            if (best) consider(14 + best.value, { event: 'play_card', payload: best.payload });
             return;
         }
     });
@@ -2539,6 +2584,13 @@ function _decideBotActionRun(state, myIndex, beliefs) {
         // Bomba po červeném sejmutí: nejpravděpodobnějšímu nepříteli, radši zraněnému
         // (rankEnemies řadí podle nepřátelskosti a zranění). Když nikdo nepřítelem není,
         // komukoli – předat ji musí.
+        // Velká vlaková loupež – šance vzít vagon na konečné: stejný výběr jako ve fázi 2
+        // (gtrBotTake, posun zdarma tu nejde), jinak se šance vzdá.
+        case 'GTR_EOTL_TAKE': {
+            const tk = gtrBotTake(state, myIndex, beliefs);
+            return tk ? { event: 'gtr_take', payload: tk.payload } : { event: 'gtr_eotl_pass', payload: {} };
+        }
+
         case 'AD_BOMB_PASS': {
             const ok = adBombPassTargets(state, myIndex);
             const e = rankEnemies(state, myIndex, beliefs, false).find(x => ok.includes(x.idx));

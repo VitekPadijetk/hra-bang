@@ -68,7 +68,8 @@ test('MENU_EXPANSIONS: každé rozšíření, které zná server, má kartu s n�
     // Klíče čte server v options.expansions (logic/setup.js); nové rozšíření bez karty
     // by v menu nešlo zapnout.
     const keys = M.MENU_EXPANSIONS.map(x => x.key);
-    for (const k of ['dodge_city', 'high_noon', 'fistful', 'divoky_zapad', 'zlata_horecka', 'udoli_stinu', 'ozbrojeni']) {
+    for (const k of ['dodge_city', 'high_noon', 'fistful', 'divoky_zapad', 'zlata_horecka', 'udoli_stinu', 'ozbrojeni',
+                     'vlakova_loupez']) {
         assert.ok(keys.includes(k), k);
     }
     assert.ok(M.MENU_EXPANSIONS.every(x => x.label && x.hint));
@@ -87,15 +88,17 @@ test('MENU_EXPANSIONS_SOON: chystané rozšíření se nedá zapnout ani poslat 
     assert.ok(M.MENU_EXPANSIONS_SOON.every(x => x.label && x.hint));
 });
 
-test('MENU_EXPANSIONS_SOON: Nejhledanější zatím bez kostry, vlaková loupež v debug hře', () => {
+test('MENU_EXPANSIONS_SOON: Nejhledanější zatím bez kostry, vlaková loupež už jde zapnout', () => {
     // Bez `debug` je karta „již brzy" i v debug hře – v kódu zatím nic není.
     for (const k of ['nejhledanejsi']) {
         const e = M.MENU_EXPANSIONS_SOON.find(x => x.key === k);
         assert.ok(e, k);
         assert.ok(!e.debug, `${k} nemá kostru, debug hra ho nesmí nabízet`);
     }
-    // Velká vlaková loupež má od fáze V0 kostru (docs/vlakova-loupez-plan.md §8).
-    assert.equal(M.MENU_EXPANSIONS_SOON.find(x => x.key === 'vlakova_loupez').debug, true);
+    // Velká vlaková loupež je od fáze V2 hratelná (docs/vlakova-loupez-plan.md §8), dokud
+    // nejsou hotové všechny karty a postavy, s nápovědou „rozpracované".
+    assert.ok(!M.MENU_EXPANSIONS_SOON.some(x => x.key === 'vlakova_loupez'));
+    assert.match(M.MENU_EXPANSIONS.find(x => x.key === 'vlakova_loupez').hint, /^Rozpracované/);
 });
 
 test('přibalené karty: jen High Noon bez Fistfulu', () => {

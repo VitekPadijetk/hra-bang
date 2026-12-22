@@ -757,7 +757,7 @@ module.exports = function installAnimService(ctx) {
         let hold = 0;
         list.forEach(a => {
             const ms = gtrAnimMs(a);
-            if (a.type === 'gtr_advance' && !ms) return;   // dojel na konečnou → restart (V2)
+            if (a.type === 'gtr_advance' && !ms) return;   // posun o nula sloupců
             emitAnim(room, a);
             hold += ms;
         });

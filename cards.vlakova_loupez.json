@@ -38,17 +38,17 @@
   "locomotive": {"id":1199,"sides":{"IRONHORSE":{"name":"Ironhorse","art":"ironhorse","text":"Na konečné se každý hráč stává cílem efektu BANG!"},"LELAND":{"name":"Leland","art":"leland","text":"Na konečné vyhodnoťte efekt Hokynářství."}}},
   "stations": [
     {"key":"boom_town","name":"Boom Town","nameEn":"Boom Town","art":null,"cost":"BANG","text":"Odhoď kartu BANG!"},
-    {"key":"callico","name":"Callico","nameEn":"Catico","art":null,"cost":"PANIC_CATBALOU","text":"Odhoď kartu Panika! nebo Cat Balou."},
-    {"key":"cripple_crack","name":"Cripple Crack","nameEn":"Creepy Creek","art":null,"cost":"SPADES","text":"Odhoď pikovou kartu."},
-    {"key":"silverado","name":"Silverado","nameEn":"Crown's Hole","art":null,"cost":"BEER","text":"Odhoď kartu Pivo."},
-    {"key":"deathwood","name":"Deathwood","nameEn":"Deathwood","art":null,"cost":"BLUE","text":"Odhoď modrou kartu."},
-    {"key":"dodgeville","name":"Dodgeville","nameEn":"Dodgeville","art":null,"cost":"MISSED","text":"Odhoď kartu Vedle!"},
-    {"key":"fort_woth","name":"Fort Woth","nameEn":"Fort Wroth","art":null,"cost":"HIGH","text":"Odhoď kartu s hodnotou 10, J, Q, K nebo A."},
+    {"key":"callico","name":"Callico","nameEn":"Catico","art":"callico","cost":"PANIC_CATBALOU","text":"Odhoď kartu Panika! nebo Cat Balou."},
+    {"key":"cripple_crack","name":"Cripple Crack","nameEn":"Creepy Creek","art":"cripple_crack","cost":"SPADES","text":"Odhoď pikovou kartu."},
+    {"key":"silverado","name":"Silverado","nameEn":"Crown's Hole","art":"silverado","cost":"BEER","text":"Odhoď kartu Pivo."},
+    {"key":"deathwood","name":"Deathwood","nameEn":"Deathwood","art":"deathwood","cost":"BLUE","text":"Odhoď modrou kartu."},
+    {"key":"dodgeville","name":"Dodgeville","nameEn":"Dodgeville","art":"dodgeville","cost":"MISSED","text":"Odhoď kartu Vedle!"},
+    {"key":"fort_woth","name":"Fort Woth","nameEn":"Fort Wroth","art":"fort_woth","cost":"HIGH","text":"Odhoď kartu s hodnotou 10, J, Q, K nebo A."},
     {"key":"st_francis","name":"St. Francis","nameEn":"Frisco","art":null,"cost":"CLUBS","text":"Odhoď křížovou kartu."},
     {"key":"oathman","name":"Oathman","nameEn":"Miner's Oath","art":"oathman","cost":"DIAMONDS","text":"Odhoď károvou kartu."},
     {"key":"santa_fe","name":"Santa Fe","nameEn":"San Tafe","art":"santa_fe","cost":"HEARTS","text":"Odhoď srdcovou kartu."},
-    {"key":"tombrock","name":"Tombrock","nameEn":"Tombrock","art":null,"cost":"LIFE","text":"Uber si 1 život (nemůžeš takto ztratit svůj poslední)."},
+    {"key":"tombrock","name":"Tombrock","nameEn":"Tombrock","art":"tombrock","cost":"LIFE","text":"Uber si 1 život (nemůžeš takto ztratit svůj poslední)."},
     {"key":"yooma","name":"Yooma","nameEn":"Yooma","art":null,"cost":"LOW","text":"Odhoď kartu s hodnotou 2–9 (včetně obou mezních hodnot)."},
-    {"key":"virginian_city","name":"Virginian City","nameEn":"Virginia Town","art":null,"cost":"TWO_ANY","text":"Odhoď 2 libovolné karty."}
+    {"key":"virginian_city","name":"Virginian City","nameEn":"Virginia Town","art":"virginian_city","cost":"TWO_ANY","text":"Odhoď 2 libovolné karty."}
   ]
 }

@@ -4,15 +4,18 @@ Podklad: [`docs/vlakova-loupez.md`](vlakova-loupez.md) (texty všech 16 vagonů,
 lokomotivy, 16 hracích karet a 8 postav, česká a mezinárodní upřesnění, rozdíly vydání,
 co pravidla neřeší).
 
-**Stav (2026-12-22): hotové fáze V0 (kostra) a V1 (braní).** Rozšíření jde zapnout v debug
-hře (`MENU_EXPANSIONS_SOON`, klíč `vlakova_loupez`, `debug: true`): vlak se postaví, šerif
-ho na začátku tahu posouvá a na konečné se restartuje (bez efektu lokomotivy). Hráč na
+**Stav (2026-12-22): hotové fáze V0 (kostra), V1 (braní) a V2 (konečná).** Rozšíření jde
+zapnout v běžné hře (`MENU_EXPANSIONS`, klíč `vlakova_loupez`, nápověda „Rozpracované…"):
+vlak se postaví, šerif ho na začátku tahu posouvá a na konečné hráč na tahu dostane šanci
+vzít vagon, pak proběhne efekt lokomotivy (Ironhorse = BANG! na všechny bez útočníka,
+Leland = Hokynářství), výhra se vyhodnotí až po celém efektu a vlak se restartuje. Hráč na
 tahu bere vagony (`gtr_take`: platba stanice, posun zdarma, limit 1×/tah, doplňování)
 v okně „Vlak", které otevře klik na pás (desktop) / jízdní řád (mobil); trvalé vagony
-(Plošinový, Vyhlídkový, Vězeňský, Soukromý, Jídelní) mají efekt a bot vagony bere. Na PC
+(Plošinový, Vyhlídkový, Vězeňský, Soukromý, Jídelní) mají efekt a bot vagony bere.
+Hratelné karty: Příští stanice, Plnou parou vpřed, Vodojem. Na PC
 je výchozí **režim A „celý stůl"** (S0 pro vlak): stanice a vlak leží celými kartami
 uprostřed stolu, horní soupeři se posunou a scéna se oddálí; přepíná se v herním menu
-☰ → Nastavení i v hlavním menu. Co se ve V0 a V1 odchýlilo od plánu, je v §8 pod tabulkou. Rozhodnutí z §10 čekají na
+☰ → Nastavení i v hlavním menu. Co se ve V0–V2 odchýlilo od plánu, je v §8 pod tabulkou. Rozhodnutí z §10 čekají na
 schválení. Assety dodává uživatel průběžně (§11).
 
 ---
@@ -1112,6 +1115,41 @@ a push, a po renderu prosba o ověření v prohlížeči.
 - **Hlídač „vagon nikdy do ruky"** je `_gtrNormalize` v `beforeBroadcast` (zaloguje chybu
   a vagon vyloží); doplňování vlaku je synchronní přes háček `Deck._onRailcar`.
 
+**Co se ve V2 odchýlilo od tabulky:**
+
+- **Krokovač konečné** je `pendingGtrEotl = { step, times, done, ret, playerIdx, cause,
+  chance }` (logic/trainRobbery.js: `_gtrStartEotl` → `_gtrRunEotl`, kroky `chance` →
+  `effect` × times → `restart` → návrat `_gtrEotlReturn(ret)`). Kroky Manuelita, Shade
+  O'Connor a Sgt. Blaze (b, c, e) přijdou s postavami ve V6. Po frontě pokračuje druh
+  `GTR_EOTL` (`_gtrResumeEotl`, rank 6 v `AFTER_QUEUE`).
+- **Šance vzít vagon** je fáze `GTR_EOTL_TAKE` (registr v core/trainRobbery.js, nouzová
+  akce `gtr_eotl_pass`); nabídne se jen, když je čím platit a limit tahu to dovolí
+  (`gtrEotlChanceOk`), a ne po posunu zdarma uvnitř braní (`chance: cause !== 'free'`);
+  po Příští stanici, Plnou parou i šerifově posunu se nabízí. Braní na konečné se počítá do
+  limitu tahu. Okno „Vlak" se hráči samo otevře, zavírací tlačítko je „✕ Nebrat vagon".
+- **Ironhorse nejde přes `_advanceMassAttack`**, ale cestou zásahů Fistful of Cards:
+  `_beginBangResolution(null, cíl, false, 'Ironhorse')` a po obraně `_afterFistfulHit`
+  → `_gtrAfterHit` → další cíl z `_gtrIronhorse.queue`. Duch (Údolí stínů) a hráči mimo
+  hru se přeskočí. Vyřazení Ironhorsem **nemá zabijáka** (`handleDamage` předá
+  `handlePlayerDeath(…, null)`, když běží `_gtrIronhorse` a útočník není) – jinak by se
+  odměna za banditu připsala hráči na tahu.
+- **Leland** jde přes nový trychtýř `_storeDone()` v `pickFromStore` (`_storeOnDone =
+  'GTR_EOTL'`); bot se Lelandu na konečné nevyhýbá aktivně, jen u Plnou parou volí „vůbec",
+  když by Ironhorse škodil spoluhráčům víc než soupeřům.
+- **Odložená výhra (R5):** `checkWinCondition` vrací hned, dokud je `_gtrDeferWin`;
+  `evaluateWinner` umí „nikdo ve hře → Bandité vyhráli!".
+- **Animace `gtr_eotl_arrive` samostatně není** – posun na konečnou je obyčejné
+  `gtr_advance` do sloupce N (dřív se nepřehrával). `gtr_restart`: starý vlak odjede,
+  v režimu A se stanice postupně otočí, nová lokomotiva přijede zleva a vagony vyjedou
+  z balíčku vagonů. Časy `restart*` v core/trainAnim.js. Otočení stanic v režimu B
+  (pás z ořezů, jízdní řád) se nehraje – překreslí se.
+- **Plnou parou vpřed:** volba „efekt 2× / VŮBEC" je přepínač ve slotu schopnosti
+  (view/board.js, `selectedState.gtrSteam`), karta se hraje klikem na odhoz s
+  `play_card { fullSteam }`. **Příští stanice** líže jednotnou cestou (fáze DRAW,
+  `drawPhaseState.gtrNextStop`) a posun proběhne v `_finishDraw`. **Vodojem** otevře okno
+  „Vlak" v režimu `water` (všechny vagony včetně čekajících, bez platby a posunu, mimo
+  limit) a posílá `play_card { index, gtrCar, placeOn }`.
+
 ---
 
 ## 9. Co plán vědomě nedělá
@@ -1202,9 +1240,11 @@ Babbit, Jimmy Texas, Manuelita, Sancho, Sgt. Blaze, Shade O'Connor, Zippy Roy).
 **Volitelně:** značka rozšíření `assets/card_marks/velka_vlakova_loupez.webp` (malá
 lokomotiva v pravém horním rohu hracích karet).
 
-**Stav dodávky (V1, 2026-12-22):** hotové všechny hrací karty, značka, lokomotiva (obě
+**Stav dodávky (V2, 2026-12-22):** hotové všechny hrací karty, značka, lokomotiva (obě
 strany), 8 portrétů, všech 16 vagonů (Poštovní vůz leží jako `postovni_vagon`) a stanice
-`oathman`, `santa_fe`. **Chybí** 11 stanic a oba ruby (vagon, stanice). Co chybí, má v `cards.vlakova_loupez.json` `art: null` a peče se jako štítek
+`oathman`, `santa_fe`, `dodgeville`, `fort_woth`, `tombrock`, `virginian_city`, `callico`,
+`cripple_crack`, `deathwood`, `silverado`. **Chybí** 3 stanice (`boom_town`, `st_francis`,
+`yooma`) a oba ruby (vagon, stanice). Co chybí, má v `cards.vlakova_loupez.json` `art: null` a peče se jako štítek
 (`buildGtrTextures`, view/train.js); po dodání souboru se jen doplní `art`. PNG se
 převádí `node tools/webp.js --quality=70 --replace`.
 

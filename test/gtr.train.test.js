@@ -101,7 +101,8 @@ test('posun zdarma: jen s braním, jednou za tah; na konečné vlak po vzetí re
     const car = g.gtrTrain.cars[0];
     assert.equal(g.takeRailcar(0, { carIdx: 0, advance: true, pay: [beer.id] }), true);
     assert.ok(g.players[0].board.includes(car));
-    // Konečná (V1: jen restart) proběhla AŽ po vzetí.
+    // Konečná proběhla AŽ po vzetí: Ironhorse (bez šance vzít další vagon), pak restart.
+    for (let i = 0; i < 3; i++) g.handleResponse(i, null);
     assert.equal(g.gtrTrain.pos, 0);
     assert.equal(g.gtrTrain.loco, 'LELAND', 'lokomotiva se otočila');
     assert.equal(g._gtrRounds, 1);

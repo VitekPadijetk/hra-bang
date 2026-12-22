@@ -16,7 +16,7 @@ if (typeof require === 'function' && typeof module !== 'undefined') {
     if (typeof phaseDescriptor === 'undefined') globalThis.phaseDescriptor = __ph.phaseDescriptor;
     if (typeof phaseSourceLabel === 'undefined') globalThis.phaseSourceLabel = __ph.phaseSourceLabel;
     // Fáze rozšíření se registrují při načtení jejich zrcadel.
-    require('./highNoon.js'); require('./goldRush.js'); require('./valley.js'); require('./armed.js');
+    require('./highNoon.js'); require('./goldRush.js'); require('./valley.js'); require('./armed.js'); require('./trainRobbery.js');
 }
 
 // ── Dotazy nad registrem fází (core/phases.js) ───────────────────────────────

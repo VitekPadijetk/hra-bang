@@ -50,6 +50,8 @@ function getActionForCard(card, character) {
     if (["Zbraň", "Barel", "Vybavení", "Dynamit"].includes(card.type)) {
         return "PLAY_BLUE";
     }
+    // Velká vlaková loupež – Vodojem: vybírá se vagon z vlaku (okno „Vlak" / pás na stole).
+    if (card.type === "Vodojem") return "GTR_WATER";
     return "PLAY_CARD";
 }
 

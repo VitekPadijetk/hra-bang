@@ -2116,6 +2116,10 @@ function drawMyArea(ctx) {
     // takže přepínač nepotřebuje; vybraná Dvojitá rána sama ho pod Zúčtováním má dál.
     const _showdownCan = !!_selHandCard && !_sniperCan && !_aimAttached &&
         altBangOk(state, me, myIndex, _selHandCard);
+    // Velká vlaková loupež – Plnou parou vpřed: kolikrát proběhne efekt lokomotivy (0×/2×)
+    // se volí se zahráním (R16) – přepínač ve slotu schopností, potvrzení klikem na odhoz.
+    const _steamCan = !!_selHandCard && !_showdownCan && selectedState.action === 'PLAY_CARD' &&
+        _selHandCard.type === 'Plnou parou vpřed' && !!state.gtrTrain;
     // Fistful – Odražená střela: v obraně nejde o život, ale o konkrétní vyloženou kartu.
     const _ricoDefend = (state.phase === "RESPOND" && state.pendingResponse?.active &&
         state.pendingResponse.targetIdx === myIndex) ? (state.pendingResponse.ricochet || null) : null;
@@ -3510,6 +3514,15 @@ function drawMyArea(ctx) {
                         case 'SELECT':
                             selectedState.cardIndex = intent.index;
                             selectedState.action = intent.action;
+                            delete selectedState.gtrSteam;   // Plnou parou vpřed: volba patří kartě
+                            // Velká vlaková loupež – Vodojem: vagon se vybírá ve vlaku (okno
+                            // „Vlak" / lišta pod pásem), zahrání posílá tlačítko tam.
+                            if (intent.action === 'GTR_WATER') {
+                                App.gtrTrain = { mode: 'water', cardIdx: intent.index, carIdx: null,
+                                                 advance: false, pay: [], placeOn: null };
+                            } else if (App.gtrTrain && App.gtrTrain.mode === 'water') {
+                                App.gtrTrain = null;
+                            }
                             // Fistful – Odstřelovač: nabití patří KONKRÉTNÍ kartě, výběr
                             // jiné ho ruší (jinak by zůstalo viset u karty, se kterou už
                             // pravidla Odstřelovače nenabízejí).
@@ -3647,7 +3660,7 @@ function drawMyArea(ctx) {
                  'AD_REDRAW_OFFER', 'AD_AL_OFFER'].includes(state.phase)
             // Fistful – Právo západu: dokud drží vynucenou kartu, nesmí hráč nic jiného
             // (server to odmítne, viz _lawLocked) – tlačítko by jen slibovalo.
-            && !_lawForced && !_sniperCan && !_showdownCan
+            && !_lawForced && !_sniperCan && !_showdownCan && !_steamCan
             && state.sidKetchumPending?.playerIdx !== myIndex) {
             _abilSlotUsed = true;
             const sidPending = !!selectedState.sidKetchum;
@@ -4072,6 +4085,22 @@ function drawMyArea(ctx) {
             if (App.blockInput) { _sdBtn.setAlpha(0.45); _sdBtn.disableInteractive(); }
         }
 
+        // ── Velká vlaková loupež – Plnou parou vpřed: efekt lokomotivy 2× / vůbec ──
+        if (_steamCan) {
+            const _stCancel = selectedState.gtrSteam === 'cancel';
+            const _locoName = state.gtrTrain.loco === 'IRONHORSE' ? 'Ironhorse' : 'Leland';
+            const { bg: _stBtn } = themeButton(gameScene, _abilX, L.btnAbilY, 380, L.btnH,
+                _stCancel ? `🚂 ${_locoName}: efekt VŮBEC` : `🚂 ${_locoName}: efekt 2×`, {
+                ...themeToggleStyle(!_stCancel), fontSize: '20px',
+                onClick: () => {
+                    if (App.blockInput) return;
+                    selectedState.gtrSteam = _stCancel ? 'double' : 'cancel';
+                    renderUI();
+                },
+            });
+            if (App.blockInput) { _stBtn.setAlpha(0.45); _stBtn.disableInteractive(); }
+        }
+
         // ── Zlatá horečka – Pivo za valoun: tlačítko u vybrané karty Pivo ─────────
         // „Zahráním karty Pivo z ruky si vezmeš 1 valoun místo doplnění života." Klik na
         // odhoz Pivo zahraje na život (jen když léčit jde), tohle tlačítko na valoun.
@@ -4297,7 +4326,7 @@ function drawMyArea(ctx) {
             // jiného (server to odmítne, viz _lawLocked) – tlačítka schopností se proto
             // vůbec nekreslí. Po zahrání vynucené karty jsou zase k dispozici.
             const myPlayTurn = state.phase === "PLAY" && state.currentPlayerIndex === myIndex &&
-                !App.blockInput && !_lawForced && !_sniperCan && !_showdownCan;
+                !App.blockInput && !_lawForced && !_sniperCan && !_showdownCan && !_steamCan;
             const BTN_Y = L.btnAbilY;   // stejné místo jako [ SID: … ]
             // Chuck Wengam: klik → nabít (zvýrazní se životy); klik na životy = −1 ❤ → 2 karty.
             if (myPlayTurn && hasAbility(me, "Chuck Wengam") && me.health > 1) {
@@ -4310,7 +4339,7 @@ function drawMyArea(ctx) {
             }
             // José Delgado: odhoď modrou → 2 karty (max 2×). Aktivní režim vybere modrou v ruce.
             if (hasAbility(me, "José Delgado") && (state.phase === "PLAY") && state.currentPlayerIndex === myIndex &&
-                (me._joseUses || 0) < 2 && (selectedState.jose || me.hand.some(isBlueCard)) && !App.blockInput && !_sniperCan && !_showdownCan) {
+                (me._joseUses || 0) < 2 && (selectedState.jose || me.hand.some(isBlueCard)) && !App.blockInput && !_sniperCan && !_showdownCan && !_steamCan) {
                 _abilSlotUsed = true;
                 const active = !!selectedState.jose;
                 themeButton(gameScene, _abilX, BTN_Y, 320, 58, active ? 'JOSÉ: zrušit ↩' : 'JOSÉ: modrá → 2 🂠', {
@@ -4320,7 +4349,7 @@ function drawMyArea(ctx) {
             }
             // Doc Holyday: odhoď 2 karty → bang-efekt na cíl v dostřelu (1×/tah).
             if (hasAbility(me, "Doc Holyday") && (state.phase === "PLAY") && state.currentPlayerIndex === myIndex &&
-                !me._docUsed && (selectedState.doc || me.hand.length >= 2) && !App.blockInput && !_sniperCan && !_showdownCan) {
+                !me._docUsed && (selectedState.doc || me.hand.length >= 2) && !App.blockInput && !_sniperCan && !_showdownCan && !_steamCan) {
                 _abilSlotUsed = true;
                 const active = !!selectedState.doc;
                 themeButton(gameScene, _abilX, BTN_Y, 320, 58, active ? 'DOC: zrušit ↩' : 'DOC: 2 karty → BANG', {
@@ -5909,6 +5938,9 @@ function drawDrawPiles(ctx) {
                 state.phase = "RESPOND";
             } else if (adPayNeed() > 0) {
                 socket.emit('play_card', { index: capturedIdx, up: selectedState.adUp, pay: selectedState.adPay || [] });
+            } else if (card?.type === 'Plnou parou vpřed') {
+                // Velká vlaková loupež: volba efektu lokomotivy jde se zahráním (R16).
+                socket.emit('play_card', { index: capturedIdx, fullSteam: selectedState.gtrSteam === 'cancel' ? 'cancel' : 'double' });
             } else {
                 socket.emit('play_card', capturedIdx);
             }

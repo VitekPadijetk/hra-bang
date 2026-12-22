@@ -68,7 +68,7 @@ přečti si tam jeho řádek.
 | `logic/shadow.js` | Varianta Stínoví pistolníci. |
 | `logic/valley.js` | Údolí stínů. Viz [udoli-stinu.md](docs/pravidla/udoli-stinu.md). |
 | `logic/armed.js` | Ozbrojení a nebezpeční: žetony nabití, Nebezpečné karty, postavy. Viz [ozbrojeni.md](docs/pravidla/ozbrojeni.md). |
-| `logic/trainRobbery.js` | Velká vlaková loupež (rozpracované, fáze V1): stanice, vlak, posun na začátku šerifova tahu, konečná, braní vagonů (`takeRailcar`, platba, `_gtrTake` = vagon nikdy do ruky), Jídelní vůz. Plán [vlakova-loupez-plan.md](docs/vlakova-loupez-plan.md). |
+| `logic/trainRobbery.js` | Velká vlaková loupež (rozpracované, fáze V2): stanice, vlak, posun na začátku šerifova tahu, braní vagonů (`takeRailcar`, platba, `_gtrTake` = vagon nikdy do ruky), Jídelní vůz, krokovač konečné (`pendingGtrEotl`: šance vzít vagon, Ironhorse/Leland, odložená výhra `_gtrDeferWin`, restart), Příští stanice / Plnou parou vpřed / Vodojem. Plán [vlakova-loupez-plan.md](docs/vlakova-loupez-plan.md). |
 | `server.js` | Socket.IO bootstrap; logika v `server/*`. |
 | `server/rooms.js` | Místnosti, `broadcastRoom`, **`redactState`**, `closeRoom`/`roomAlive` (nikdy holé `rooms.delete`), `leaveSpectate`, `swapRoomSeats`, `emitChat`. |
 | `server/intro.js` | Serverová intro sekvence (timeouty). |
@@ -233,6 +233,7 @@ počítá `_afterQueueClash`, který zátěž botů hlídá na nule (výjimka by
 | `ROULETTE` | další hráč v kolečku Ruské rulety | odhoz probudil Suzy Lafayette / Molly Stark |
 | `GAG` | fáze, kterou pokuta Roubíku přerušila (`_gagResume`) | zásah za promluvení probudil Barta Cassidyho |
 | `CHECKS` | kontroly Dynamit/Vězení | výbuch dynamitu (Bart Cassidy si líže za každý život) |
+| `GTR_EOTL` | krokovač konečné (`_gtrResumeEotl`) | zásah Ironhorse probudil Barta Cassidyho / Suzy (Velká vlaková loupež) |
 
 **Klikané zásahy mluví stejným slovníkem**: `pendingDynamiteDamage.resume` je jeden z
 druhů výš (navíc `QUEUE` a `RESPOND_TAIL`, které patří jen jim) a `_afterDamageClicks`
