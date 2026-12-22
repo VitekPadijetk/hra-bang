@@ -450,3 +450,53 @@ test('Odškodnění: za sebe samo nelíže; ani za vlastní odhoz', () => {
     assert.equal(g.players[1].hand.length, 0);
     assert.equal(g._gtrRefund(1, 1, { effect: 'X' }), false, 'vlastní odhoz ne');
 });
+
+// ── Výhybka ───────────────────────────────────────────────────────────────────
+test('Výhybka: vymění mou kartu ve hře za cizí (bez vzdálenosti), zbraň do slotu zbraně', () => {
+    const g = gtrGame(5);
+    const sw = gtrCard(g, 'GTR_SWITCH');
+    const jail = board(g, 0, CardType.JAIL);
+    const barrel = board(g, 2, CardType.BARREL);
+    const dragoon = gtrCard(g, 'GTR_DRAGOON', 3, 'weapon');
+    assert.equal(cardPlayability(g, g.players[0], 0, sw), true);
+    assert.ok(g.gtrPlaySwitch(0, handIdx(g, 0, sw), jail.id, 2, barrel.id));
+    assert.ok(g.players[0].board.includes(barrel));
+    assert.ok(g.players[2].board.includes(jail));
+    assert.equal(g.phase, 'PLAY');
+    // Druhá výměna: můj Barel za Dragoon – Dragoon jde do slotu zbraně.
+    const sw2 = gtrCard(g, 'GTR_SWITCH');
+    assert.ok(g.gtrPlaySwitch(0, handIdx(g, 0, sw2), barrel.id, 3, dragoon.id));
+    assert.equal(g.players[0].weapon.id, dragoon.id);
+    assert.equal(g.players[3].weapon.id, -1);
+    assert.ok(g.players[3].board.includes(barrel));
+});
+
+test('Výhybka: dvě karty stejného jména ani Vězení šerifovi nejdou', () => {
+    const g = gtrGame(4, [{ role: 'Outlaw' }, { role: 'Sheriff' }, { role: 'Outlaw' }, { role: 'Renegade' }]);
+    gtrCard(g, 'GTR_SWITCH');
+    const jail = board(g, 0, CardType.JAIL);
+    const myBarrel = board(g, 0, CardType.BARREL);
+    const sBarrel = board(g, 1, CardType.BARREL);
+    const sMustang = board(g, 2, CardType.EQUIPMENT, { name: 'Mustang' });
+    assert.equal(T.gtrSwitchOk(g, 0, jail.id, 1, sBarrel.id), false, 'Vězení šerifovi ne');
+    assert.equal(T.gtrSwitchOk(g, 0, jail.id, 2, sMustang.id), true);
+    const g2 = gtrGame(4);
+    const b1 = board(g2, 0, CardType.BARREL);
+    const m1 = board(g2, 0, CardType.EQUIPMENT, { name: 'Mustang' });
+    const b2 = board(g2, 1, CardType.BARREL);
+    assert.equal(T.gtrSwitchOk(g2, 0, m1.id, 1, b2.id), false, 'druhý Barel ne');
+    assert.equal(T.gtrSwitchOk(g2, 0, b1.id, 1, b2.id), true, 'Barel za Barel jde');
+    assert.equal(T.gtrSwitchOk(g2, 0, b1.id, 0, b1.id), false, 'sám se sebou ne');
+});
+
+test('Výhybka: bot vymění svůj Dynamit za nepřítelův Barel', () => {
+    const g = gtrGame(4, [{ role: 'Outlaw' }, { role: 'Sheriff' }, { role: 'Outlaw' }, { role: 'Renegade' }]);
+    g.players[0].hand = [];
+    gtrCard(g, 'GTR_SWITCH');
+    board(g, 0, CardType.DYNAMITE);
+    board(g, 1, CardType.BARREL);
+    const a = decideBotAction(g, 0);
+    assert.equal(a && a.event, 'gtr_switch');
+    assert.equal(a.payload.targetIdx, 1);
+    assert.ok(g.gtrPlaySwitch(0, a.payload.cardIdx, a.payload.mineId, a.payload.targetIdx, a.payload.theirsId));
+});

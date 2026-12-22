@@ -414,6 +414,24 @@ function gtrBotTake(state, idx, beliefs) {
     return best;
 }
 
+// ── Velká vlaková loupež – Výhybka (V5) ─────────────────────────────────────────
+// Zisk výměny: co dostanu minus co dám, a navíc co tím udělám cíli (nepříteli dát
+// špatnou kartu / vzít dobrou je plus, spojenci naopak). `any` = vynucené zahrání –
+// vrátí i ztrátovou výměnu.
+function gtrBotSwitch(state, idx, beliefs, any) {
+    let best = null;
+    gtrSwitchPairs(state, idx).forEach(pr => {
+        const me = state.players[idx], t = state.players[pr.ti];
+        const mine = gtrSwitchCards(me).find(c => c.id === pr.mineId);
+        const theirs = gtrSwitchCards(t).find(c => c.id === pr.theirsId);
+        const h = hostilityOf(state, idx, pr.ti, beliefs);
+        const swing = boardCardValue(theirs) - boardCardValue(mine);
+        const gain = swing + (h > ENEMY_EPS ? swing : h < -ENEMY_EPS ? -swing : 0);
+        if (!best || gain > best.gain) best = { ...pr, gain };
+    });
+    return best && (any || best.gain > 0) ? best : null;
+}
+
 // ── Velká vlaková loupež – použití vagonů ve vlastním tahu (V3) ──────────────
 // Návrhy pro decidePlay: [{ score, intent }]. Každý cíl se ověřuje gtrUseOk – tentýž
 // dotaz má server (gtrUseCar), takže bot nepošle akci, kterou by server mlčky odmítl.
@@ -546,10 +564,10 @@ function gtrBotPhase(state, idx, kind, beliefs) {
         // navíc; špatné karty (Vězení, Dynamit) odhodí vždycky rád.
         const r = state.pendingGtrRobbery;
         const cards = gtrRobberyCards(me, r.done || []);
-        const card = cards.slice().sort((a, b) => keepScore(b) - keepScore(a))[0];
+        const card = cards.slice().sort((a, b) => boardCardValue(b) - boardCardValue(a))[0];
         if (!card) return { event: 'gtr_robbery', payload: { cardId: null, bang: false } };
         const dodge = (me.hand || []).some(c => c && !c._placeholder && playsAsMissed(state, me, c));
-        const bang = keepScore(card) >= 5 && me.health >= 3 && dodge;
+        const bang = boardCardValue(card) >= 2 && me.health >= 3 && dodge;
         return { event: 'gtr_robbery', payload: { cardId: card.id, bang } };
     }
     if (kind === 'GTR_CATTLE') {
@@ -1215,6 +1233,7 @@ function keepScore(card) {
         case 'Pokladna': return 5;                // karta navíc každý tah
         case 'Vlaková loupež': return 4;
         case 'Mapa': return 3;
+        case 'Výhybka': return 3;
         case 'Odškodnění': return 3;
         case 'Nejhledanější': return 2;
         default: return 1;
@@ -1513,6 +1532,11 @@ function forcedLawIntent(state, myIndex, beliefs, card, cardIdx) {
             return { event: 'play_card', payload: { index: cardIdx, gtrCar: ci,
                 ...(cars[ci].placeAny ? { placeOn: tg.includes(myIndex) ? myIndex : tg[0] } : {}) } };
         }
+        // Velká vlaková loupež – Výhybka: vynucená → nejlepší dostupná výměna (i ztrátová).
+        case 'GTR_SWITCH': {
+            const best = gtrBotSwitch(state, myIndex, beliefs, true);
+            return best ? { event: 'gtr_switch', payload: { cardIdx, mineId: best.mineId, targetIdx: best.ti, theirsId: best.theirsId } } : null;
+        }
         // Velká vlaková loupež – Vlaková loupež: kdokoli jiný ve hře (radši s kartami ve hře).
         case 'Vlaková loupež': {
             let t = pick(i => gtrRobberyTargetOk(state, myIndex, i) && gtrRobberyCards(state.players[i]).length > 0);
@@ -1713,6 +1737,14 @@ function decidePlay(state, myIndex, beliefs) {
             return;
         }
 
+        // Velká vlaková loupež – Výhybka: nejhorší vlastní kartu ve hře (Vězení, Dynamit)
+        // za nejlepší kartu nepřítele. Hraje se jen se znatelným ziskem.
+        if (action === 'GTR_SWITCH') {
+            const best = gtrBotSwitch(state, myIndex, beliefs, false);
+            if (best && best.gain >= 3) consider(18 + Math.min(best.gain, 10),
+                { event: 'gtr_switch', payload: { cardIdx: i, mineId: best.mineId, targetIdx: best.ti, theirsId: best.theirsId } });
+            return;
+        }
         // Velká vlaková loupež – Vlaková loupež: nepříteli s kartami ve hře (bez dostřelu).
         if (action === 'Vlaková loupež') {
             const tgt = rankEnemies(state, myIndex, beliefs, false).find(e =>

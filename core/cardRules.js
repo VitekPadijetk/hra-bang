@@ -55,6 +55,8 @@ function getActionForCard(card, character) {
     if (card.type === "Revolver s nožem") return "SHOOT";
     // Vlaková loupež: klik na cíl (kdokoli jiný ve hře) → play_special.
     if (card.type === "Vlaková loupež") return "Vlaková loupež";
+    // Výhybka: volba dvou karet ve hře (okno „Výhybka", akce gtr_switch).
+    if (card.type === "Výhybka") return "GTR_SWITCH";
     // Velká vlaková loupež – Vodojem: vybírá se vagon z vlaku (okno „Vlak" / pás na stole).
     if (card.type === "Vodojem") return "GTR_WATER";
     return "PLAY_CARD";

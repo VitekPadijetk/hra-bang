@@ -330,6 +330,11 @@ const CHRONICLE_TYPES = {
             return { kind: 'play', actor: _pid(c, e.wi, e.who),
                      target: e.ti != null ? _pid(c, e.ti, e.to || e.target) : null, card, note };
         }
+        // Výhybka (V5): kdo s kým vyměnil kterou kartu (obě leží lícem nahoru).
+        if (e.act === 'switch') {
+            return { kind: 'play', actor: _pid(c, e.wi, e.who), target: e.ti != null ? _pid(c, e.ti, e.to) : null,
+                     card: 'Výhybka', note: `dal ${e.card}, vzal ${e.got}` };
+        }
         // Mapa (V5): co majitel odhodil z vrchu balíčku (odhozená karta je veřejná,
         // ponechaná ne – zůstává navrchu lícem dolů).
         if (e.act === 'map') {

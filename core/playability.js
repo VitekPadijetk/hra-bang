@@ -351,6 +351,8 @@ function nativePlayInTurn(state, me, myIndex, card) {
     if (card.type === "Kaktus" || card.type === "K zemi!") return false;
     // Revolver s nožem: do limitu karet BANG! se počítá, kartou BANG! ale není (R13) –
     // Kazatel ho nezakazuje. Cíl v dostřelu (gtrKnifeTargetOk – tentýž dotaz má server).
+    // Výhybka: hratelná, když existuje aspoň jedna platná výměna.
+    if (card.type === "Výhybka") return gtrSwitchPairs(state, myIndex).length > 0;
     // Vlaková loupež: totéž (limit, kartou BANG! není), cíl kdokoli jiný ve hře.
     if (card.type === "Vlaková loupež") {
         return bangLimitFree(state, me) && (state.players || []).some((p, i) => gtrRobberyTargetOk(state, myIndex, i));

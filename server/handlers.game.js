@@ -1730,6 +1730,20 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
             handleReshuffleAndBroadcast(room, gs);
         });
     });
+    // Výhybka: vyměň svou kartu ve hře za cizí (obě vybrané v okně „Výhybka").
+    on('gtr_switch', (d) => {
+        withRoom((room, p, gs) => {
+            const idx = gs.currentPlayerIndex;
+            const me = gs.players[idx];
+            const card = me?.hand?.[d && d.cardIdx];
+            if (!d || !card) return;
+            gs.gtrPlaySwitch(idx, d.cardIdx, d.mineId, d.targetIdx, d.theirsId);
+            if (cardLeftHand(me, card)) {
+                emitAnim(room, { type: 'hand_to_discard', fromPlayerIdx: idx, cardId: card.id });
+            }
+            handleReshuffleAndBroadcast(room, gs);
+        });
+    });
     // Mapa: majitel jednu z vrchních karet odhodí (nebo nic) a lízání pokračuje.
     on('gtr_map', (d) => {
         withRoom((room, p, gs) => {

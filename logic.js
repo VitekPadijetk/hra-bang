@@ -678,6 +678,7 @@ class GameState {
         // Ozbrojení a nebezpeční – Big Fifty: pojistka, ať vypnutá schopnost nepřežije tah.
         // (Revolver s nožem, jehož výstřel se do konce tahu neuzavřel, už nesnímá.)
         this._gtrKnife = null;
+        this._gtrSwitch = null;   // Výhybka, jejíž hráč padl Henrymu Blockovi
         this._gtrEvaded = null;
         this._adShotEnd();
         // Údolí stínů: výstřel, který se do konce tahu nestihl odpálit (střelec nebo cíl

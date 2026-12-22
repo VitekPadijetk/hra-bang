@@ -1009,6 +1009,88 @@ function renderGtrPickOverlay() {
     ok.setDepth(D0 + 6);
     if (!ready) ok.setAlpha(0.5);
 }
+// Výhybka: okno se otevře výběrem karty v ruce (akce GTR_SWITCH). Tři kroky: moje karta
+// ve hře → hráč → jeho karta; tlačítko VYMĚNIT pošle gtr_switch, ZRUŠIT zruší výběr karty.
+// Rozpracovaná volba žije v `App.gtrSwitch = { mineId, ti, theirsId }`.
+function renderGtrSwitchOverlay() {
+    if (!state || myIndex == null) return;
+    const sw = App.gtrSwitch || (App.gtrSwitch = { mineId: null, ti: null, theirsId: null });
+    const D0 = TRAIN_DEPTH;
+    const add = (o) => { gameScene.cardsSprites.add(o); return o; };
+    add(gameScene.add.rectangle(stageCX(), stageCY(), stageW(), stageH(), 0x000000, 0.8)
+        .setInteractive().setDepth(D0));
+    const title = themeTitle(gameScene, 960, stageTop() + 70,
+        '🔀 Výhybka – vyměň svou kartu ve hře za cizí', { fontSize: '30px' });
+    title.bg.setDepth(D0 + 2);
+    title.txt.setDepth(D0 + 3);
+    const pairs = gtrSwitchPairs(state, myIndex);
+    const row = (cards, y, selId, okId, onPick) => {
+        const sc = 0.26, cw = CARD_TEX_W * sc, gap = 18;
+        const x0 = 960 - (cards.length - 1) * (cw + gap) / 2;
+        cards.forEach((c, k) => {
+            const ok = okId(c.id);
+            const img = add(gameScene.add.image(x0 + k * (cw + gap), y, getCardTex(c.id)).setScale(sc).setDepth(D0 + 4));
+            if (selId === c.id) img.setTint(0xffff66);
+            if (!ok) { img.setAlpha(0.4); return; }
+            img.setInteractive({ useHandCursor: true });
+            img.on('pointerover', () => img.setScale(sc * 1.06));
+            img.on('pointerout', () => img.setScale(sc));
+            img.on('pointerdown', () => { if (!App.blockInput) { onPick(c.id); renderUI(); } });
+        });
+        return CARD_TEX_H * sc;
+    };
+    const label = (txt, y) => add(gameScene.add.text(960, y, txt,
+        { fontFamily: THEME.fontUI, fontSize: '22px', color: THEME.color.textMuted }).setOrigin(0.5).setDepth(D0 + 3));
+    let y = stageTop() + 130;
+    label('1) Tvoje karta ve hře', y);
+    const mine = gtrSwitchCards(state.players[myIndex]);
+    const h1 = row(mine, y + 30 + CARD_TEX_H * 0.13, sw.mineId,
+        id => pairs.some(p => p.mineId === id),
+        id => { App.gtrSwitch = { mineId: id, ti: sw.ti, theirsId: null }; });
+    y += 30 + h1 + 30;
+    label('2) Komu', y);
+    const tis = [...new Set(pairs.filter(p => sw.mineId == null || p.mineId === sw.mineId).map(p => p.ti))];
+    if (sw.ti != null && !tis.includes(sw.ti)) sw.ti = null;
+    const bw = 180, bgap = 12, bx0 = 960 - (tis.length - 1) * (bw + bgap) / 2;
+    tis.forEach((ti, k) => {
+        const { bg } = themeButton(gameScene, bx0 + k * (bw + bgap), y + 40, bw, 42, state.players[ti].name || `#${ti}`, {
+            ...themeToggleStyle(sw.ti === ti), fontSize: '18px',
+            onClick: () => { if (!App.blockInput) { App.gtrSwitch = { ...sw, ti, theirsId: null }; renderUI(); } },
+        });
+        bg.setDepth(D0 + 4);
+    });
+    y += 90;
+    if (sw.ti != null) {
+        label('3) Jeho karta ve hře', y);
+        const theirs = gtrSwitchCards(state.players[sw.ti]);
+        const h3 = row(theirs, y + 30 + CARD_TEX_H * 0.13, sw.theirsId,
+            id => pairs.some(p => p.ti === sw.ti && p.theirsId === id && (sw.mineId == null || p.mineId === sw.mineId)),
+            id => { App.gtrSwitch = { ...sw, theirsId: id }; });
+        y += 30 + h3 + 20;
+    }
+    const ready = sw.mineId != null && sw.ti != null && sw.theirsId != null &&
+        gtrSwitchOk(state, myIndex, sw.mineId, sw.ti, sw.theirsId);
+    const by = Math.max(y + 30, stageTop() + 760);
+    const { bg: ok } = themeButton(gameScene, 960 - 170, by, 300, 52, '🔀 VYMĚNIT', {
+        ...themeToggleStyle(ready), fontSize: '21px',
+        onClick: () => {
+            if (!ready || App.blockInput) return;
+            socket.emit('gtr_switch', { cardIdx: selectedState.cardIndex, mineId: sw.mineId, targetIdx: sw.ti, theirsId: sw.theirsId });
+            optimisticRemoveCard(selectedState.cardIndex);
+            selectedState = { cardIndex: null, action: null };
+            App.gtrSwitch = null;
+            App.blockInput = true;
+            renderUI();
+        },
+    });
+    ok.setDepth(D0 + 6);
+    if (!ready) ok.setAlpha(0.5);
+    const { bg: no } = themeButton(gameScene, 960 + 170, by, 300, 52, '✖ ZRUŠIT', {
+        ...themeToggleStyle(true), fontSize: '21px',
+        onClick: () => { selectedState = { cardIndex: null, action: null }; App.gtrSwitch = null; renderUI(); },
+    });
+    no.setDepth(D0 + 6);
+}
 // Mapa: vrchní 2 karty balíčku vidí jen majitel (fáze GTR_MAP) – jednu smí odhodit.
 function renderGtrMapOverlay() {
     if (!state || myIndex == null || !gtrMapPhase(state, myIndex)) { App.gtrMapPick = null; return; }

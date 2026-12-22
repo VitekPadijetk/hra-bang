@@ -735,6 +735,91 @@ const TrainRobberyMixin = {
         this.logEvent('special', { who: p.name, card: 'K zemi!', msg: `bere si ${card.name}`, taken: card.name });
     },
 
+    // Výhybka (akce gtr_switch). Ověří se celá výměna dřív, než karta opustí ruku
+    // (Želízka, Právo západu, Soudce jako u ostatních hnědých karet). Je to hnědá karta
+    // na jediný cíl: okno úniku (Útěk, Mick Defender) a Ms. Abigail. Bere-li kartu
+    // Henrymu Blockovi, Henry nejdřív vystřelí (`_henrySuspend`, kind GTR_SWITCH).
+    gtrPlaySwitch(idx, cardIdx, mineId, ti, theirsId) {
+        if (this.phase !== 'PLAY' || idx !== this.currentPlayerIndex) return false;
+        const p = this.players[idx];
+        const card = p && p.hand[cardIdx];
+        if (!card || card.type !== CardType.GTR_SWITCH) return false;
+        if (this._suitBlocked(idx, card) || this._lawLocked(idx, card) || this._judgeBlocks(card)) return false;
+        if (!gtrSwitchOk(this, idx, mineId, ti, theirsId)) return false;
+        p.hand.splice(cardIdx, 1);
+        this.deck.discard(card);
+        this._trackCard(idx, card.type);
+        this._markBrownPlayed(idx, card);
+        this.logEvent('special', { who: p.name, card: card.name, target: this.players[ti].name });
+        this.checkSuzyLafayette(p);
+        if (this._apacheImmune(ti, this._effSuit(card), idx)) { this._processSpecialQueue(); return true; }
+        this._gtrSwitch = { byIdx: idx, targetIdx: ti, mineId, theirsId };
+        if (this._vosEvadeGate(idx, ti, card.name, { kind: 'GTR_SWITCH' }, card)) return true;
+        this._gtrSwitchGo();
+        return true;
+    },
+
+    // Henry Block, pak výměna. Vrací true, když se čeká na Henryho výstřel.
+    _gtrSwitchGo() {
+        const s = this._gtrSwitch;
+        if (!s) { this.phase = 'PLAY'; this._processSpecialQueue(); return false; }
+        if (this._henrySuspend(s.targetIdx, s.byIdx, { kind: 'GTR_SWITCH', sw: s })) return true;
+        this._gtrSwitchDo();
+        return false;
+    },
+
+    // Provede výměnu (po úniku i Henryho výstřelu se znovu ověří – stoly se mezitím
+    // mohly změnit; neplatná výměna propadá). Odškodnění: cíli kartu VZAL jiný hráč.
+    _gtrSwitchDo(sw) {
+        const s = sw || this._gtrSwitch;
+        this._gtrSwitch = null;
+        this.phase = 'PLAY';
+        if (!s || this.winner) { this._processSpecialQueue(); return; }
+        const { byIdx: idx, targetIdx: ti, mineId, theirsId } = s;
+        if (!gtrSwitchOk(this, idx, mineId, ti, theirsId)) {
+            this.logEvent('special', { who: this.players[idx]?.name, card: 'Výhybka', msg: 'výměna propadla' });
+            this._processSpecialQueue();
+            return;
+        }
+        const me = this.players[idx], t = this.players[ti];
+        const mine = this._gtrSwitchTake(me, mineId);
+        const theirs = this._gtrSwitchTake(t, theirsId);
+        const slotMe = this._gtrSwitchPut(idx, theirs);
+        const slotT = this._gtrSwitchPut(ti, mine);
+        this._gtrAnimPush({ type: 'gtr_deal', carId: theirs.id, fromIdx: ti, toIdx: idx, boardIdx: slotMe });
+        this._gtrAnimPush({ type: 'gtr_deal', carId: mine.id, fromIdx: idx, toIdx: ti, boardIdx: slotT });
+        this.logEvent('gtr', { act: 'switch', who: me.name, wi: idx, to: t.name, ti, card: mine.name, got: theirs.name });
+        this._gtrRefund(ti, idx, theirs);
+        // Vagon duchů / Duch odešel od hráče s nulou životů → vyřazení (Údolí stínů).
+        if (this._vosGhostSettle()) return;
+        this._processSpecialQueue();
+    },
+
+    // Vyndá kartu ze slotu zbraně nebo ze stolu.
+    _gtrSwitchTake(p, id) {
+        if (p.weapon && p.weapon.id === id) {
+            const c = p.weapon;
+            p.weapon = { id: -1, name: "Colt .45", type: CardType.WEAPON, props: { range: 1 } };
+            return c;
+        }
+        const bi = p.board.findIndex(c => c && c.id === id);
+        return bi === -1 ? null : p.board.splice(bi, 1)[0];
+    },
+
+    // Vloží kartu: zbraň do slotu (stará do odhozu), ostatní na stůl (vagon přes
+    // `_gtrPlaceCar` – Vagon duchů vrací do hry). Vrací vizuální slot (0 = zbraň).
+    _gtrSwitchPut(i, c) {
+        const p = this.players[i];
+        if (c.type === CardType.WEAPON) {
+            if (p.weapon && p.weapon.id !== -1) this.deck.discard(p.weapon);
+            p.weapon = c;
+            return 0;
+        }
+        if (c.railcar) this._gtrPlaceCar(i, c);
+        else p.board.push(c);
+        return p.board.length;
+    },
+
     // Mapa (brána ve startDrawPhase, po sejmutí a Jídelním voze, před schopnostmi): líznou
     // se vrchní 2 karty (Deck.draw – míchání uprostřed řeší sám) a čekají v
     // `pendingGtrMap`, dokud se majitel nerozhodne. Pod Opuštěným dolem se kouká na

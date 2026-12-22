@@ -4,7 +4,7 @@ Podklad: [`docs/vlakova-loupez.md`](vlakova-loupez.md) (texty všech 16 vagonů,
 lokomotivy, 16 hracích karet a 8 postav, česká a mezinárodní upřesnění, rozdíly vydání,
 co pravidla neřeší).
 
-**Stav (2026-12-22): hotové fáze V0 (kostra), V1 (braní), V2 (konečná), V3 (vagony) a V4 (Vagon duchů); V5 rozpracovaná (Dragoon, Pokladna, Kaktus, K zemi!, Revolver s nožem, Nejhledanější, Vlaková loupež, Mapa, Odškodnění).** Rozšíření jde
+**Stav (2026-12-22): hotové fáze V0 (kostra), V1 (braní), V2 (konečná), V3 (vagony) a V4 (Vagon duchů); V5 rozpracovaná (Dragoon, Pokladna, Kaktus, K zemi!, Revolver s nožem, Nejhledanější, Vlaková loupež, Mapa, Odškodnění, Výhybka).** Rozšíření jde
 zapnout v běžné hře (`MENU_EXPANSIONS`, klíč `vlakova_loupez`, nápověda „Rozpracované…"):
 vlak se postaví, šerif ho na začátku tahu posouvá a na konečné hráč na tahu dostane šanci
 vzít vagon, pak proběhne efekt lokomotivy (Ironhorse = BANG! na všechny bez útočníka,
@@ -1258,6 +1258,15 @@ a push, a po renderu prosba o ověření v prohlížeči.
   Doroty – ne Daltonové, Cirkusácký vagon a dělení mezi Vulture Samy), Pat Brennan, Jesse
   Jones a vynucený odhoz vybavení (i po výstřelu Henryho Blocka). Vlaková loupež ho
   nevolá (pravidla).
+- **Výhybka** má vlastní akci `gtr_switch { cardIdx, mineId, targetIdx, theirsId }`
+  (`gtrPlaySwitch`), zrcadlo `gtrSwitchOk` / `gtrSwitchPairs` (core/trainRobbery.js) –
+  ptá se jím hratelnost, okno `renderGtrSwitchOverlay` i bot. Okno úniku (`resume.kind
+  'GTR_SWITCH'`), pak Henry Block (`_henrySuspend` kind `GTR_SWITCH`), pak výměna
+  (`_gtrSwitchDo` – znovu ověří, karty se mezitím mohly pohnout). Zbraň jde do slotu
+  zbraně (stará do odhozu), vagon přes `_gtrPlaceCar`; Odškodnění cíle se spouští; odchod
+  Vagonu duchů / Ducha od hráče s nulou životů dorovná `_vosGhostSettle`. **Odchylka od
+  R13:** Doroty Výhybku zatím poroučet nesmí (volba dvou karet nemá v poručení kanál) –
+  řeší `GTR_KINDS`.
 
 ---
 

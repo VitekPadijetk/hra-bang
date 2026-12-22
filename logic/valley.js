@@ -767,6 +767,7 @@ const ValleyMixin = {
         if (pe.resume.kind === 'AD_ARROW') this._adArrow = null;
         // Velká vlaková loupež – Vlaková loupež: cíl se vyhnul, o kartách nerozhoduje.
         if (pe.resume.kind === 'GTR_ROBBERY') this._gtrRobbery = null;
+        if (pe.resume.kind === 'GTR_SWITCH') this._gtrSwitch = null;
         return placed;
     },
 
@@ -802,6 +803,12 @@ const ValleyMixin = {
         if (r.kind === 'GTR_ROBBERY') {
             this.phase = "PLAY";
             this._gtrRobberyNext();
+            return;
+        }
+        // …a Výhybka: cíl se nevyhnul → (Henry Block) a výměna.
+        if (r.kind === 'GTR_SWITCH') {
+            this.phase = "PLAY";
+            this._gtrSwitchGo();
             return;
         }
         this.phase = "PLAY";
@@ -991,6 +998,9 @@ const ValleyMixin = {
                     this.phase = "DRAW";
                     this.drawCard(s.source, s.sourceIdx, s.area, this._henryCardPos(s));
                 }
+            } else if (s.kind === 'GTR_SWITCH') {
+                // Velká vlaková loupež – Výhybka: Henry vystřelil, výměna se provede.
+                this._gtrSwitchDo(s.sw);
             } else if (s.kind === 'GEAR') {
                 this._gearForceFinish(s.thiefIdx, s.henryIdx, s.cardId);
                 this.phase = "PLAY";

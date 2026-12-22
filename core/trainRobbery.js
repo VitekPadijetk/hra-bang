@@ -48,7 +48,7 @@ const GTR_TRAIN_CARS = 3;
 // (vzor AD_CARDS_READY). Fáze V2 přidala karty, které hýbou vlakem; zbytek přijde ve V5.
 const GTR_CARDS_READY = ['Příští stanice', 'Plnou parou vpřed', 'Vodojem',
     'Dragoon', 'Pokladna', 'Kaktus', 'K zemi!', 'Revolver s nožem',
-    'Nejhledanější', 'Vlaková loupež', 'Mapa', 'Odškodnění'];
+    'Nejhledanější', 'Vlaková loupež', 'Mapa', 'Odškodnění', 'Výhybka'];
 
 // Data hracích karet zúžená na hotové druhy – tohle jde do balíčku (`_deckDataFor`,
 // logic/setup.js). `data` je celý soubor cards.vlakova_loupez.json, nebo jen `cards`.
@@ -648,6 +648,43 @@ function gtrRobberyCards(p, skip = []) {
     return out.filter(c => !skip.includes(c.id));
 }
 
+// Výhybka: „Vyměň 1 svou kartu ve hře za jinou kartu ve hře." Cizí karta před kýmkoli
+// jiným ve hře (bez vzdálenosti, ne ve vlaku). Zbraň jde do slotu zbraně a vlastní starou
+// zbraň příjemce odhodí; dvě karty stejného jména (2 Barely) mít nesmí; šerif nezíská
+// Vězení ani vagon „ne šerifovi" (Vagon duchů). Výsledek posuzuje `_gtrSwapSide`.
+function gtrSwitchCards(p) {
+    return gtrRobberyCards(p);
+}
+function _gtrIsWeapon(c) { return !!c && c.type === 'Zbraň'; }
+// Smí hráč `p` (sedadlo `i`) odevzdat kartu `out` a dostat kartu `inc`?
+function _gtrSwapSide(state, i, out, inc) {
+    const p = state.players[i];
+    if (p.role === 'Sheriff' && (inc.type === 'Vězení' || (inc.railcar && inc.notSheriff))) return false;
+    if (_gtrIsWeapon(inc)) return true;   // jde do slotu zbraně (stará se odhodí)
+    return !(p.board || []).some(c => c && c.id !== out.id && c.name === inc.name);
+}
+function gtrSwitchOk(state, idx, mineId, ti, theirsId) {
+    if (!gtrOn(state)) return false;
+    const me = state.players && state.players[idx];
+    const t = state.players && state.players[ti];
+    if (!me || !t || ti === idx || !isInPlay(me) || !isInPlay(t)) return false;
+    const mine = gtrSwitchCards(me).find(c => c.id === mineId);
+    const theirs = gtrSwitchCards(t).find(c => c.id === theirsId);
+    if (!mine || !theirs) return false;
+    return _gtrSwapSide(state, idx, mine, theirs) && _gtrSwapSide(state, ti, theirs, mine);
+}
+// Je vůbec nějaká platná výměna? (hratelnost karty; seznam dvojic pro bota)
+function gtrSwitchPairs(state, idx) {
+    const out = [];
+    const me = state && state.players && state.players[idx];
+    if (!me) return out;
+    gtrSwitchCards(me).forEach(m => (state.players || []).forEach((t, ti) => {
+        if (ti === idx) return;
+        gtrSwitchCards(t).forEach(c => { if (gtrSwitchOk(state, idx, m.id, ti, c.id)) out.push({ mineId: m.id, ti, theirsId: c.id }); });
+    }));
+    return out;
+}
+
 // Mapa: „Než si ve svém tahu dobereš karty, podívej se na vrchní 2 karty z balíčku;
 // jednu z nich můžeš odhodit." Fáze GTR_MAP (`pendingGtrMap = { playerIdx, cards }`,
 // karty zná jen majitel – redakce), akce gtr_map { discardId } (null = nic neodhodí).
@@ -834,5 +871,6 @@ if (typeof module !== 'undefined' && module.exports) {
         gtrDragoonExtra, gtrEndDrawCount, gtrKnifeBack, gtrCactusHeals, gtrKnifeTargetOk,
         gtrRobberyTargetOk, gtrRobberyCards, gtrRobberyPhase, gtrRobberyOk,
         gtrMapOn, gtrMapPhase, gtrMapOk, gtrRefundOn,
+        gtrSwitchCards, gtrSwitchOk, gtrSwitchPairs,
     };
 }
