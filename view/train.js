@@ -1,10 +1,16 @@
 // view/train.js — Velká vlaková loupež: textury vlaku a jeho kreslení na stole.
 // Plán: docs/vlakova-loupez-plan.md §2.13 B (kompaktní stůl) a §11 (assety).
 //
-// Fáze V0: STATICKÝ vlak (bez animací, bez klikání). Na desktopu pás z ořezů spodního
-// pruhu karet (vlak na kolejích tvoří souvislý vlak) s cedulemi stanic nad ním, na mobilu
-// „jízdní řád" (úzká kapsa vlevo od balíčků). Celé karty ukáže zoom po podržení kurzoru.
-// Geometrie je v core/layout.js (trainStrip), invarianty v test/positions.test.js.
+// Fáze V0: vlak na stole. Na desktopu pás z ořezů spodního pruhu karet (vlak na kolejích
+// tvoří souvislý vlak) s cedulemi stanic nad ním, na mobilu „jízdní řád" (úzká kapsa
+// vlevo od balíčků). Celé karty ukáže zoom po podržení kurzoru. Geometrie je
+// v core/layout.js (trainStrip), invarianty v test/positions.test.js.
+//
+// Fáze V1: klik na pás / jízdní řád otevře okno „Vlak" (renderGtrTrainOverlay): celé
+// karty stanic a vlaku, výběr vagonu, platba, posun zdarma a komu vagon vyložit. Co je
+// legální, říká VÝHRADNĚ core/trainRobbery.js (gtrTakeOk, gtrPayOk, gtrPlaceTargets) –
+// týmiž dotazy se ptá server i bot. Animace jízdy a braní (playGtrAdvance, playGtrTake)
+// a odchodu vagonu na balíček vagonů (gtrRailDeckPos) přehrává net/handlers.js.
 //
 // Textury (buildGtrTextures, volá loader rozšíření v game.js):
 //   • vagon      → `card_<id>` (jako každá karta, takže až bude vagon ležet před hráčem,
@@ -116,12 +122,49 @@ function buildGtrTextures(scene) {
 // Volá renderGameBoard (view/board.js). Během Hokynářství se balíčky zvednou a cinematika
 // by pás přikryla, takže se tou dobou nekreslí (plán §2.13 B).
 function drawGtrTrain(L) {
-    if (!state || !state.gtrTrain || !gtrOn(state)) return;
+    if (!state || !state.gtrTrain || !gtrOn(state)) { if (App.gtrRide) _gtrRideRelease(); return; }
     const n = state.gtrStationCount || (state.gtrStations || []).length;
     const t = trainStrip(L, n);
+    _gtrRideSettle();
     if (App.storePileLiftY) return;
     if (t.kind === 'widget') { _drawGtrWidget(t, n); return; }
     _drawGtrStrip(t, n);
+}
+
+// Otisk vlaku: poloha, vagony a kolikátá trať. Jízda (App.gtrRide) se pustí, až se změní.
+function _gtrSig(st) {
+    const t = st && st.gtrTrain;
+    if (!t) return '';
+    return `${t.pos}:${(t.cars || []).map(c => c.id).join(',')}:${st._gtrRounds || 0}`;
+}
+
+// Doběhla jízda a dorazil nový stav vlaku? Pak pryč s dočasnými sprity – pás kreslí stav.
+// Pojistka: po 3 s od konce animace se pustí tak jako tak (odpojení, odmítnutá akce).
+function _gtrRideSettle() {
+    const r = App.gtrRide;
+    if (!r || r.busy) return;
+    if (_gtrSig(state) === r.sig0 && Date.now() < r.until) return;
+    _gtrRideRelease();
+}
+
+function _gtrRideRelease() {
+    const r = App.gtrRide;
+    if (!r) return;
+    App.gtrRide = null;
+    if (r.timer) r.timer.remove(false);
+    (r.sprites || []).forEach(s => { if (s && s.active) s.destroy(); });
+}
+
+// Klik na pás / jízdní řád: okno „Vlak".
+function openGtrTrain() {
+    if (!state || !state.gtrTrain) return;
+    App.gtrTrain = { carIdx: null, advance: false, pay: [], placeOn: null };
+    renderUI();
+}
+
+// Smí hráč u tohohle klienta teď vzít vagon? (zvýraznění pásu)
+function gtrCanTakeNow() {
+    return myIndex != null && !App.blockInput && gtrTakeOptions(state, myIndex).length > 0;
 }
 
 // Neviditelná plocha pro zoom: ořez karty má bounds celé karty, takže by se zoomy
@@ -132,16 +175,19 @@ function _gtrZoomZone(x, y, w, h, tex, key) {
     z._zoomKey = key;
     z.on('pointerover', () => startCardZoom(tex, key));
     z.on('pointerout', scheduleZoomFade);
+    z.on('pointerdown', openGtrTrain);   // zóna leží nad pásem – i ona otevírá okno „Vlak"
+    z.input.cursor = 'pointer';
     gameScene.cardsSprites.add(z);
 }
 
 // Ořez spodního pruhu karty (vlak na kolejích) do sloupce `x` (střed), horní hrana `y`.
-function _gtrCropImage(tex, x, y, colW, alpha) {
+// `keep` = dočasný sprite jízdy (nepatří desce, renderUI ho nesmaže).
+function _gtrCropImage(tex, x, y, colW, alpha, keep = false) {
     const s = colW / CARD_TEX_W;
     const cy = CARD_TEX_H * GTR_TRAIN_CROP.y, ch = CARD_TEX_H * GTR_TRAIN_CROP.h;
-    const img = gameScene.add.image(x, y - cy * s, tex).setOrigin(0.5, 0).setScale(s).setDepth(3).setAlpha(alpha);
+    const img = gameScene.add.image(x, y - cy * s, tex).setOrigin(0.5, 0).setScale(s).setDepth(keep ? 6 : 3).setAlpha(alpha);
     img.setCrop(0, cy, CARD_TEX_W, ch);
-    gameScene.cardsSprites.add(img);
+    if (!keep) gameScene.cardsSprites.add(img);
     return img;
 }
 
@@ -151,6 +197,10 @@ function _drawGtrStrip(t, n) {
     const bg = gameScene.add.rectangle((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, r.x1 - r.x0, r.y1 - r.y0, 0x1a0f08, 0.35)
         .setDepth(1);
     gameScene.cardsSprites.add(bg);
+    // Klik kamkoli na pás otevře okno „Vlak"; když teď jde vagon vzít, pás svítí.
+    bg.setInteractive({ useHandCursor: true });
+    bg.on('pointerdown', openGtrTrain);
+    if (gtrCanTakeNow()) bg.setStrokeStyle(3, 0xffd24d, 1);
 
     // Kolej pod celým pásem.
     const railY = t.carY + t.carH - 2;
@@ -192,6 +242,8 @@ function _drawGtrStrip(t, n) {
     gameScene.cardsSprites.add(endTxt);
 
     // Lokomotiva a vagony (ořezy). Čekající vagony (vlevo od 1. stanice) jsou přitlumené.
+    // Během jízdy / braní je kreslí dočasné sprity (App.gtrRide), ne stav.
+    if (App.gtrRide) return;
     const locoTex = gtrLocoTex(tr.loco);
     const locoCol = 3 + tr.pos;
     _gtrCropImage(locoTex, t.col(locoCol), t.carY, t.colW, 1);
@@ -211,8 +263,10 @@ function _drawGtrWidget(t, n) {
     const r = t.rect;
     const tr = state.gtrTrain;
     const bg = gameScene.add.rectangle((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, r.x1 - r.x0, r.y1 - r.y0, 0x1a0f08, 0.55)
-        .setStrokeStyle(2, 0x8a5a2b).setDepth(1);
+        .setStrokeStyle(gtrCanTakeNow() ? 4 : 2, gtrCanTakeNow() ? 0xffd24d : 0x8a5a2b).setDepth(1);
     gameScene.cardsSprites.add(bg);
+    bg.setInteractive({ useHandCursor: true });
+    bg.on('pointerdown', openGtrTrain);
     const locoName = tr.loco === 'IRONHORSE' ? 'Ironhorse' : 'Leland';
     const head = gameScene.add.text(r.x0 + 14, r.y0 + 12, `🚂 ${locoName}`, {
         fontFamily: THEME.fontUI, fontSize: '26px', color: '#ffe9b0', fontStyle: 'bold' }).setOrigin(0, 0).setDepth(3);
@@ -239,4 +293,330 @@ function _drawGtrWidget(t, n) {
     const foot = gameScene.add.text(r.x0 + 14, r.y1 - 12, `balíček vagonů: ${deckN}`, {
         fontFamily: THEME.fontUI, fontSize: '18px', color: '#e8d2a8' }).setOrigin(0, 1).setDepth(3);
     gameScene.cardsSprites.add(foot);
+}
+
+// ── Okno „Vlak" (fáze V1, plán §2.13 B a §2.14) ───────────────────────────────
+// Celé karty: nahoře řada stanic, pod ní vlak ve sloupcích (3 čekající vagony vlevo, za
+// poslední stanicí konečná). Ve svém tahu: klik na vagon v dvojici se stanicí ho vybere,
+// dole se zvolí platba (karty z ruky i ze stolu, které cenu stanice splní), u Plošinového
+// vozu / Vagonu duchů komu ho vyložit, a „VZÍT VAGON" pošle jednu atomickou akci gtr_take.
+// Posun zdarma je přepínač: vlak se v okně posune o sloupec a dvojice se přepočítají.
+// Okno má vlastní hloubku (jako obchod Zlaté horečky – deska kreslí až do 205).
+const TRAIN_DEPTH = 1000;
+
+function _gtrStationData(key) {
+    const d = gtrClientData();
+    return ((d && d.stations) || []).find(s => s.key === key) || null;
+}
+
+function renderGtrTrainOverlay() {
+    if (!state || !state.gtrTrain || !gtrOn(state)) { App.gtrTrain = null; return; }
+    const sel = App.gtrTrain;
+    const tr = state.gtrTrain;
+    const n = state.gtrStationCount || (state.gtrStations || []).length;
+    const me = myIndex != null ? state.players[myIndex] : null;
+    const myTurn = me && gtrTurnOk(state, myIndex);
+    const canTake = myTurn && gtrTakeLimitOk(state, myIndex);
+    const advOk = canTake && gtrFreeAdvanceOk(state, myIndex);
+    if (sel.advance && !advOk) sel.advance = false;
+    const add = (o) => { gameScene.cardsSprites.add(o); return o; };
+
+    add(gameScene.add.rectangle(960, 540, stageW(), stageH(), 0x000000, 0.84)
+        .setInteractive().setDepth(TRAIN_DEPTH));
+    const locoName = tr.loco === 'IRONHORSE' ? 'Ironhorse' : 'Leland';
+    const title = themeTitle(gameScene, 960, stageTop() + 62,
+        `🚂 Vlak – lokomotiva ${locoName} · stanice ${Math.min(tr.pos, n)} / ${n}`, { fontSize: '34px' });
+    title.bg.setDepth(TRAIN_DEPTH + 2);
+    title.txt.setDepth(TRAIN_DEPTH + 3);
+    const hintText = !me ? 'Na konečné lokomotiva vyhodnotí svůj efekt a vlak jede znovu.'
+        : !myTurn ? 'Vagony bere hráč na tahu (ve fázi 2). Na konečné lokomotiva vyhodnotí svůj efekt.'
+        : !canTake ? 'V tomhle tahu už jsi vagon vzal (1 za tah).'
+        : 'Vyber vagon pod stanicí, zaplať její cenu a vezmi si ho. Posun zdarma: 1× za tah, pak musíš vagon vzít.';
+    add(gameScene.add.text(960, stageTop() + 108, hintText,
+        { fontFamily: THEME.fontUI, fontSize: '20px', color: THEME.color.textMuted })
+        .setOrigin(0.5).setDepth(TRAIN_DEPTH + 3));
+
+    // Geometrie: 3 čekající + n stanic + konečná.
+    const cols = 3 + n + 1;
+    const colW = Math.min(150, 1760 / cols);
+    const sc = (colW - 12) / CARD_TEX_W;
+    const cardH = CARD_TEX_H * sc;
+    const left = 960 - cols * colW / 2;
+    const colX = (c) => left + colW * (c + 0.5);
+    const stY = stageTop() + 150 + cardH / 2;
+    const trY = stY + cardH + 46;
+
+    // Stanice. Projeté (vlevo od lokomotivy) jsou světlé – právě ty mají vagon v dvojici.
+    const shownPos = tr.pos + (sel.advance ? 1 : 0);
+    (state.gtrStations || []).forEach((st, s) => {
+        const x = colX(3 + s);
+        add(gameScene.add.image(x, stY, gtrStationTex(st.key)).setScale(sc).setDepth(TRAIN_DEPTH + 1)
+            .setAlpha(s < shownPos ? 1 : 0.6));
+        add(gameScene.add.text(x, stY + cardH / 2 + 4, GTR_COST_LABEL[st.cost] || st.name, {
+            fontFamily: THEME.fontUI, fontSize: '17px', color: '#ffe9b0', fontStyle: 'bold',
+            backgroundColor: 'rgba(0,0,0,0.6)', padding: { x: 6, y: 2 } }).setOrigin(0.5, 0).setDepth(TRAIN_DEPTH + 3));
+    });
+    // Konečná.
+    add(gameScene.add.text(colX(3 + n), stY, 'KONEČNÁ', {
+        fontFamily: THEME.fontUI, fontSize: '20px', color: '#ffd9a0', fontStyle: 'bold' })
+        .setOrigin(0.5).setDepth(TRAIN_DEPTH + 3));
+    add(gameScene.add.rectangle(colX(3 + n) - colW / 2, (stY + trY) / 2, 4, cardH * 2 + 60, 0xd8b070, 1)
+        .setDepth(TRAIN_DEPTH + 1));
+
+    // Vlak (s náhledem posunu zdarma).
+    const locoCol = 3 + shownPos;
+    add(gameScene.add.image(colX(locoCol), trY, gtrLocoTex(tr.loco)).setScale(sc).setDepth(TRAIN_DEPTH + 1));
+    (tr.cars || []).forEach((car, i) => {
+        const col = locoCol - 1 - i;
+        if (col < 0) return;
+        const x = colX(col);
+        const ok = canTake && gtrTakeOk(state, myIndex, i, sel.advance) && !App.blockInput;
+        const img = add(gameScene.add.image(x, trY, getCardTex(car.id)).setScale(sc).setDepth(TRAIN_DEPTH + 1)
+            .setAlpha(col < 3 ? 0.6 : 1));
+        if (sel.carIdx === i) {
+            add(gameScene.add.rectangle(x, trY, colW - 4, cardH + 8).setStrokeStyle(5, 0xffd24d, 1)
+                .setDepth(TRAIN_DEPTH + 2));
+        } else if (ok) {
+            add(gameScene.add.rectangle(x, trY, colW - 4, cardH + 8).setStrokeStyle(3, 0x66dd66, 1)
+                .setDepth(TRAIN_DEPTH + 2));
+        }
+        if (!ok) return;
+        img.setInteractive({ useHandCursor: true });
+        img.on('pointerdown', () => {
+            const targets = gtrPlaceTargets(state, myIndex, car);
+            App.gtrTrain = { carIdx: i, advance: sel.advance, pay: [],
+                             placeOn: targets.includes(myIndex) ? myIndex : (targets[0] ?? null) };
+            renderUI();
+        });
+    });
+
+    // ── Spodní panel: platba a vyložení ──────────────────────────────────────
+    const car = sel.carIdx != null ? (tr.cars || [])[sel.carIdx] : null;
+    const valid = car && canTake && gtrTakeOk(state, myIndex, sel.carIdx, sel.advance);
+    if (car && !valid) { sel.carIdx = null; sel.pay = []; }
+    const panelY = trY + cardH / 2 + 30;
+    let ready = false;
+    if (car && valid) {
+        const stIdx = gtrTakeStation(state, sel.carIdx, sel.advance);
+        const st = state.gtrStations[stIdx];
+        const sd = _gtrStationData(st.key);
+        add(gameScene.add.text(960, panelY, `${car.name} – stanice ${st.name}: ${sd ? sd.text : (GTR_COST_LABEL[st.cost] || '')}`, {
+            fontFamily: THEME.fontUI, fontSize: '22px', color: '#ffe9b0', fontStyle: 'bold' })
+            .setOrigin(0.5, 0).setDepth(TRAIN_DEPTH + 3));
+        const need = gtrPayCount(st.cost);
+        if (st.cost === 'LIFE') {
+            add(gameScene.add.text(960, panelY + 70, '❤ Zaplatíš 1 životem (ne posledním).', {
+                fontFamily: THEME.fontUI, fontSize: '22px', color: '#ffb0a0' }).setOrigin(0.5).setDepth(TRAIN_DEPTH + 3));
+        } else {
+            const cands = gtrPayCandidates(state, myIndex, st.cost);
+            const PSC = 0.26, step = Math.min(110, 1500 / Math.max(1, cands.length));
+            const x0 = 960 - (cands.length - 1) * step / 2;
+            cands.forEach((c, k) => {
+                const picked = sel.pay.includes(c.id);
+                const inHand = (me.hand || []).includes(c);
+                const x = x0 + k * step, y = panelY + 112 - (picked ? 18 : 0);
+                const img = add(gameScene.add.image(x, y, getCardTex(c.id)).setScale(PSC).setDepth(TRAIN_DEPTH + 2));
+                if (picked) img.setTint(0xffe28a);
+                if (!inHand) add(gameScene.add.text(x, y + CARD_TEX_H * PSC / 2 + 2, 've hře', {
+                    fontFamily: THEME.fontUI, fontSize: '14px', color: '#cfc' }).setOrigin(0.5, 0).setDepth(TRAIN_DEPTH + 3));
+                img.setInteractive({ useHandCursor: !App.blockInput });
+                img.on('pointerdown', () => {
+                    if (App.blockInput) return;
+                    const pay = sel.pay.filter(id => id !== c.id);
+                    if (!picked) { pay.push(c.id); while (pay.length > need) pay.shift(); }
+                    App.gtrTrain = { ...sel, pay };
+                    renderUI();
+                });
+            });
+            add(gameScene.add.text(960, panelY + 36, need === 2 ? 'Vyber 2 karty k odhození:' : 'Vyber kartu k odhození:', {
+                fontFamily: THEME.fontUI, fontSize: '18px', color: THEME.color.textMuted }).setOrigin(0.5, 0).setDepth(TRAIN_DEPTH + 3));
+        }
+        // Komu vyložit (Plošinový vůz, Vagon duchů).
+        if (car.placeAny) {
+            const targets = gtrPlaceTargets(state, myIndex, car);
+            const bw = 170, gap = 10, bx0 = 960 - (targets.length - 1) * (bw + gap) / 2;
+            targets.forEach((ti, k) => {
+                const on = sel.placeOn === ti;
+                const label = ti === myIndex ? 'před sebe' : (state.players[ti].name || `#${ti}`);
+                const { bg } = themeButton(gameScene, bx0 + k * (bw + gap), panelY + 212, bw, 38, label, {
+                    ...themeToggleStyle(on), fontSize: '17px',
+                    onClick: () => { if (!App.blockInput) { App.gtrTrain = { ...sel, placeOn: ti }; renderUI(); } },
+                });
+                bg.setDepth(TRAIN_DEPTH + 4);
+            });
+        }
+        ready = gtrPayOk(state, myIndex, st.cost, sel.pay) &&
+                (!car.placeAny || gtrPlaceTargets(state, myIndex, car).includes(sel.placeOn)) && !App.blockInput;
+    } else if (canTake) {
+        add(gameScene.add.text(960, panelY + 40, gtrTakeOptions(state, myIndex).length
+            ? 'Zeleně orámované vagony jde teď vzít.' : 'Teď nemáš čím zaplatit žádný vagon v dvojici se stanicí.', {
+            fontFamily: THEME.fontUI, fontSize: '20px', color: THEME.color.textMuted }).setOrigin(0.5).setDepth(TRAIN_DEPTH + 3));
+    }
+
+    // ── Tlačítka ─────────────────────────────────────────────────────────────
+    const by = stageBottom() - 46;
+    if (advOk) {
+        const { bg } = themeButton(gameScene, 640, by, 330, 52,
+            sel.advance ? '➡ Posun zdarma: ANO' : '➡ Posun zdarma: ne', {
+            ...themeToggleStyle(sel.advance), fontSize: '19px',
+            onClick: () => {
+                if (App.blockInput) return;
+                App.gtrTrain = { carIdx: null, advance: !sel.advance, pay: [], placeOn: null };
+                renderUI();
+            },
+        });
+        bg.setDepth(TRAIN_DEPTH + 6);
+    }
+    if (myTurn) {
+        const { bg } = themeButton(gameScene, 1280, by, 330, 52, '🚂 VZÍT VAGON', {
+            ...themeToggleStyle(ready), fontSize: '21px',
+            onClick: () => {
+                if (!ready || App.blockInput) return;
+                socket.emit('gtr_take', { carIdx: sel.carIdx, advance: !!sel.advance, pay: sel.pay.slice(),
+                                          ...(car && car.placeAny ? { placeOn: sel.placeOn } : {}) });
+                App.gtrTrain = null;     // okno by let vagonu na stůl zakrylo
+                App.blockInput = true;
+                renderUI();
+            },
+        });
+        bg.setDepth(TRAIN_DEPTH + 6);
+        if (!ready) bg.setAlpha(0.5);
+    }
+    const { bg: close } = themeButton(gameScene, 960, by, 200, 52, '✕ Zavřít', {
+        fill: THEME.color.panelNum, fillHover: THEME.color.panelHiNum, stroke: THEME.color.borderNum,
+        fontSize: '20px',
+        onClick: () => { App.gtrTrain = null; renderUI(); },
+    });
+    close.setDepth(TRAIN_DEPTH + 6);
+}
+
+// ── Animace (core/trainAnim.js – časování sdílí fronta i server) ───────────────
+// Geometrie pásu pro aktuální stav (null = jízdní řád na mobilu nebo není vlak).
+function _gtrStripNow() {
+    if (!state || !state.gtrTrain) return null;
+    const n = state.gtrStationCount || (state.gtrStations || []).length;
+    const t = trainStrip(currentLayout(), n);
+    return t.kind === 'strip' ? t : null;
+}
+
+// Kam letí vagon, který opouští hru (balíček vagonů): rub na pásu, na mobilu jízdní řád.
+function gtrRailDeckPos() {
+    const n = (state && (state.gtrStationCount || (state.gtrStations || []).length)) || 1;
+    const t = trainStrip(currentLayout(), n);
+    if (t.kind === 'strip') return { x: t.deckX, y: t.deckY, scale: 46 / CARD_TEX_H };
+    const r = t.rect;
+    return { x: r.x0 + 60, y: r.y1 - 40, scale: 0.12 };
+}
+
+// Je karta vagon? (Klient zná vagony z dat rozšíření.)
+function gtrIsRailcarId(id) {
+    const d = gtrClientData();
+    return !!d && (d.railcars || []).some(c => c.id === id);
+}
+
+// Dočasné sprity celého vlaku na poloze `pos` (z aktuálního stavu) – jízda je pak posouvá.
+function _gtrRideStart(t, pos) {
+    if (App.gtrRide) return App.gtrRide;
+    const tr = state.gtrTrain;
+    const ride = { sig0: _gtrSig(state), busy: 0, until: 0, pos, sprites: [], cars: new Map(), timer: null };
+    ride.loco = _gtrCropImage(gtrLocoTex(tr.loco), t.col(3 + pos), t.carY, t.colW, 1, true);
+    ride.sprites.push(ride.loco);
+    (tr.cars || []).forEach((car, i) => {
+        const col = 3 + pos - 1 - i;
+        if (col < 0) return;
+        const img = _gtrCropImage(getCardTex(car.id), t.col(col), t.carY, t.colW, col < 3 ? 0.55 : 1, true);
+        ride.sprites.push(img);
+        ride.cars.set(car.id, img);
+    });
+    App.gtrRide = ride;
+    renderUI();   // pás teď vlak nekreslí (drží ho dočasné sprity)
+    return ride;
+}
+
+function _gtrRideDone(ride, ms) {
+    ride.busy = Math.max(0, ride.busy - 1);
+    ride.until = Date.now() + 3000;
+    if (ride.timer) ride.timer.remove(false);
+    ride.timer = gameScene.time.delayedCall(3200 + (ms || 0), () => { _gtrRideRelease(); renderUI(); });
+    renderUI();
+}
+
+// Vlak sjede o `to − from` sloupců doprava; cedule stanic stojí.
+function playGtrAdvance(data) {
+    const t = _gtrStripNow();
+    const ms = gtrAdvanceMs(data);
+    if (!t || !ms) return;
+    const ride = _gtrRideStart(t, App.gtrRide ? App.gtrRide.pos : data.from);
+    ride.busy++;
+    const dx = (data.to - ride.pos) * t.colW;
+    ride.pos = data.to;
+    const live = ride.sprites.filter(s => s && s.active);
+    live.forEach(s => {
+        gameScene.tweens.add({ targets: s, x: s.x + dx, duration: ms - GTR_ANIM.bufMs, ease: 'Sine.easeInOut' });
+        // Čekající vagon, který vjel na trať, se rozsvítí.
+        const col = Math.round((s.x + dx - t.left) / t.colW - 0.5);
+        if (col >= 3 && s.alpha < 1) gameScene.tweens.add({ targets: s, alpha: 1, duration: ms - GTR_ANIM.bufMs });
+    });
+    gameScene.time.delayedCall(ms, () => _gtrRideDone(ride));
+}
+
+// Braní vagonu: ① ořez se zvedne a přejde v celou kartu, ② let do pásu vyložených karet
+// hráče, ③ vagony za ním se dosunou a nový vyjede z balíčku vagonů. Na mobilu letí
+// karta rovnou z jízdního řádu.
+function playGtrTake(data, h) {
+    const A = GTR_ANIM;
+    const to = h.getBoardPos(data.toIdx, data.boardIdx ?? 1);
+    const endAngle = h.sideAngle(data.toIdx), endScale = h.sideScale(data.toIdx);
+    const t = _gtrStripNow();
+    const tex = getCardTex(data.carId);
+    let fromX, fromY, startScale;
+    if (t) {
+        const ride = _gtrRideStart(t, App.gtrRide ? App.gtrRide.pos : state.gtrTrain.pos);
+        ride.busy++;
+        const col = 3 + ride.pos - 1 - data.carIdx;
+        fromX = t.col(col);
+        fromY = t.carY + t.carH / 2;
+        startScale = t.colW / CARD_TEX_W;
+        const crop = ride.cars.get(data.carId);
+        if (crop && crop.active) crop.destroy();
+        ride.cars.delete(data.carId);
+        // ③ Vagony za ním (vzdálenější od lokomotivy) se dosunou o sloupec, nový vyjede.
+        const ids = (state.gtrTrain.cars || []).map(c => c.id);
+        ids.slice(data.carIdx + 1).forEach(id => {
+            const s = ride.cars.get(id);
+            if (!s || !s.active) return;
+            gameScene.tweens.add({ targets: s, x: s.x + t.colW, delay: A.takeLiftMs + A.takeFlyMs,
+                                   duration: A.takeSlideMs, ease: 'Sine.easeInOut' });
+        });
+        // Doplněný vagon se řadí na konec vlaku: po odebrání má vlak ids.length − 1 vagonů.
+        (data.refill || []).forEach((id, k) => {
+            const col2 = 3 + ride.pos - 1 - (ids.length - 1 + k);
+            if (col2 < 0) return;
+            const s = _gtrCropImage(getCardTex(id), t.deckX, t.carY, t.colW, 0, true);
+            ride.sprites.push(s);
+            ride.cars.set(id, s);
+            gameScene.tweens.add({ targets: s, x: t.col(col2), alpha: col2 < 3 ? 0.55 : 1,
+                                   delay: A.takeLiftMs + A.takeFlyMs, duration: A.takeSlideMs, ease: 'Sine.easeOut' });
+        });
+        gameScene.time.delayedCall(gtrTakeMs(), () => _gtrRideDone(ride));
+    } else {
+        const n = state.gtrStationCount || 1;
+        const r = trainStrip(currentLayout(), n).rect;
+        fromX = (r.x0 + r.x1) / 2;
+        fromY = (r.y0 + r.y1) / 2;
+        startScale = 0.2;
+    }
+    // ① Zvednutí: celá karta vyroste z ořezu nad pás, ② let na stůl hráče (líc nahoru →
+    // exactAngle, startScale/endScale podle zdroje a cíle).
+    const spr = gameScene.add.image(fromX, fromY, tex).setScale(startScale * 0.6).setDepth(820).setAlpha(0.97);
+    gameScene.tweens.add({
+        targets: spr, y: fromY - 40, scaleX: startScale * 1.15, scaleY: startScale * 1.15,
+        duration: A.takeLiftMs, ease: 'Sine.easeOut',
+        onComplete: () => {
+            if (spr.active) spr.destroy();
+            animateCard(fromX, fromY - 40, to.x, to.y, tex, A.takeFlyMs, null, {
+                startAngle: 0, endAngle, exactAngle: true, startScale: startScale * 1.15, endScale,
+                holdUntil: () => h.onBoardOf(data.toIdx, data.carId) });
+        },
+    });
 }

@@ -637,7 +637,7 @@ const AD_CHECK_LABEL = {
     DYNAMITE: 'Dynamit', JAIL: 'Vězení', RATTLESNAKE: 'Chřestýš', AD_BOMB: 'Bomba',
     BARREL: 'Barel', JOURDONNAIS: 'Jourdonnais', VENDETTA: 'Vendeta',
     TEREN_KILL: 'Teren Kill', COLORADO: 'Colorado Bill', DON_BELL: 'Don Bell',
-    AD_JULIE: 'Julie Cutter',
+    AD_JULIE: 'Julie Cutter', GTR_DINING: 'Jídelní vůz',
 };
 
 // Jak sejmutí dopadlo – z pohledu SNÍMAJÍCÍHO (`good`) a krátce slovy (`text`). Zrcadlí
@@ -664,6 +664,7 @@ function adCheckVerdict(state, check) {
         case 'AD_BOMB':     return { good: red, text: red ? 'pošle Bombu dál' : 'Bomba ztratí 2 ⛁' };
         case 'COLORADO':    return { good: spades, text: spades ? 'BANG! nejde zrušit' : 'BANG! jako obvykle' };
         case 'AD_JULIE':    return { good: red, text: red ? 'útočník je cílem BANG!' : 'nic se neděje' };
+        case 'GTR_DINING':  return { good: hearts, text: hearts ? 'získá 1 život' : 'nic se neděje' };
         default:            return { good: hearts, text: hearts ? 'uhnul' : 'neuhnul' };
     }
 }

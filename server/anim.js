@@ -8,6 +8,7 @@ const { sacaFlipMs, sacaStealExtraMs, helenaRevealMs, roleShuffleMs, rolePeekMs,
         seatSwapMs, greygoryDealMs } = require('../core/wwsAnim.js');
 const { vosAnimMs } = require('../core/vosAnim.js');
 const { adAnimMs } = require('../core/armedAnim.js');
+const { gtrAnimMs } = require('../core/trainAnim.js');
 const { gearAcquireMs, gearReleaseMs } = require('../core/goldRushAnim.js');
 const { gearHeldCard } = require('../core/goldRush.js');
 const { eventActive } = require('../core/highNoon.js');
@@ -744,6 +745,25 @@ module.exports = function installAnimService(ctx) {
         if (hold) room._vosBlockUntil = Math.max(room._vosBlockUntil || 0, Date.now() + hold);
     }
 
+    // ── Velká vlaková loupež – jízda vlaku, braní vagonu a platba stanice ───────
+    // Vlak se posouvá na začátku šerifova tahu (krokovač startu tahu, uvnitř cizí akce)
+    // i posunem zdarma uvnitř gtr_take – pravidla si animace jen zapíšou (`_gtrAnim`)
+    // a tady se pošlou těsně před stavem. Boti počkají (core/trainAnim.js).
+    function flushGtrAnim(room) {
+        const gs = room.gameState;
+        const list = gs && gs._gtrAnim;
+        if (!list || !list.length) return;
+        gs._gtrAnim = null;
+        let hold = 0;
+        list.forEach(a => {
+            const ms = gtrAnimMs(a);
+            if (a.type === 'gtr_advance' && !ms) return;   // dojel na konečnou → restart (V2)
+            emitAnim(room, a);
+            hold += ms;
+        });
+        if (hold) room._vosBlockUntil = Math.max(room._vosBlockUntil || 0, Date.now() + hold);
+    }
+
     // ── Údolí stínů – Henry Block: karta se pohne až po jeho výstřelu ──────────
     // Krádež / odhoz Henryho karty se pozastaví (logic/valley.js, _henrySuspend) a dokončí
     // se uvnitř CIZÍ socket akce – té, která výstřel ukončila (obrana, barel, záchrana
@@ -828,6 +848,10 @@ module.exports = function installAnimService(ctx) {
         flushLuckyDeal(room);
         flushVosAnim(room);
         flushAdAnim(room);
+        // Velká vlaková loupež: pojistka „vagon nikdy do ruky" (a doplnění vlaku), pak
+        // animace jízdy a braní.
+        room?.gameState?._gtrNormalize?.();
+        flushGtrAnim(room);
     }
 
     Object.assign(ctx, { emitAnim, emitAnimPrivate, emitDeathAnim, emitPendingDeathReveal, emitGearAcquire, emitGearRelease,

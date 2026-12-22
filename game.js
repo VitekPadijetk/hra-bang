@@ -3341,6 +3341,8 @@ function renderUI() {
     // karet jen viselo a nabízelo akci, kterou server odmítne. Obojí se musí srovnat
     // PŘED deskou, jinak by se jeden snímek kreslila podle už neplatného režimu.
     if (App.gearShop && state.phase !== "PLAY") App.gearShop = false;
+    // Velká vlaková loupež: okno „Vlak" platí stejné pravidlo (view/train.js).
+    if (App.gtrTrain && state.phase !== "PLAY") App.gtrTrain = null;
     if (selectedState?.gearForce && (state.phase !== "PLAY" || state.currentPlayerIndex !== myIndex)) {
         selectedState = { cardIndex: null, action: null };
     }
@@ -3360,6 +3362,8 @@ function renderUI() {
     // Zlatá horečka: obchod. Není to fáze (kupuje se ve fázi PLAY, kolikrát hráč chce),
     // takže okno drží `App.gearShop`.
     if (App.gearShop) renderGearShopOverlay();
+    // Velká vlaková loupež: okno „Vlak" (braní vagonu) drží `App.gtrTrain`.
+    if (App.gtrTrain) renderGtrTrainOverlay();
     // board.js právě zapsal přesné pozice rezervovaných slotů → zaměř na ně letící líznutí.
     retargetDrawAnims();
     // Nové sprity vznikly bez zvýraznění → hned nasaď hover na kartu pod kurzorem (bez čekání

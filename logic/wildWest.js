@@ -68,6 +68,8 @@ const NOT_SEAT_KEYS = new Set([
     'rowIdx', 'gearIdx',
     // Údolí stínů – Poker: které z vyložených karet je Eso (index do řady, animace).
     'aceIdx',
+    // Velká vlaková loupež: index vagonu ve vlaku a stanice v řadě (ani jedno není sedadlo).
+    'carIdx', 'stIdx', 'stationIdx',
 ]);
 // Podstromy, do kterých se při přemapování vůbec nechodí (viz `_remapSeats`).
 const SEAT_SKIP_KEYS = new Set(['players', 'deck', 'storeCards', 'cardData', '_deathAnimData']);

@@ -8,6 +8,9 @@ const KIT_REVEAL = 3;
 
 const DrawMixin = {
     startDrawPhase() {
+        // Velká vlaková loupež – Jídelní vůz: sejmutí na začátku tahu, PO Dynamitu, Vězení,
+        // Chřestýši a Bombě (ty všechny končí sem). Jednou za tah (`_gtrDiningTurn`).
+        if (this._gtrDiningGate(this.currentPlayerIndex, 'draw')) return;
         // Divoký západ – John Pain: kontroly na Dynamit/Vězení doběhly, sejmutá karta
         // tedy smí do ruky (pojistka pro větve, které frontu odložených akcí neberou).
         this._drainJohnPain();
@@ -177,7 +180,8 @@ const DrawMixin = {
             if (!card) return;
             if (this._henryPass) this._henryMovedId = card.id;   // Henry Block – animace
             if (card.green) delete card._playedTurn;   // v ruce už není „položená tento tah"
-            player.hand.push(card);
+            // Velká vlaková loupež: vagon jde před Pata, ne do ruky (`_gtrTake`).
+            this._gtrTake(player, card);
             this.logEvent('draw', { who: player.name, source: 'board', cards: [card.name] });
             player.stats.cardsDrawn++;
             ds.cardsDrawn++;

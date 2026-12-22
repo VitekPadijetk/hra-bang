@@ -224,6 +224,9 @@ const PlayMixin = {
         const viaLemat = !card.bangEffect && !playsAsBang(this, attacker, card) &&
                          lematBangOk(this, attacker, attackerIdx, card);
         if (!card.bangEffect && !playsAsBang(this, attacker, card) && !viaLemat) return;
+        // Velká vlaková loupež – Soukromý vagon: s prázdnou rukou nesmí být cílem KARTY
+        // BANG! (pravá, Calamity, Zúčtování, Lemat). Bang-efekty (Úder…) kartou BANG! nejsou.
+        if (!card.bangEffect && gtrPrivateShield(this, attackerIdx, targetIdx)) return;
 
         // Údolí stínů – Dvojitá rána: jde jen ke KARTĚ BANG! (R5) ve vlastním tahu. Ptá se
         // tím samým predikátem jako klient a bot (aimOk) – a TEĎ, dokud limit karet BANG!
@@ -450,6 +453,8 @@ const PlayMixin = {
         const target = tarIdx !== null ? this.players[tarIdx] : null;
         // Údolí stínů – Duel s Duchem nemá smysl: prohrát (ztratit život) nemůže.
         if (cardType === CardType.DUEL && isVosGhost(target)) return;
+        // Velká vlaková loupež – Vězeňský vagon: Duel zahraný jiným hráčem na něj nemá vliv.
+        if (cardType === CardType.DUEL && gtrPrisonerShield(this, tarIdx, attIdx)) return;
         // Ozbrojení a nebezpeční – Šíp (na kohokoli, další cíle za vylepšení) a Squaw
         // (karta ve hře kohokoli, i vlastní). Cíle i platba se ověří PŘED zahráním (R18).
         const _adUp = (adOpts && adOpts.up) || 0;
@@ -720,7 +725,8 @@ const PlayMixin = {
 
         if (cardToMove) {
             if (sel.sourceCardType === CardType.PANIC) {
-                attacker.hand.push(cardToMove);
+                // Velká vlaková loupež: ukradený vagon jde před zloděje, ne do ruky.
+                this._gtrTake(attacker, cardToMove);
             } else {
                 this.deck.discard(cardToMove);
             }
@@ -767,7 +773,9 @@ const PlayMixin = {
         while (
             nextTarget !== originatorIdx &&
             (!isInPlay(this.players[nextTarget]) || isVosGhost(this.players[nextTarget]) ||
-             this._apacheImmune(nextTarget, this._massAttackSuit, originatorIdx)) &&
+             this._apacheImmune(nextTarget, this._massAttackSuit, originatorIdx) ||
+             // Velká vlaková loupež – Vězeňský vagon: Indiáni zahraní jiným ho míjí.
+             (sourceCard === CardType.INDIANS && gtrPrisonerShield(this, nextTarget, originatorIdx))) &&
             loopCount < this.players.length
         ) {
             nextTarget = (nextTarget + 1) % this.players.length;

@@ -1221,7 +1221,13 @@ function drawOpponents(ctx) {
             }
 
             const isShoot = selectedState.action === 'SHOOT';
-            const isDuel = selectedState.action === 'Duel';
+            // Velká vlaková loupež – Vězeňský vůz: na jeho majitele nejde Duel.
+            const isDuel = selectedState.action === 'Duel' && !gtrPrisonerShield(state, actualIdx, myIndex);
+            // …a Soukromý vůz: na majitele s prázdnou rukou nejde karta BANG! z ruky (server
+            // se ptá jen v playBang – zelené karty, Doc Holyday ani Odstřelovač ho neruší).
+            const _gtrPrivHere = isShoot && selectedState.cardIndex != null && selectedState.greenCardId == null &&
+                !selectedState.doc && !_sniperArmed && gtrPrivateShield(state, myIndex, actualIdx);
+            const _canHitHere = !_gtrPrivHere && computeCanHit(state, myIndex, actualIdx, selectedState.reach);
             const isJail = selectedState.action === 'Vězení';
             // Údolí stínů – Chřestýš / Odměna: před libovolného hráče (i šerifa), jen ne
             // dvakrát stejné jméno. Jediný zdroj pravdy je vosPlaceTargetOk (core/valley.js).
@@ -1242,7 +1248,7 @@ function drawOpponents(ctx) {
             const adAimHere = adAimRole(actualIdx);
             const canActuallyTarget = (
                 adMexTarget || adAimHere ||
-                (isShoot && _shootAtPlayer && computeCanHit(state, myIndex, actualIdx, selectedState.reach)) ||
+                (isShoot && _shootAtPlayer && _canHitHere) ||
                 isDuel ||
                 (isJail && player.role !== "Sheriff" && !(player.board||[]).some(c => c.type === "Vězení")) ||
                 placeOk ||
@@ -1257,11 +1263,11 @@ function drawOpponents(ctx) {
                 } else if (adQuickPicked(actualIdx) && selectedState.action === 'Šíp') {
                     sprite.setTint(0xffd27a);   // Šíp: už zvolený cíl
                 } else if (isShoot) {
-                    const canShoot = _shootAtPlayer && computeCanHit(state, myIndex, actualIdx, selectedState.reach);
+                    const canShoot = _shootAtPlayer && _canHitHere;
                     // Rychlopalba: už zvolený cíl svítí zlatě.
                     sprite.setTint(adQuickPicked(actualIdx) ? 0xffd27a : (canShoot ? 0x88ff88 : 0xff6666));
-                } else if (isDuel) {
-                    sprite.setTint(0x88ff88);
+                } else if (selectedState.action === 'Duel') {
+                    sprite.setTint(isDuel ? 0x88ff88 : 0xff6666);
                 } else if (isJail) {
                     const alreadyJailed = (player.board || []).some(c => c.type === "Vězení");
                     const isSheriff = player.role === "Sheriff";
@@ -1287,7 +1293,7 @@ function drawOpponents(ctx) {
                     return;
                 }
                 if (selectedState.action === 'SHOOT' && (selectedState.cardIndex !== null || selectedState.greenCardId != null || selectedState.doc)) {
-                    if (_shootAtPlayer && computeCanHit(state, myIndex, actualIdx, selectedState.reach)) {
+                    if (_shootAtPlayer && _canHitHere) {
                         if (_sniperArmed) {
                             // Fistful – Odstřelovač: cíl je zvolený, druhou kartu Bang!
                             // (cenu) vybere hráč ve fázi DISCARD_ANOTHER.
@@ -1332,6 +1338,11 @@ function drawOpponents(ctx) {
                     return;
                 }
                 if (['Duel', 'Vězení'].includes(selectedState.action) && selectedState.cardIndex !== null) {
+                    if (selectedState.action === 'Duel' && !isDuel) {   // Vězeňský vůz
+                        sprite.setTint(0xff2222);
+                        gameScene.time.delayedCall(300, () => renderUI());
+                        return;
+                    }
                     if (selectedState.action === 'Vězení') {
                         const alreadyJailed = (player.board || []).some(c => c.type === "Vězení");
                         if (player.role === "Sheriff" || alreadyJailed) {
@@ -1353,10 +1364,10 @@ function drawOpponents(ctx) {
             sprite.on('pointerover', () => {
                 startCardZoom(getCharTex(player.character), 'char:' + actualIdx);
                 if (selectedState.action === 'SHOOT') {
-                    sprite.setTint((_shootAtPlayer && computeCanHit(state, myIndex, actualIdx, selectedState.reach)) ? 0x00ff00 : 0xff0000);
+                    sprite.setTint((_shootAtPlayer && _canHitHere) ? 0x00ff00 : 0xff0000);
                     sprite.setScale(scaleOpp * 1.1);
                 } else if (selectedState.action === 'Duel') {
-                    sprite.setTint(0x00ff00);
+                    sprite.setTint(isDuel ? 0x00ff00 : 0xff0000);
                     sprite.setScale(scaleOpp * 1.1);
                 } else if (selectedState.action === 'Vězení') {
                     const alreadyJailed = (player.board || []).some(c => c.type === "Vězení");
@@ -1374,8 +1385,8 @@ function drawOpponents(ctx) {
             sprite.on('pointerout', () => {
                 scheduleZoomFade();
                 sprite.setScale(scaleOpp);
-                if (selectedState.action === 'SHOOT') sprite.setTint((_shootAtPlayer && computeCanHit(state, myIndex, actualIdx, selectedState.reach)) ? 0x88ff88 : 0xff6666);
-                else if (selectedState.action === 'Duel') sprite.setTint(0x88ff88);
+                if (selectedState.action === 'SHOOT') sprite.setTint((_shootAtPlayer && _canHitHere) ? 0x88ff88 : 0xff6666);
+                else if (selectedState.action === 'Duel') sprite.setTint(isDuel ? 0x88ff88 : 0xff6666);
                 else if (selectedState.action === 'Vězení') {
                     const aj = (player.board || []).some(c => c.type === "Vězení");
                     sprite.setTint((!aj && player.role !== "Sheriff") ? 0x88ff88 : 0xff6666);

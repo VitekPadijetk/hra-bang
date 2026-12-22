@@ -87,8 +87,10 @@ const ChecksMixin = {
             // Údolí stínů – Colorado Bill: sejmutí nese rozehraný BANG! (komu, čím, kontext
             // `vos`), aby ho výsledek mohl dohrát (viz _coloradoResult, logic/valley.js).
             // Ozbrojení a nebezpeční – Julie Cutter: sejmutí nese útočníka (`adJulie`).
+            // Velká vlaková loupež – Jídelní vůz: kam se po sejmutí pokračuje (`gtrThen`).
             const extra = pcd.colorado ? { colorado: pcd.colorado }
-                        : pcd.adJulie ? { adJulie: pcd.adJulie } : {};
+                        : pcd.adJulie ? { adJulie: pcd.adJulie }
+                        : pcd.gtrThen ? { gtrThen: pcd.gtrThen } : {};
             if (this._checkRevealCount(p) > 1) {
                 this.startLuckyDukeCheck({ reason: pcd.reason, playerIdx: pcd.playerIdx, boardIdx: null, checksLeft: 1, active: false, ...extra });
                 return;
@@ -235,6 +237,7 @@ const ChecksMixin = {
         else if (check.reason === "COLORADO") checkResult = (suit === Suits.SPADES) ? 'pik → BANG! nejde zrušit' : 'BANG! jako obvykle';
         else if (check.reason === "AD_JULIE") checkResult = (suit === Suits.HEARTS || suit === Suits.DIAMONDS) ? 'červená → útočník je cílem BANG!' : 'nic';
         else if (check.reason === "DON_BELL") checkResult = (suit === Suits.HEARTS || suit === Suits.DIAMONDS) ? 'červená → tah navíc' : 'konec tahu';
+        else if (check.reason === "GTR_DINING") checkResult = (suit === Suits.HEARTS) ? 'srdce → +1 život' : 'nic';
         else checkResult = (suit === Suits.HEARTS) ? 'srdce → uhnul' : 'neuhnul';
         this.logEvent('check', { who: p.name, kind: check.reason, card: `${check.card.value}${suit}`, result: checkResult });
 
@@ -294,6 +297,9 @@ const ChecksMixin = {
                 // Divoký západ – Madam Zuzana: koho tah přeskočil kvůli Vězení, ten karty
                 // hrát nemohl → nepenalizuje se (čte a nuluje to _zuzanaPenalty v nextTurn).
                 p._turnSkippedByJail = true;
+                // Velká vlaková loupež – Jídelní vůz: „na začátku svého tahu" proběhnou
+                // všechna sejmutí, i když Vězení tah vezme. Tah posune až jeho výsledek.
+                if (this._gtrDiningGate(check.playerIdx, 'skip')) return;
                 this.nextTurn();
             }
         } else if (check.reason === "RATTLESNAKE") {
@@ -309,6 +315,9 @@ const ChecksMixin = {
                 // Ozbrojení a nebezpeční: po Chřestýši ještě Bomba.
                 this._adBombOrDraw(check.playerIdx);
             }
+        } else if (check.reason === "GTR_DINING") {
+            // Velká vlaková loupež – Jídelní vůz: ♥ (podle _effSuit) = +1 život.
+            this._gtrDiningResult(check, suit === Suits.HEARTS);
         } else if (check.reason === "AD_BOMB") {
             // Ozbrojení a nebezpeční – Bomba: ♥♦ (podle _effSuit) = předej, ♣♠ = 2 ⛁ pryč,
             // a když dojdou, výbuch (logic/armed.js).

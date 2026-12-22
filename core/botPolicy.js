@@ -299,6 +299,11 @@ if (typeof require === 'function') {
         globalThis.JACKY_COST = __gr4.JACKY_COST;
         globalThis.JOSH_COST = __gr4.JOSH_COST;
     }
+    // Velká vlaková loupež – braní vagonů a ochranné vagony (core/trainRobbery.js).
+    if (typeof gtrTakeOptions === 'undefined') {
+        const __gtr = require('./trainRobbery.js');
+        Object.keys(__gtr).forEach(k => { if (typeof globalThis[k] === 'undefined') globalThis[k] = __gtr[k]; });
+    }
     if (typeof computeBeliefs === 'undefined') {
         const __b = require('./beliefs.js');
         globalThis.ROLES = __b.ROLES;
@@ -325,6 +330,87 @@ const T = {
     BANDIDOS: 'Divoká banda', TORNADO: 'Tornádo', POKER: 'Poker', DUCH: 'Duch',
     ESCAPE: 'Útěk', SAVED: 'Obětavý skok',
 };
+
+// ── Velká vlaková loupež – ceník vagonů a platba (plán §6) ───────────────────
+// Kolik vagon hráči `idx` přinese (0 = nebrat). „Odhoď" a reakční vagony zatím efekt
+// nemají (V3), takže jen leží – dají se ukrást nebo jimi platit modrou kartou.
+// Vrací { value, placeOn } (placeOn = před koho vyložit; null = nevykládat).
+function gtrCarValue(state, idx, car, beliefs) {
+    const me = state.players[idx];
+    if (!car || !me) return { value: 0, placeOn: null };
+    switch (car.effect) {
+        case 'GTR_OBSERVATION': return { value: 7, placeOn: idx };
+        case 'GTR_DINING': return { value: me.health < me.maxHealth ? 6 : 4, placeOn: idx };
+        case 'GTR_PRISONER': return { value: 4, placeOn: idx };
+        case 'GTR_PRIVATE': return { value: me.hand.length <= 3 ? 4 : 2, placeOn: idx };
+        case 'GTR_LUMBER': {
+            // „Na kohokoli": nepříteli, kterému to nejvíc vadí (nejvíc nepřátelský).
+            const ok = gtrPlaceTargets(state, idx, car);
+            const e = rankEnemies(state, idx, beliefs, false).find(x => ok.includes(x.idx));
+            return e ? { value: 5, placeOn: e.idx } : { value: 0, placeOn: null };
+        }
+        case 'GTR_GHOST_CAR': {
+            // Vagon duchů (efekt ve V4): sobě, šerif ho mít nesmí.
+            const ok = gtrPlaceTargets(state, idx, car);
+            return ok.includes(idx) ? { value: 3, placeOn: idx } : { value: 0, placeOn: null };
+        }
+        default: return { value: 2, placeOn: idx };
+    }
+}
+
+// Cena karty, kterou bot platí: z ruky keepScore, ze stolu podle užitku pro majitele
+// (vlastní Vězení / Dynamit = zbavit se ho je zisk). Poslední Vedle! v ohrožení a Pivo
+// na posledním životě nedává nikdy (null).
+function gtrPayCost(state, idx, card) {
+    const me = state.players[idx];
+    const inHand = (me.hand || []).includes(card);
+    if (inHand) {
+        if (card.type === T.MISSED && me.health <= 2 &&
+            me.hand.filter(c => c && c.type === T.MISSED).length <= 1) return null;
+        if (card.type === T.BEER && me.health <= 1) return null;
+        return keepScore(card);
+    }
+    return 3 * boardCardValue(card);   // i vagon (boardCardValue: Plošinový vůz škodí)
+}
+
+// Nejlevnější platba ceny stanice: { ids, cost } nebo null.
+function gtrBotPay(state, idx, cost) {
+    const me = state.players[idx];
+    if (cost === 'LIFE') return gtrLifePayOk(state, idx) && me.health >= 3 ? { ids: [], cost: 8 } : null;
+    const priced = gtrPayCandidates(state, idx, cost)
+        .map(c => ({ c, v: gtrPayCost(state, idx, c) }))
+        .filter(x => x.v != null)
+        .sort((a, b) => a.v - b.v);
+    const need = gtrPayCount(cost);
+    if (priced.length < need) return null;
+    const pick = priced.slice(0, need);
+    const ids = pick.map(x => x.c.id);
+    if (!gtrPayOk(state, idx, cost, ids)) return null;
+    return { ids, cost: pick.reduce((s, x) => s + x.v, 0) };
+}
+
+// Nejlepší vagon, který jde teď vzít (ptá se gtrTakeOptions – tentýž dotaz jako server
+// a klient, jinak by server akci mlčky odmítl a hra botů se zasekla). Vrací
+// { score, payload } nebo null. Skóre je nízké: vagon se bere, až když není nic lepšího.
+function gtrBotTake(state, idx, beliefs) {
+    let best = null;
+    gtrTakeOptions(state, idx).forEach(o => {
+        const car = state.gtrTrain.cars[o.carIdx];
+        const st = state.gtrStations[o.station];
+        const cv = gtrCarValue(state, idx, car, beliefs);
+        if (!cv.value || cv.placeOn == null) return;
+        if (!gtrPlaceTargets(state, idx, car).includes(cv.placeOn)) return;
+        const pay = gtrBotPay(state, idx, st.cost);
+        if (!pay) return;
+        const gain = cv.value * 2 - pay.cost - (o.advance ? 0.5 : 0);
+        if (gain <= 0) return;
+        const score = 10 + Math.min(gain, 14);
+        if (best && best.score >= score) return;
+        best = { score, payload: { carIdx: o.carIdx, advance: o.advance, pay: pay.ids,
+                                   ...(car.placeAny ? { placeOn: cv.placeOn } : {}) } };
+    });
+    return best;
+}
 
 // Údolí stínů – má aspoň jeden jiný hráč ve hře kartu v ruce? (Divoká banda a Poker
 // bez toho nic neudělají.)
@@ -739,6 +825,9 @@ function boardCardValue(card) {
     // Duch drží vyřazeného hráče ve hře – bez něj vypadne. Nejcennější karta vůbec:
     // nepříteli ji bot sebere první, spojenci ji nesundá (ani Daltony, ani Rvačkou).
     if (card.type === T.DUCH) return 10;
+    // Velká vlaková loupež: Plošinový vůz držiteli škodí (všechny vidí o 1 dál).
+    if (card.railcar) return card.effect === 'GTR_LUMBER' ? -1
+        : (card.effect === 'GTR_OBSERVATION' || card.effect === 'GTR_DINING') ? 2 : 1;
     if (card.type === T.BARREL) return 3;
     if (card.type === T.WEAPON) return weaponValue(card);
     if (card.green) return 2;
@@ -1304,7 +1393,8 @@ function decidePlay(state, myIndex, beliefs) {
             if (cheap === -1 || keepScore(c) < keepScore(me.hand[cheap])) cheap = i;
         });
         if (cheap === -1) return;
-        const tgt = shootTargets(state, myIndex, beliefs).find(e => computeCanHit(state, myIndex, e.idx));
+        const tgt = shootTargets(state, myIndex, beliefs).find(e => computeCanHit(state, myIndex, e.idx) &&
+            !gtrPrivateShield(state, myIndex, e.idx));   // Soukromý vagon (Velká vlaková loupež)
         // Ploché nízké skóre = poslední možnost před „ukončit tah" (0). Cokoli, co bot
         // s kartou umí udělat jinak, má víc – i vypití Saloonu při zranění (8).
         if (tgt) consider(6, { event: 'play_bang',
@@ -1343,8 +1433,11 @@ function decidePlay(state, myIndex, beliefs) {
             // něj (kvůli Odražené střele), server by ale play_bang mlčky zahodil.
             if (!bangAtPlayerOk(state, me, myIndex, card)) return;
             const reach = bangEffectReach(card);
+            // Velká vlaková loupež – Soukromý vagon: na hráče s prázdnou rukou nejde KARTA
+            // BANG! (bang-efekty ano) – server by výstřel mlčky zahodil.
             const tgt = shootTargets(state, myIndex, beliefs)
-                .find(e => computeCanHit(state, myIndex, e.idx, reach));
+                .find(e => computeCanHit(state, myIndex, e.idx, reach) &&
+                           (card.bangEffect || !gtrPrivateShield(state, myIndex, e.idx)));
             // Údolí stínů – Dvojitá rána: k výstřelu na nepřítele ji bot přidá vždycky
             // (zásah za 2 životy), bez ní by ležela v ruce – sama se zahrát nedá.
             const aim = tgt ? aimCardFor(state, me, myIndex, card) : null;
@@ -1409,7 +1502,9 @@ function decidePlay(state, myIndex, beliefs) {
         }
 
         if (action === T.DUEL) {
-            const tgt = shootTargets(state, myIndex, beliefs)[0];   // duel bere život, platí brzda
+            // Velká vlaková loupež – Vězeňský vagon: na jeho držitele Duel nejde.
+            const tgt = shootTargets(state, myIndex, beliefs)
+                .find(e => !gtrPrisonerShield(state, e.idx, myIndex));   // duel bere život, platí brzda
             if (tgt) consider(26,
                 { event: 'play_special', payload: { attackerIdx: myIndex, targetIdx: tgt.idx, cardIdx: i } });
             return;
@@ -1692,6 +1787,10 @@ function decidePlay(state, myIndex, beliefs) {
     }
 
     _showdownShot();   // Divoký západ – Zúčtování (viz výš)
+
+    // ── Velká vlaková loupež – braní vagonu (V1) ────────────────────────────
+    const _gtrTake = gtrBotTake(state, myIndex, beliefs);
+    if (_gtrTake) consider(_gtrTake.score, { event: 'gtr_take', payload: _gtrTake.payload });
 
     // ── Aktivace zelených karet už ležících na stole (z minulých tahů) ──────────
     // Laso (Fistful): karty na stole nemají efekt → server aktivaci odmítne (stall).

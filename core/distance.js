@@ -164,6 +164,14 @@ function computeDistance(state, fromIdx, toIdx) {
     // vždy jen jedna → Rose Doolan „dostřelila" na souseda se Skrýší i Mustangem.
     if (!ignoreTargetBoard) dist += (target.board || []).filter(c => c.effect === 'mustang').length;
     if (!lasso) dist -= (attacker.board || []).filter(c => c.effect === 'scope').length;
+    // Velká vlaková loupež – vagony leží jako modré karty a sčítají se s Mustangem/Hledím
+    // (jiná jména). Vyhlídkový vůz: držitel vidí ostatní o 1 blíž, ostatní jeho o 1 dál.
+    // Plošinový vůz (vykládá se na kohokoli): držitel vidí všechny o 1 dál.
+    if (!ignoreTargetBoard) dist += (target.board || []).filter(c => c.effect === 'GTR_OBSERVATION').length;
+    if (!lasso) {
+        dist -= (attacker.board || []).filter(c => c.effect === 'GTR_OBSERVATION').length;
+        dist += (attacker.board || []).filter(c => c.effect === 'GTR_LUMBER').length;
+    }
     return Math.max(1, dist);
 }
 

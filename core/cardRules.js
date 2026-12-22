@@ -65,8 +65,17 @@ const BLUE_CARD_TYPES = ["Zbraň", "Barel", "Vybavení", "Dynamit", "Vězení",
 // Ozbrojení a nebezpeční: Nebezpečné ZBRANĚ mají typ „Zbraň", ale modré NEJSOU – mají
 // oranžový okraj. Věta, která jmenuje modrou kartu (dobití žetonem za zahrání, José
 // Delgado), oranžovou nezahrnuje (rozhodnutí R-U2 a R2 plánu).
+// Velká vlaková loupež: „S vagony se zachází jako s kartami ve hře s modrým okrajem"
+// (stanice Deathwood, Služební/Spací vůz, Daltonové…). Vagon do ruky nikdy nejde, takže
+// José Delgado ani dobití za zahranou modrou ho z ruky nikdy neuvidí.
 function isBlueCard(card) {
+    if (isGtrRailcar(card)) return true;
     return !!card && !card.green && !card.dangerous && BLUE_CARD_TYPES.includes(card.type);
+}
+
+// Velká vlaková loupež: karta vagonu (balíček vagonů, nikdy do ruky ani do odhozu).
+function isGtrRailcar(card) {
+    return !!card && !!card.railcar;
 }
 
 // Ozbrojení a nebezpeční: Nebezpečná karta (oranžový okraj) – vykládá se jako modrá,
@@ -82,5 +91,5 @@ function isBrownCard(card) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { getActionForCard, isBlueCard, isDangerousCard, isBrownCard, BLUE_CARD_TYPES };
+    module.exports = { getActionForCard, isBlueCard, isDangerousCard, isBrownCard, isGtrRailcar, BLUE_CARD_TYPES };
 }

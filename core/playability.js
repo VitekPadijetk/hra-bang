@@ -124,6 +124,12 @@ if (typeof require === 'function') {
         globalThis.escapeRespondOk = __vos6.escapeRespondOk;
         globalThis.evadeOptions = __vos6.evadeOptions;
     }
+    // Velká vlaková loupež – ochranné vagony (Soukromý, Vězeňský).
+    if (typeof gtrPrisonerShield === 'undefined') {
+        const __gtr = require('./trainRobbery.js');
+        globalThis.gtrPrisonerShield = __gtr.gtrPrisonerShield;
+        globalThis.gtrPrivateShield = __gtr.gtrPrivateShield;
+    }
 }
 
 // Údolí stínů – Opětovná palba: „Počítá se jako karta VEDLE!." Je to tedy KARTA Vedle!
@@ -385,7 +391,9 @@ function nativePlayInTurn(state, me, myIndex, card) {
         );
         return canTargetSelf || canTargetOther;
     }
-    if (card.type === "Duel") return state.players.some((p, idx) => idx !== myIndex && p.health > 0);
+    // Velká vlaková loupež – Vězeňský vagon: na jeho držitele Duel vyhlásit nejde.
+    if (card.type === "Duel") return state.players.some((p, idx) => idx !== myIndex && p.health > 0 &&
+                                                         !gtrPrisonerShield(state, idx, myIndex));
     if (card.type === "Pivo") {
         if (beerBlockedFor(state)) return false;   // Reverend (High Noon)
         const aliveCount = inPlayCount(state.players);   // duch se počítá (Město duchů)

@@ -2642,10 +2642,13 @@ function _playCardAnim(data) {
                 // Odhozená (zničená) karta letí z cíle do odhozu a srovná se do 0°. Z RUKY
                 // byla skrytá (rub) → za letu se přetočí na líc (reveal); z výzbroje/stolu
                 // už byla lícem nahoru → jen srovnání bez překlopení.
-                animateCardFlip(from.x, from.y, discard.x, discard.y, 'card_back', stolenTex,
-                    { flip: !isBoard, startAngle: tgtAngle, endAngle: 0, startScale: 0.3, endScale: 0.3,
+                // Velká vlaková loupež: zničený vagon nejde do odhozu, ale pod balíček vagonů.
+                const toRail = isBoard && typeof gtrIsRailcarId === 'function' && gtrIsRailcarId(data.stolenCardId);
+                const dst = toRail ? gtrRailDeckPos() : { x: discard.x, y: discard.y, scale: 0.3 };
+                animateCardFlip(from.x, from.y, dst.x, dst.y, 'card_back', stolenTex,
+                    { flip: !isBoard, startAngle: tgtAngle, endAngle: 0, startScale: 0.3, endScale: dst.scale,
                       duration: 320, onComplete: revealStolen,
-                      holdUntil: data.stolenCardId ? () => inDiscard(data.stolenCardId) : undefined,
+                      holdUntil: data.stolenCardId && !toRail ? () => inDiscard(data.stolenCardId) : undefined,
                       });
             };
             // 1. leg: svou CB znám (líc); cizí (botí) se za letu odhalí (rub→líc). Otočí se
@@ -3032,6 +3035,20 @@ function _playCardAnim(data) {
         }
         case 'board_to_discard': {
             const from = getBoardPos(data.fromPlayerIdx, data.boardIdx ?? 0);
+            // Velká vlaková loupež: vagon ze stolu (platba stanice, Cat Balou…) jde pod
+            // balíček vagonů, ne do odhozu – letí na rub balíčku na pásu vlaku.
+            if (typeof gtrIsRailcarId === 'function' && gtrIsRailcarId(data.cardId)) {
+                const rail = gtrRailDeckPos();
+                App.stealHideIds.add(data.cardId);
+                renderUI();
+                animateCard(from.x, from.y, rail.x, rail.y, getCardTex(data.cardId), 380, () => {
+                    App.stealHideIds.delete(data.cardId);
+                    renderUI();
+                }, { startAngle: sideAngle(data.fromPlayerIdx), endAngle: 0, exactAngle: true,
+                     startScale: sideScale(data.fromPlayerIdx), endScale: rail.scale,
+                     holdUntil: () => !onBoardOf(data.fromPlayerIdx, data.cardId) });
+                break;
+            }
             App.discardAnimHideId = data.cardId;   // v odhozu skryj, dokud nedoletí
             App.stealHideIds.add(data.cardId);     // skryj i ZDROJ na stole HNED se startem letu,
             renderUI();                            // ne až s (opožděným) room_update na konci (Rvačka ap.)
@@ -3051,6 +3068,13 @@ function _playCardAnim(data) {
                  holdUntil: () => inDiscard(data.cardId) });
             break;
         }
+        // Velká vlaková loupež: jízda vlaku a braní vagonu (view/train.js).
+        case 'gtr_advance':
+            playGtrAdvance(data);
+            break;
+        case 'gtr_take':
+            playGtrTake(data, { getBoardPos, sideAngle, sideScale, onBoardOf });
+            break;
         case 'duel_exchange':
             animateCard(getPlayerHandPos(data.fromPlayerIdx).x, getPlayerHandPos(data.fromPlayerIdx).y,
                         discard.x, discard.y, 'card_back', 280, null,
@@ -3852,6 +3876,9 @@ function _animDurationMs(data) {
     }
     // Ozbrojení a nebezpeční – lety kostiček (stejný vzorec drží boty, flushAdAnim).
     if (data.type === 'ad_tokens') return adTokensMs(data);
+    // Velká vlaková loupež – jízda vlaku a braní vagonu (core/trainAnim.js; boty drží
+    // stejný vzorec, flushGtrAnim v server/anim.js).
+    if (data.type === 'gtr_advance' || data.type === 'gtr_take') return gtrAnimMs(data);
     // Divoký západ – Helena Zontero a obě půlky přerozdání rolí (Hřbitov i Helena).
     // `role_peek` trvá stejně u všech, i u těch, kdo si ho nepřehrají (role: null) –
     // jinak by se fronty klientů rozešly a stav by u každého dorazil jindy.

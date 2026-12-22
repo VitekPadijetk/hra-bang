@@ -583,6 +583,7 @@ test('strukturální: každá ztráta života jde přes bránu Obětavého skoku
         'health--:handleDamage': 'trychtýř sám',
         'health--:takeDynamiteHit': 'brána CLICK',
         'health--:useChuckWengam': 'Chuck Wengam – dobrovolná ztráta',
+        'health--:_gtrPay': 'Velká vlaková loupež – Tombrock: platba, ne zranění (R9)',
         // znovuzavolání po rozhodnutí zachránce:
         'takeDynamiteHit:_vosSaveContinue': 'pokračování okna záchrany',
         'takeNoonHit:_vosSaveContinue': 'pokračování okna záchrany',

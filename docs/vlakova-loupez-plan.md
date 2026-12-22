@@ -4,12 +4,14 @@ Podklad: [`docs/vlakova-loupez.md`](vlakova-loupez.md) (texty všech 16 vagonů,
 lokomotivy, 16 hracích karet a 8 postav, česká a mezinárodní upřesnění, rozdíly vydání,
 co pravidla neřeší).
 
-**Stav (2026-12-22): hotová fáze V0 (kostra).** Rozšíření jde zapnout v debug hře
-(`MENU_EXPANSIONS_SOON`, klíč `vlakova_loupez`, `debug: true`): vlak se postaví, šerif ho
-na začátku tahu posouvá a na konečné se restartuje (bez efektu lokomotivy). Na stole je
-kompaktní pás (desktop) a jízdní řád (mobil), staticky. Co se ve V0 odchýlilo od plánu,
-je v §8 pod tabulkou. Rozhodnutí z §10 čekají na schválení. Assety dodává uživatel
-průběžně (§11).
+**Stav (2026-12-22): hotové fáze V0 (kostra) a V1 (braní).** Rozšíření jde zapnout v debug
+hře (`MENU_EXPANSIONS_SOON`, klíč `vlakova_loupez`, `debug: true`): vlak se postaví, šerif
+ho na začátku tahu posouvá a na konečné se restartuje (bez efektu lokomotivy). Hráč na
+tahu bere vagony (`gtr_take`: platba stanice, posun zdarma, limit 1×/tah, doplňování)
+v okně „Vlak", které otevře klik na pás (desktop) / jízdní řád (mobil); trvalé vagony
+(Plošinový, Vyhlídkový, Vězeňský, Soukromý, Jídelní) mají efekt a bot vagony bere. Co se
+ve V0 a V1 odchýlilo od plánu, je v §8 pod tabulkou. Rozhodnutí z §10 čekají na
+schválení. Assety dodává uživatel průběžně (§11).
 
 ---
 
@@ -892,8 +894,10 @@ sejmutí, pak flip lokomotivy na pásu.
   který vagon přijde, určuje Salonní vůz: „na kohokoli" Plošinového vozu se tu neuplatní.
 - **Poštovní vůz** – líznutí 3, `GTR_MAIL`: 1 z nich dej hráči podle volby.
 - **Osobní vůz** – vezmi 1 kartu (z ruky naslepo, nebo ze stolu) jinému hráči **bez
-  ohledu na vzdálenost**. **K rozhodnutí ve V3:** český art říká „od **libovolného**
-  hráče", anglický „any **other** player" – smí si hráč vzít i vlastní kartu ze stolu? Cesta Paniky (`_enterTargetSelection`, `panic_sequence`
+  ohledu na vzdálenost**. **Rozhodl uživatel (2026-12-22): „od libovolného hráče" i od
+  sebe** – český art říká „od **libovolného** hráče" (anglický „any **other** player"),
+  platí český: hráč si smí vzít i vlastní kartu ve hře (ze svého stolu), cíl tedy smí
+  být i on sám. Cesta Paniky (`_enterTargetSelection`, `panic_sequence`
   se `stolenIndex`). Vagon ze stolu jde do hry (`_gtrTake`).
 
 ### Vagony jako reakce (V3)
@@ -1062,6 +1066,35 @@ a push, a po renderu prosba o ověření v prohlížeči.
 - Sejmutí strany lokomotivy je v přípravě hry (`_setupTrain`), takže odhoz má od začátku
   jednu kartu. Animace sejmutí a otočení lokomotivy přijde s animacemi (V1/V2).
 
+**Co se ve V1 odchýlilo od tabulky:**
+
+- **Platební lišta (režim A) není** – režim A pořád čeká na S0. Braní jde jen přes okno
+  „Vlak" (`renderGtrTrainOverlay`, view/train.js, hloubka `TRAIN_DEPTH` jako obchod):
+  stanice a vlak celými kartami, zeleně orámované vagony jde vzít, přepínač „Posun zdarma"
+  posune vlak v okně o sloupec (dvojice se přepočítají), dole výběr platby
+  (`gtrPayCandidates`, Virginian City 2 karty, Tombrock poznámka o životě) a u Plošinového
+  vozu / Vagonu duchů komu vagon vyložit. „VZÍT VAGON" posílá jednu atomickou akci
+  `gtr_take { carIdx, advance, pay, placeOn }`; okno se zavře, jakmile fáze opustí PLAY.
+- **Kronika drží typ `gtr`** (ne plánované `train`/`railcar`): `act: 'take'` → druh `play`
+  (hráč, vagon, stanice, čím platil, „posun zdarma"); pohyb vlaku zůstává `event`.
+- **Animace:** `gtr_advance` (dočasné sprity vlaku sjedou o sloupce; jízdu na konečnou
+  vystřídá restart, ta se nepřehrává – V2) a `gtr_take` (zvednutí ořezu, let na stůl,
+  dosunutí a vyjetí nového vagonu, bez flipu). Samostatné `gtr_to_rail_deck` není:
+  `board_to_discard` / druhá noha `catbalou_sequence` u vagonu míří místo odhozu na rub
+  balíčku vagonů (`gtrRailDeckPos`). Časování v core/trainAnim.js, boty drží
+  `room._vosBlockUntil` (společný zámek, ne vlastní `_gtrBlockUntil`).
+- **Vagon z Paniky, Pata Brennana a Vulture Sama** jde pravidlově na stůl (`_gtrTake`),
+  ale animace pořád letí do ruky (`panic_sequence` bez `toBoard`) – dorovná se s Osobním
+  vozem ve V3.
+- **Vagon duchů pro šerifa** (sebraný Panikou / Vulture Samem) jde zatím pod balíček
+  vagonů; předání jinému hráči (`GTR_GHOST_GIVE`) přijde s Vagonem duchů ve V4.
+- **Soukromý vůz** se hlídá jen v `playBang` (karta BANG! z ruky, ne `bangEffect`);
+  Odstřelovač, Doc Holyday a zelené karty ho neruší – srovná se ve V5 s hracími kartami.
+- **Jídelní vůz** sejme přes `pendingCheckDraw.reason = 'GTR_DINING'` na začátku tahu
+  (`_gtrDiningGate` před líznutím a před přeskočením tahu Vězením), vzor Vendety.
+- **Hlídač „vagon nikdy do ruky"** je `_gtrNormalize` v `beforeBroadcast` (zaloguje chybu
+  a vagon vyloží); doplňování vlaku je synchronní přes háček `Deck._onRailcar`.
+
 ---
 
 ## 9. Co plán vědomě nedělá
@@ -1112,6 +1145,8 @@ a push, a po renderu prosba o ověření v prohlížeči.
 
 ### Uživatel
 
+- **Osobní vůz: „od libovolného hráče", tedy i od sebe** (2026-12-22, pro V3): platí
+  český art, hráč si smí vzít i vlastní kartu ve hře (§4).
 - **Stanice se v kódu jmenují svými vlastními jmény, ne cenou** (2026-12-22): klíč
   i soubor artu je jméno stanice (`boom_town` …, §2.1), cena je pole `cost`.
 - **Assety leží ve složkách, které zvolil uživatel** (§11): hrací karty
@@ -1150,10 +1185,9 @@ Babbit, Jimmy Texas, Manuelita, Sancho, Sgt. Blaze, Shade O'Connor, Zippy Roy).
 **Volitelně:** značka rozšíření `assets/card_marks/velka_vlakova_loupez.webp` (malá
 lokomotiva v pravém horním rohu hracích karet).
 
-**Stav dodávky (V0, 2026-12-22):** hotové všechny hrací karty, značka, lokomotiva (obě
-strany), 8 portrétů a 14 vagonů. **Chybí** vagony `jidelni_vuz`, `postovni_vuz`,
-všech 13 stanic a oba ruby (vagon,
-stanice). Co chybí, má v `cards.vlakova_loupez.json` `art: null` a peče se jako štítek
+**Stav dodávky (V1, 2026-12-22):** hotové všechny hrací karty, značka, lokomotiva (obě
+strany), 8 portrétů, všech 16 vagonů (Poštovní vůz leží jako `postovni_vagon`) a stanice
+`oathman`, `santa_fe`. **Chybí** 11 stanic a oba ruby (vagon, stanice). Co chybí, má v `cards.vlakova_loupez.json` `art: null` a peče se jako štítek
 (`buildGtrTextures`, view/train.js); po dodání souboru se jen doplní `art`. PNG se
 převádí `node tools/webp.js --quality=70 --replace`.
 

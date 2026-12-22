@@ -72,7 +72,7 @@ const CHECK_LABEL = {
     DYNAMITE: 'Dynamit', JAIL: 'Vězení', VENDETTA: 'Vendeta', TEREN_KILL: 'Teren Kill',
     RATTLESNAKE: 'Chřestýš', AD_BOMB: 'Bomba', COLORADO: 'Colorado Bill',
     AD_JULIE: 'Julie Cutter', DON_BELL: 'Don Bell', BARREL: 'Barel',
-    JOURDONNAIS: 'Jourdonnais',
+    JOURDONNAIS: 'Jourdonnais', GTR_DINING: 'Jídelní vůz',
 };
 
 // Zlatá horečka – `gear.act` bez vlastní karty.
@@ -296,11 +296,23 @@ const CHRONICLE_TYPES = {
     // Velká vlaková loupež (logic/trainRobbery.js): vlak je celý veřejný – trať, poloha
     // lokomotivy i vagony leží lícem nahoru. Pořadí balíčků (vagony, stanice) se do
     // události nikdy nepíše.
-    gtr: (e) => {
+    gtr: (e, c) => {
         const loco = e.loco === 'IRONHORSE' ? 'Ironhorse' : e.loco === 'LELAND' ? 'Leland' : null;
+        // Braní vagonu (V1): kdo, který vagon, za kterou stanici a čím zaplatil. Platba je
+        // veřejná (karta jde lícem do odhozu, Tombrock bere život).
+        if (e.act === 'take') {
+            return {
+                kind: 'play', actor: _pid(c, e.wi, e.who),
+                target: e.ti != null ? _pid(c, e.ti, e.to) : null,
+                card: e.card || 'Vagon',
+                note: joinNote(e.station ? `stanice ${e.station}` : null,
+                               (e.paid && e.paid.length) ? `zaplatil: ${e.paid.join(', ')}` : null,
+                               e.advance ? 'posun zdarma' : null),
+            };
+        }
         let note = null;
         if (e.act === 'setup') note = joinNote(`lokomotiva ${loco}`, e.cut ? `sejmuto: ${e.cut}` : null);
-        else if (e.act === 'advance') note = `stanice ${e.from} → ${e.to}`;
+        else if (e.act === 'advance') note = joinNote(`stanice ${e.from} → ${e.to}`, e.cause === 'free' ? 'posun zdarma' : null);
         else if (e.act === 'eotl') note = `konečná (${loco})`;
         else if (e.act === 'restart') note = `nová trať, lokomotiva ${loco}`;
         else return null;

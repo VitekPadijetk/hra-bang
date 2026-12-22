@@ -330,7 +330,14 @@ class Deck {
     // Na balíček vagonů se sahá jen těmito třemi metodami. Vrch = konec pole (jako
     // `cards`), takže „pod balíček" = na začátek.
     drawRailcar() { return this.railcars.length ? this.railcars.pop() : null; }
-    railcarToBottom(card) { if (card) this.railcars.unshift(card); }
+    // Vrácený vagon může hned doplnit vlak, který měl méně než 3 vagony (R6). Hák
+    // `_onRailcar` připojí GameState (`_gtrAttachDeck`, logic/trainRobbery.js) jako
+    // NEVÝČTOVÉ pole – do stavu (JSON) se nedostane.
+    railcarToBottom(card) {
+        if (!card) return;
+        this.railcars.unshift(card);
+        if (typeof this._onRailcar === 'function') this._onRailcar(card);
+    }
     // Konečná: vagony z vlaku se zamíchají zpátky do balíčku vagonů.
     reshuffleRailcars(cards = []) {
         cards.forEach(c => { if (c) this.railcars.push(c); });

@@ -139,7 +139,8 @@ const CombatMixin = {
         } else {
             if (vultures.length === 1) {
                 const vulture = this.players[vultures[0]];
-                vulture.hand.push(...deadPlayer.hand, ...deadPlayer.board, ...deadWeapon);
+                // Velká vlaková loupež: vagony mrtvého jde Sam vyložit před sebe (_gtrTake).
+                [...deadPlayer.hand, ...deadPlayer.board, ...deadWeapon].forEach(c => this._gtrTake(vulture, c));
                 this.checkSuzyLafayette(vulture);
             } else {
                 this.deck.discard(...deadPlayer.hand, ...deadPlayer.board, ...deadWeapon);

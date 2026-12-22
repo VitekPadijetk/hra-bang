@@ -371,7 +371,8 @@ const HighNoonMixin = {
                         hand: g.hand.map(c => ({ id: c.id })),
                     };
                 }
-                vulture.hand.push(...g.hand, ...g.board, ...weapon);
+                // Velká vlaková loupež: vagony jde Sam vyložit před sebe (_gtrTake).
+                [...g.hand, ...g.board, ...weapon].forEach(c => this._gtrTake(vulture, c));
                 this.checkSuzyLafayette(vulture);
             } else if (leftCount > 0) {
                 // Odhoz je vidět: klient přehraje stejnou animaci jako u šerifovy ztráty

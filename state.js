@@ -195,6 +195,13 @@ const App = {
     // Zavírá se sama, jakmile fáze opustí PLAY – jinak by okno spolklo klik ve chvíli,
     // kdy hráč musí něco rozhodnout (výběr cíle, obrana, lízání).
     gearShop: false,
+    // Velká vlaková loupež: otevřené okno „Vlak" (renderGtrTrainOverlay, view/train.js) –
+    // rozpracované braní vagonu { carIdx, advance, pay: [cardId…], placeOn }, nebo null.
+    // Otevírá se klikem na pás vlaku; zavírá se jako obchod, jakmile fáze opustí PLAY.
+    gtrTrain: null,
+    // Jízda vlaku a let vagonu (playGtrAdvance / playGtrTake): dočasné sprity vlaku drží
+    // vlak na nové poloze, dokud nedorazí stav (pás vlak mezitím nekreslí).
+    gtrRide: null,
     // ID karet právě odlétajících z RUKY vlastníka (hraná/odhazovaná karta, panika/CB).
     // Server ji může dočasně vrátit do ruky a znovu rozeslat (aby zůstala vidět, než ji
     // zvedne animace) → room_update by ji jinak vrátil zpět doprostřed letu a přepočítal

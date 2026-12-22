@@ -1635,6 +1635,27 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
         });
     });
 
+    // Velká vlaková loupež – braní vagonu (plán §2.8): jedna atomická akce s platbou,
+    // posunem zdarma a cílem vyložení (Plošinový vůz / Vagon duchů „na kohokoli").
+    // Animace (jízda, platba, let vagonu) pošle hák flushGtrAnim před stavem.
+    on('gtr_take', (d) => {
+        withRoom((room, p, gs) => {
+            const idx = gs.currentPlayerIndex;
+            const carIdx = d && Number.isInteger(d.carIdx) ? d.carIdx : -1;
+            const car = gs.gtrTrain?.cars?.[carIdx] || null;
+            const placeOn = d && Number.isInteger(d.placeOn) ? d.placeOn : null;
+            const ok = gs.takeRailcar(idx, { carIdx, advance: !!(d && d.advance),
+                                             pay: d && Array.isArray(d.pay) ? d.pay : [],
+                                             placeOn: placeOn ?? undefined });
+            // Ledger chování: Plošinový vůz na X = nepřátelské, Vagon duchů na X = přátelské.
+            if (ok && car && placeOn != null && placeOn !== idx) {
+                const kind = car.effect === 'GTR_LUMBER' ? 'hostile' : car.effect === 'GTR_GHOST_CAR' ? 'support' : null;
+                if (kind) ctx.recordBehavior?.(room, { actorIdx: idx, targetIdx: placeOn, kind });
+            }
+            broadcastRoom(room);
+        });
+    });
+
     // Bedna: obránce zaplatí 2 žetony z Bedny a výstřel ruší jako Vedle! (v RESPOND
     // i ještě před snímáním na Barel). Vyčerpaná Bedna odletí do odhozu.
     on('ad_crate', () => {

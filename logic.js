@@ -84,12 +84,11 @@ if (typeof TRAIN_CHARACTERS === 'undefined' && typeof require === 'function') {
     globalThis.GTR_READY = __ent.GTR_READY;
 }
 if (typeof gtrOn === 'undefined' && typeof require === 'function') {
+    // Celé zrcadlo (platba, braní, ochranné vagony…) – v prohlížeči jsou to globály
+    // z <script src="core/trainRobbery.js">, tady je vystaví shim.
     const __gtr = require('./core/trainRobbery.js');
-    globalThis.gtrOn = __gtr.gtrOn;
-    globalThis.gtrReadyCards = __gtr.gtrReadyCards;
-    globalThis.gtrLocoSideFor = __gtr.gtrLocoSideFor;
-    globalThis.gtrOtherSide = __gtr.gtrOtherSide;
-    globalThis.GTR_TRAIN_CARS = __gtr.GTR_TRAIN_CARS;
+    Object.keys(__gtr).forEach(k => { if (typeof globalThis[k] === 'undefined') globalThis[k] = __gtr[k]; });
+    if (typeof isGtrRailcar === 'undefined') globalThis.isGtrRailcar = require('./core/cardRules.js').isGtrRailcar;
 }
 // Ozbrojení a nebezpeční: postavy rozšíření a zrcadlo core/armed.js (žetony nabití).
 if (typeof ARMED_CHARACTERS === 'undefined' && typeof require === 'function') {

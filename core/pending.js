@@ -185,6 +185,18 @@ function describePendingCheck(state, viewerIdx) {
                 detail: '♥ = hraješ ještě jeden tah, jinak tah končí',
             };
         }
+        // Velká vlaková loupež – Jídelní vůz: sejmutí na začátku tahu (bez karty v indexu).
+        if (pcd.reason === 'GTR_DINING') {
+            return {
+                forMe: pcd.playerIdx === viewerIdx,
+                kind: 'GTR_DINING',
+                playerIdx: pcd.playerIdx,
+                waitingName: nameOf(pcd.playerIdx),
+                short: 'Jídelní vůz',
+                title: '🍽️ Jídelní vůz – lízni si kontrolní kartu',
+                detail: '♥ = získáváš 1 život',
+            };
+        }
         // Zlatá horečka – Don Bell: sejmutí na KONCI tahu, stejně jako Vendeta.
         if (pcd.reason === 'DON_BELL') {
             return {

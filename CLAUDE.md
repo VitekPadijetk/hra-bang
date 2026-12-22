@@ -68,7 +68,7 @@ přečti si tam jeho řádek.
 | `logic/shadow.js` | Varianta Stínoví pistolníci. |
 | `logic/valley.js` | Údolí stínů. Viz [udoli-stinu.md](docs/pravidla/udoli-stinu.md). |
 | `logic/armed.js` | Ozbrojení a nebezpeční: žetony nabití, Nebezpečné karty, postavy. Viz [ozbrojeni.md](docs/pravidla/ozbrojeni.md). |
-| `logic/trainRobbery.js` | Velká vlaková loupež (rozpracované, fáze V0): stanice, vlak, posun na začátku šerifova tahu, konečná. Plán [vlakova-loupez-plan.md](docs/vlakova-loupez-plan.md). |
+| `logic/trainRobbery.js` | Velká vlaková loupež (rozpracované, fáze V1): stanice, vlak, posun na začátku šerifova tahu, konečná, braní vagonů (`takeRailcar`, platba, `_gtrTake` = vagon nikdy do ruky), Jídelní vůz. Plán [vlakova-loupez-plan.md](docs/vlakova-loupez-plan.md). |
 | `server.js` | Socket.IO bootstrap; logika v `server/*`. |
 | `server/rooms.js` | Místnosti, `broadcastRoom`, **`redactState`**, `closeRoom`/`roomAlive` (nikdy holé `rooms.delete`), `leaveSpectate`, `swapRoomSeats`, `emitChat`. |
 | `server/intro.js` | Serverová intro sekvence (timeouty). |
@@ -96,7 +96,7 @@ přečti si tam jeho řádek.
 | `view/screens.js` | Konec hry, výběr postav, překryvná okna (vlastní hloubka!). |
 | `view/menuDom.js` + `menu.css` | Nové HTML menu ([docs/menu-ui-plan.md](docs/menu-ui-plan.md)); `view/menu.js` = staré Phaser menu. |
 | `view/gameMenu.js` | Herní menu ☰ a pauza. |
-| `view/train.js` | Velká vlaková loupež: textury vlaku a pás vlaku na stole (mobil: jízdní řád). |
+| `view/train.js` | Velká vlaková loupež: textury vlaku, pás vlaku na stole (mobil: jízdní řád), okno „Vlak“ (braní vagonu) a animace jízdy/braní. |
 | `chat.js` / `chronicle.js` | Chat a Kronika – DOM panely zprava, vzájemně se vylučují. |
 
 ### Čisté helpery (`core/`) — izomorfní, testované, bez Phaseru/DOM
