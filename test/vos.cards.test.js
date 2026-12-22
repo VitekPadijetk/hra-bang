@@ -211,7 +211,7 @@ test('Chřestýš: ♠ na začátku tahu = klikaný zásah bez útočníka, kart
     assert.equal(g.currentCheck.reason, 'RATTLESNAKE');
     g.resolveCheck();
     assert.equal(g.phase, 'DYNAMITE_DAMAGE');
-    assert.deepEqual(g.pendingDynamiteDamage, { playerIdx: 1, hitsLeft: 1, source: 'RATTLESNAKE' });
+    assert.deepEqual(g.pendingDynamiteDamage, { playerIdx: 1, hitsLeft: 1, source: 'RATTLESNAKE', resume: 'CHECKS' });
     assert.equal(waitingStatus(g).text, 'Chřestýš – ztrácí život');
     g.takeDynamiteHit(1);
     assert.equal(g.players[1].health, 3);

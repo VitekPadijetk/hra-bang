@@ -371,7 +371,7 @@ const ValleyMixin = {
 
     // Smí se teď odpálit další výstřel? Jen v klidu – stejná dohoda jako u odložené pokuty
     // Roubíku: nic neběží, na nic se nečeká a nikdo si na dobrání fronty nenaplánoval
-    // pokračování (viz „Rodina resume příznaků" v CLAUDE.md).
+    // pokračování (viz „Pokračování po frontě" v CLAUDE.md).
     _vosShotCalm() {
         if (!this._vosShots || !this._vosShots.length) return false;
         return this._vosQuiet();

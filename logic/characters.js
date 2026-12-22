@@ -11,14 +11,27 @@ const QUEUED_DRAW_LABEL = {
     YTO_DRAW: 'Madam Yto',
     UHYB_DRAW: 'Úhyb',
 };
-// Druhy pokračování po frontě → příznak, který ho drží (přechodně, než je nahradí slot).
-const AFTER_QUEUE_FLAG = {
-    NEXT_TURN:  '_nextTurnAfterQueue',
-    BEGIN_TURN: '_resumeBeginTurnAfterQueue',
-    GRINNER:    '_advanceGrinnerAfterQueue',
-    ROULETTE:   '_advanceRouletteAfterQueue',
-    GAG:        '_gagResumeAfterQueue',
-    CHECKS:     '_startChecksAfterQueue',
+// POKRAČOVÁNÍ PO FRONTĚ: kam se hra vrátí, až se dobere fronta odložených akcí. Drží ho
+// jeden slot `_afterQueue` (null = nic, pak `_resumeAfterSpecial` obnoví přerušenou fázi).
+// `rank` = priorita, kdyby se dvě pokračování srazila (nikdy se to nestalo – viz
+// `_continueAfterQueue`); `method` = čím se pokračuje. Pojem viz GLOSSARY.md.
+const AFTER_QUEUE = {
+    // Fronta po smrti (dynamit, Herb Hunter, Vulture Sam, odchod ducha…) je dobraná →
+    // teprve teď posuň tah.
+    NEXT_TURN:  { rank: 0, method: 'nextTurn' },
+    // Start tahu přerušilo něco, co přidalo do fronty líznutí (Pravé poledne, Pokrevní
+    // bratři, Daltonové, Mrtvý muž, Ruská ruleta, zásah Fistfulu) → dokonči start tahu.
+    BEGIN_TURN: { rank: 1, method: '_resumeBeginTurn' },
+    // Youl Grinner: dávající si prázdnou rukou vysloužil líznutí (Suzy) → další v kolečku.
+    GRINNER:    { rank: 2, method: '_advanceGrinner' },
+    // Ruská ruleta: odhoz probudil Suzy / Molly Stark → další hráč v kolečku (Suzy do něj
+    // nastupuje zase s kartou v ruce).
+    ROULETTE:   { rank: 3, method: '_continueRoulette' },
+    // Roubík: zásah za promluvení přidal líznutí (Bart Cassidy) → zpět do přerušené fáze.
+    GAG:        { rank: 4, method: '_gagResume' },
+    // Výbuch dynamitu: Bartova líznutí za ztracené životy jsou dobraná → kontrola Vězení
+    // a fáze lízání.
+    CHECKS:     { rank: 5, method: 'handleStartOfTurnChecks' },
 };
 const CharactersMixin = {
     checkSuzyLafayette(player) {
@@ -161,7 +174,7 @@ const CharactersMixin = {
         // Divoký západ – John Pain: sejmutá karta se mu do ruky přesune teprve tady,
         // tedy až doběhl efekt, kvůli kterému se snímalo (poznámka na kartě). Je to
         // zároveň jediné místo, kde se to smí stát: kdo se rozhoduje podle DÉLKY fronty
-        // (viz „Rodina resume příznaků" v CLAUDE.md), musí po pročištění dostat frontu,
+        // (viz „Pokračování po frontě" v CLAUDE.md), musí po pročištění dostat frontu,
         // ve které je jen to, co _processSpecialQueue opravdu rozeběhne.
         this._drainJohnPain();
         for (let i = this.specialActionQueue.length - 1; i >= 0; i--) {
@@ -389,22 +402,35 @@ const CharactersMixin = {
     },
 
     // ── Pokračování po frontě ─────────────────────────────────────────────────
-    // Kam se hra vrátí, až se dobere fronta odložených akcí (viz _resumeAfterSpecial
-    // a GLOSSARY.md). Nastavuje se, ptá se a ruší JEN přes tyhle tři metody.
+    // Slot `_afterQueue` se nastavuje, ptá se a ruší JEN přes tyhle metody.
     _continueAfterQueue(kind) {
-        const flag = AFTER_QUEUE_FLAG[kind];
-        if (!flag) { console.error(`_continueAfterQueue: neznámé pokračování '${kind}'`); return; }
-        this[flag] = true;
+        if (!AFTER_QUEUE[kind]) { console.error(`_continueAfterQueue: neznámé pokračování '${kind}'`); return; }
+        const cur = this._afterQueue;
+        if (cur && cur !== kind) {
+            // Dvě pokračování naráz se nikdy nesešla (zátěž botů hlídá `_afterQueueClash`).
+            // Kdyby přece: výjimka by shodila celý server, takže vyhraje důležitější
+            // a srážka se zapíše.
+            this._afterQueueClash = (this._afterQueueClash || 0) + 1;
+            console.error(`pokračování po frontě: srážka ${cur} × ${kind}`);
+            if (AFTER_QUEUE[kind].rank >= AFTER_QUEUE[cur].rank) return;
+        }
+        this._afterQueue = kind;
     },
 
     // Čeká něco na dobrání fronty? (Pak se do hry nesmí vkládat nic dalšího.)
     _afterQueuePending() {
-        return Object.values(AFTER_QUEUE_FLAG).some(f => this[f]);
+        return !!this._afterQueue;
     },
 
-    // Zruší naplánované pokračování daných druhů (Teren Kill: hráč na tahu je vyřazený).
+    // Zruší naplánované pokračování, je-li některého z daných druhů (Teren Kill: hráč na
+    // tahu je vyřazený, start tahu se mu nedotáčí).
     _cancelAfterQueue(...kinds) {
-        for (const k of kinds) if (AFTER_QUEUE_FLAG[k]) this[AFTER_QUEUE_FLAG[k]] = false;
+        if (kinds.includes(this._afterQueue)) this._afterQueue = null;
+    },
+
+    // Pokračuj daným druhem hned (bez čekání na frontu) – klikané zásahy (logic/combat.js).
+    _runAfterQueue(kind) {
+        this[AFTER_QUEUE[kind].method]();
     },
 
     _resumeAfterSpecial() {
@@ -413,44 +439,12 @@ const CharactersMixin = {
         // zůstala viset ve fázi právě dokončené schopnosti (UHYB_DRAW) bez obnovení fáze.
         if (this._processSpecialQueue()) {
             return;
-        } else if (this._nextTurnAfterQueue) {
-            // Fronta po smrti na dynamit (Herb Hunter apod.) je dobraná → teprve teď posuň tah.
-            this._nextTurnAfterQueue = false;
+        } else if (this._afterQueue) {
+            // Fronta je dobraná → pokračuj tam, kam si to volající naplánoval (AFTER_QUEUE).
+            const kind = this._afterQueue;
+            this._afterQueue = null;
             this.interruptedPhase = null;
-            if (!this.winner) this.nextTurn();
-        } else if (this._resumeBeginTurnAfterQueue) {
-            // High Noon – ztráta života od Pravého poledne (a stejně tak darovaný život
-            // od Pokrevních bratrů) mohla do fronty přidat líznutí (Bart Cassidy).
-            // Až doběhne, dokonči start tahu (kontroly Dynamit/Vězení).
-            this._resumeBeginTurnAfterQueue = false;
-            this.interruptedPhase = null;
-            if (!this.winner) this._resumeBeginTurn();
-        } else if (this._advanceGrinnerAfterQueue) {
-            // Divoký západ – Youl Grinner: dávající si mohl prázdnou rukou vysloužit
-            // líznutí (Suzy Lafayette). Až doběhne, jde na řadu další v kolečku.
-            this._advanceGrinnerAfterQueue = false;
-            this.interruptedPhase = null;
-            if (!this.winner) this._advanceGrinner();
-        } else if (this._advanceRouletteAfterQueue) {
-            // Fistful – Ruská ruleta: odhod mohl do fronty přidat líznutí (Suzy Lafayette
-            // s prázdnou rukou, Molly Stark za odhozenou kartu). Až doběhne, jde na řadu
-            // další hráč v kolečku – Suzy do něj tak nastupuje zase s kartou v ruce.
-            this._advanceRouletteAfterQueue = false;
-            this.interruptedPhase = null;
-            if (!this.winner) this._continueRoulette();
-        } else if (this._gagResumeAfterQueue) {
-            // Divoký západ – Roubík: pokuta přerušila rozehranou fázi a její zásah do
-            // fronty ještě přidal líznutí (Bart Cassidy). Až doběhne, vrať se tam,
-            // odkud pokuta přerušila.
-            this._gagResumeAfterQueue = false;
-            this.interruptedPhase = null;
-            if (!this.winner) this._gagResume();
-        } else if (this._startChecksAfterQueue) {
-            // Výbuch dynamitu: Bartova líznutí za ztracené životy jsou dobraná → teprve
-            // teď kontrola Vězení a fáze lízání (viz takeDynamiteHit).
-            this._startChecksAfterQueue = false;
-            this.interruptedPhase = null;
-            if (!this.winner) this.handleStartOfTurnChecks();
+            if (!this.winner) this._runAfterQueue(kind);
         } else {
             this.phase = this.interruptedPhase || "PLAY";
             this.interruptedPhase = null;

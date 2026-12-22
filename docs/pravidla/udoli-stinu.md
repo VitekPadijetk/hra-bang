@@ -79,7 +79,7 @@ do fronty `LEMONADE_OFFER` → fáze `LEMONADE_OFFER`/`pendingLemonade`, akce
 
 **`_vosShots`** (R6, logic/valley.js – vzor Roubík): výstřel bez karty a mimo pořadí se
 zapíše (`_vosQueueShot`) a odpálí (`_drainVosShots`) až v KLIDU (`_vosShotCalm`: fáze PLAY,
-prázdná fronta odložených akcí, nic rozdělaného, žádný resume příznak). Odpaluje se
+prázdná fronta odložených akcí, nic rozdělaného, žádné pokračování po frontě). Odpaluje se
 v `_processSpecialQueue` (za Roubíkem), v `_resumeAfterSpecial`, pojistkou v `tryEndTurn`
 a v háku `beforeBroadcast` (server/anim.js); `nextTurn` zbytek zahodí. **Ocas fáze lízání
 frontu podrží (`_vosHolding`)** – Želízka a Ranč se ptají „je fáze PLAY?" a rozeběhlý

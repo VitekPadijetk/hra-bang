@@ -145,7 +145,7 @@ test('Opětovná palba: výstřel zpět zabije střelce na tahu → tah končí,
     assert.equal(g.phase, 'DRAW');
     assert.equal(g.drawPhaseState.playerIdx, 1);
     assert.equal(g.drawPhaseState.cardsNeeded, 3);
-    assert.equal(g._nextTurnAfterQueue, true, 'po odměně se tah posune');
+    assert.equal(g._afterQueue, 'NEXT_TURN', 'po odměně se tah posune');
 });
 
 test('Opětovná palba: smrt střelce na tahu bez odměny → tah se ukončí (autoEndTurn)', () => {

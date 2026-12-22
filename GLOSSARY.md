@@ -26,3 +26,8 @@ na stole.
 
 **Fronta odložených akcí** – `specialActionQueue`; schopnosti a líznutí, která musí
 počkat, až doběhne efekt zahrané karty (viz CLAUDE.md, „nejdřív doběhne efekt").
+
+**Pokračování po frontě** – kam se hra vrátí, až se dobere fronta odložených akcí
+(`_afterQueue`: `NEXT_TURN`, `BEGIN_TURN`, `CHECKS`…; tabulka `AFTER_QUEUE` v
+logic/characters.js). Nejvýš jedno naráz. Bez něj `_resumeAfterSpecial` obnoví
+přerušenou fázi (`interruptedPhase`).

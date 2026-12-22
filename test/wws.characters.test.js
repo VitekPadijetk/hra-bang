@@ -645,7 +645,7 @@ test('Teren Kill × Pravé poledne: pik nechá tah posunout serveru (_autoEndTur
     assert.equal(g.players[1].health, 0);
     assert.equal(g._autoEndTurnPending, true);
     // Start tahu se mrtvému nedotáčí – pokračování naplánované na frontu se zahodilo.
-    assert.equal(g._resumeBeginTurnAfterQueue, false);
+    assert.notEqual(g._afterQueue, 'BEGIN_TURN');
     assert.equal(g.currentPlayerIndex, 1, 'tah posune až server');
 });
 

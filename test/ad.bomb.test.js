@@ -138,7 +138,7 @@ test('Bomba ♣♠: odhodí 2 ⛁; když dojdou, vybuchne za 2 klikané životy 
     assert.equal(g.deck.discardTop(), bomb);
     assert.equal(g.lastAnimEvent.type, 'dynamite_explode');
     assert.equal(g.phase, 'DYNAMITE_DAMAGE');
-    assert.deepEqual(g.pendingDynamiteDamage, { playerIdx: 1, hitsLeft: 2, source: 'AD_BOMB' });
+    assert.deepEqual(g.pendingDynamiteDamage, { playerIdx: 1, hitsLeft: 2, source: 'AD_BOMB', resume: 'CHECKS' });
     assert.equal(waitingStatus(g).text, 'výbuch Bomby – ztrácí 2 životy');
     g.takeDynamiteHit(1);
     g.takeDynamiteHit(1);

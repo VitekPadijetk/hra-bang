@@ -77,7 +77,7 @@ Tři karty, které sahají do startu tahu. Krokovač `_runBeginTurn`
 dřív, než cokoli z nové dvojice začne působit. Skončila-li právě Kocovina, dostane Suzy
 Lafayette schopnost zpátky s prázdnou rukou a **líže si hned** – do Daltonů (krok 3) i do
 Ruské rulety (krok 4) tak nastupuje s kartou. Líznutí jde frontou odložených akcí, takže
-se krokovač pozastaví a dojede přes `_resumeBeginTurnAfterQueue`.
+se krokovač pozastaví a dojede přes `_continueAfterQueue('BEGIN_TURN')`.
 
 **Pokrevní bratři jsou poslední, ale pořád PŘED kontrolami na Dynamit/Vězení** – „na
 začátku svého tahu, před lízáním", a sejmutí na Dynamit i Vězení už k fázi lízání patří.
@@ -102,7 +102,7 @@ tah vezme.
   `_ghost`**: s Městem duchů (High Noon) se první vyřazený vrací doopravdy, ostatní jako
   duchové.
 - **Dvě karty si líže ručně** přes existující frontu `KILL_REWARD` (klik na balíček);
-  start tahu se dotočí až po ní (`_resumeBeginTurnAfterQueue`). Navazující (vlastní) fáze
+  start tahu se dotočí až po ní (`_continueAfterQueue('BEGIN_TURN')`). Navazující (vlastní) fáze
   lízání patří TÉMUŽ hráči a začíná zase od nuly – rozliší je `drawId`, viz
   `core/drawCounter.js`.
 - **Návrat se animuje posunem po kartě životů** (0 → 2). Posun postavy (`runHealthSlide`
@@ -130,7 +130,7 @@ Karta leží vespod balíčku, takže přijde poslední a platí do konce hry.
   `_advanceAfterLastLifeSave` (Pivo/Sid) a větev BARREL v `_applyCheckResult`. **Musí se
   měnit spolu**; kterékoli zapomenuté místo znamená tah, který zůstane viset ve fázi PLAY
   se zbylými zásahy ve vzduchu. Fronta odložených akcí (Bart Cassidy, Suzy, Úhyb) má
-  přednost a dojede přes `_resumeBeginTurnAfterQueue`.
+  přednost a dojede přes `_continueAfterQueue('BEGIN_TURN')`.
 - **Smrt uprostřed série** zbytek zásahů zahodí a `_fistfulHits` sám posune tah
   (`nextTurn()`). `_autoEndTurnPending` použít nejde: `handlePlayerDeath` ho nastavuje jen
   ve fázi PLAY/DRAW, kdežto zásah dopadl v RESPOND (stejný důvod má `takeDynamiteHit`).
@@ -152,7 +152,7 @@ Nesmí se tím zabít."
   něj svítí/vybírají, takže se s pravidly nemůžou rozejít.
 - Ztráta jde přes `handleDamage(idx, null)` → **Bart Cassidy si lízne, El Gringo nekrade**.
   Když se tím naplní fronta, start tahu se dotočí až po ní – příznak
-  **`_resumeBeginTurnAfterQueue`** v `_resumeAfterSpecial` ([logic/characters.js](logic/characters.js)).
+  **`_continueAfterQueue('BEGIN_TURN')`** v `_resumeAfterSpecial` ([logic/characters.js](logic/characters.js)).
 - **UI:** cíl se vybírá klikem na postavu soupeře (vlastní blok v `addCharInteraction`,
   vzor „odhoď další kartu"), odmítnutí je tlačítko v místě „Ukončit tah"; slot schopností
   proto v téhle fázi nedostane Sid Ketchum (stejně jako u Peyote/Ranče).
@@ -325,7 +325,7 @@ nemůže, ztrácí 2 životy a efekt končí."
   (Úhyb ani Bible nelížou), zato schopnosti vázané na odhoz z ruky platí: **Suzy
   Lafayette** si za prázdnou ruku lízne a **Molly Stark** za odhozenou kartu mimo svůj
   tah taky (proto ne u zelené karty ze stolu). Obojí je klikací líznutí ve frontě
-  odložených akcí – kolečko se posune až po ní (`_advanceRouletteAfterQueue`).
+  odložených akcí – kolečko se posune až po ní (`_continueAfterQueue('ROULETTE')`).
 
 ## Vendeta (Fistful): sejmutí na konci tahu, při ♥ tah navíc
 

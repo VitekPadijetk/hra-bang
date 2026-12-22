@@ -281,28 +281,27 @@ const CombatMixin = {
     },
 
     // ── DYNAMIT: hráč klikne na životy (1 hit z 3) ────────────────────────────
-    // Kam se pokračuje, až jsou klikané zásahy dobrané. Dynamit vybuchl uprostřed kontrol
-    // na začátku tahu → následuje kontrola Vězení a fáze lízání. Ruská ruleta (Fistful)
-    // naopak přišla z krokovače startu tahu (krok 3), takže se musí vrátit do NĚJ – a
-    // navíc může vyřadit kohokoli u stolu, ne jen hráče na tahu.
-    // `afterQueue: true` = totéž, ale až se dobere fronta odložených akcí.
+    // Kam se pokračuje, až jsou klikané zásahy dobrané (`pendingDynamiteDamage.resume`).
+    // Mluví stejným slovníkem jako pokračování po frontě (AFTER_QUEUE, logic/characters.js):
+    //   CHECKS     – dynamit/Chřestýš/Bomba vybuchly uprostřed kontrol na začátku tahu →
+    //                kontrola Vězení a fáze lízání.
+    //   BEGIN_TURN – Ruská ruleta (Fistful) přišla z krokovače startu tahu (krok 3), takže
+    //                se vrací do NĚJ – jen dokud hráč na tahu žije (ruleta může vyřadit
+    //                kohokoli u stolu), jinak CHECKS.
+    //   NEXT_TURN  – Madam Zuzana (Divoký západ): penalizace přišla z KONCE tahu, vrací se
+    //                do něj – rovnou na Vendetu, která je hned za ní.
+    //   GAG        – Roubík: pokuta PŘERUŠILA rozehranou fázi, vrací se přesně do ní
+    //                (`_gagResume`) a rovnou zkusí nasadit další pokutu.
+    // Navíc dva návraty, které patří jen klikaným zásahům:
+    //   RESPOND_TAIL – Dvojitá rána (Údolí stínů): zásahy patří obraně proti BANG!u, takže
+    //                se dohrává její konec (fronta, další výstřel) – frontu bere sám.
+    //   QUEUE      – Bomba (Ozbrojení) vybuchla uprostřed tahu z fronty odložených akcí ve
+    //                fázi PLAY, takže se tam vrací.
+    // `afterQueue: true` = až se dobere fronta odložených akcí (`_continueAfterQueue`).
     _afterDamageClicks(resume, afterQueue) {
-        const toBeginTurn = resume === 'BEGIN_TURN' && isInPlay(this.getCurrentPlayer());
-        // Divoký západ – Madam Zuzana: penalizace přišla z KONCE tahu (nextTurn), takže
-        // se do něj vrací – rovnou na Vendetu, která je hned za ní.
-        const toNextTurn = resume === 'NEXT_TURN';
-        // Divoký západ – Roubík: pokuta za promluvení PŘERUŠILA rozehranou fázi, takže
-        // se vrací přesně do ní (`_gagResume`, logic/wildWest.js) – a rovnou zkusí
-        // nasadit další pokutu, když jich čeká víc.
-        const toGag = resume === 'GAG';
-        // Údolí stínů – Dvojitá rána: zásahy patří obraně proti BANG!u, takže se po nich
-        // dohrává její konec (fronta odložených akcí, další výstřel). Ten frontu bere sám,
-        // proto je jedno, jestli se na ni čekat mělo.
         if (resume === 'RESPOND_TAIL') { this._vosAimTail(); return; }
-        // Ozbrojení a nebezpeční – Bomba vybuchla uprostřed tahu (Rez, Frankie Canton):
-        // zásahy přišly z fronty odložených akcí ve fázi PLAY, takže se tam vrací. Fáze
-        // se obnoví hned (ne přes interruptedPhase – tu mohlo přepsat líznutí Barta
-        // Cassidyho mezi zásahy na DYNAMITE_DAMAGE); s `afterQueue` frontu dobere volající.
+        // Bomba: fáze se obnoví hned (ne přes interruptedPhase – tu mohlo přepsat líznutí
+        // Barta Cassidyho mezi zásahy na DYNAMITE_DAMAGE); s `afterQueue` frontu dobere volající.
         if (resume === 'QUEUE') {
             const back = this.interruptedPhase && this.interruptedPhase !== 'DYNAMITE_DAMAGE'
                 ? this.interruptedPhase : 'PLAY';
@@ -311,17 +310,9 @@ const CombatMixin = {
             if (!afterQueue) this._resumeAfterSpecial();
             return;
         }
-        if (afterQueue) {
-            if (toBeginTurn) this._continueAfterQueue('BEGIN_TURN');
-            else if (toNextTurn) this._continueAfterQueue('NEXT_TURN');
-            else if (toGag) this._continueAfterQueue('GAG');
-            else this._continueAfterQueue('CHECKS');
-            return;
-        }
-        if (toBeginTurn) this._resumeBeginTurn();
-        else if (toNextTurn) this.nextTurn();
-        else if (toGag) this._gagResume();
-        else this.handleStartOfTurnChecks();
+        const kind = (resume === 'BEGIN_TURN' && !isInPlay(this.getCurrentPlayer())) ? 'CHECKS' : (resume || 'CHECKS');
+        if (afterQueue) { this._continueAfterQueue(kind); return; }
+        this._runAfterQueue(kind);
     },
 
     takeDynamiteHit(playerIdx) {
@@ -356,7 +347,7 @@ const CombatMixin = {
             // Smrt na dynamit může do fronty přidat odložené akce (Herb Hunter: lízni 2 za
             // vyřazení). Ty se MUSÍ dobrat DŘÍV, než se posune tah – jinak by začal hrát další
             // hráč (a líznul si na svůj dynamit) s Herbovou odměnou pořád ve frontě a hra by
-            // uvázla. Tah proto posuneme až po vyprázdnění fronty (viz _nextTurnAfterQueue).
+            // uvázla. Tah proto posuneme až po vyprázdnění fronty (viz _continueAfterQueue('NEXT_TURN')).
             // Frontu je nutné nejdřív pročistit: _pruneSuzyQueue z ní vyhodí líznutí, které
             // už neplatí (Suzy Lafayette mezitím karty dostala / je mimo hru). Bez toho by
             // `length > 0` prošlo, _processSpecialQueue by nic nerozeběhlo a hra by uvázla

@@ -254,7 +254,7 @@ const ChecksMixin = {
                     return;
                 }
                 // Hráč musí 3× kliknout na životy (po jednom hitu)
-                this.pendingDynamiteDamage = { playerIdx: check.playerIdx, hitsLeft: 3 };
+                this.pendingDynamiteDamage = { playerIdx: check.playerIdx, hitsLeft: 3, resume: 'CHECKS' };
                 this.phase = "DYNAMITE_DAMAGE";
             } else {
                 const fromBoardIdx = 1 + check.boardIdx;
@@ -303,7 +303,7 @@ const ChecksMixin = {
             // Karta zůstává ležet. Po zásahu se pokračuje do handleStartOfTurnChecks, které
             // už ví, že Chřestýš i Dynamit jsou v tomhle tahu odbavené → fáze lízání.
             if (suit === Suits.SPADES) {
-                this.pendingDynamiteDamage = { playerIdx: check.playerIdx, hitsLeft: 1, source: 'RATTLESNAKE' };
+                this.pendingDynamiteDamage = { playerIdx: check.playerIdx, hitsLeft: 1, source: 'RATTLESNAKE', resume: 'CHECKS' };
                 this.phase = "DYNAMITE_DAMAGE";
             } else {
                 // Ozbrojení a nebezpeční: po Chřestýši ještě Bomba.

@@ -487,7 +487,7 @@ const FistfulMixin = {
     _afterFistfulHit() {
         if (!this.pendingFistful) return false;
         // Fronta odložených akcí (Bart Cassidy za ztracený život, Suzy s prázdnou rukou)
-        // musí doběhnout dřív než další zásah; dojede přes _resumeBeginTurnAfterQueue.
+        // musí doběhnout dřív než další zásah; dojede přes _continueAfterQueue('BEGIN_TURN').
         // Pročistit ji je nutné DŘÍV, než se podle její délky rozhoduje (viz CLAUDE.md).
         this._pruneSuzyQueue();
         if (this.specialActionQueue.length > 0) {
@@ -654,7 +654,7 @@ const FistfulMixin = {
     //   • Molly Stark – „kdykoli zahraje NEBO ODHODÍ kartu z ruky mimo svůj tah, lízne si"
     //     (proto jen z ruky, ne u zelené karty ze stolu).
     // Obojí je klikací líznutí ve frontě odložených akcí; na řadu jde další hráč až po ní
-    // (`_advanceRouletteAfterQueue`, viz _resumeAfterSpecial v logic/characters.js).
+    // (`_continueAfterQueue('ROULETTE')`, viz _resumeAfterSpecial v logic/characters.js).
     rouletteDiscard(playerIdx, opts = {}) {
         if (this.phase !== "ROULETTE_DISCARD" || !this.pendingRoulette) return null;
         if (this.pendingRoulette.playerIdx !== playerIdx) return null;
@@ -887,7 +887,7 @@ const FistfulMixin = {
     // dřív, než na něj dopadne Pravé poledne nebo Fistful of Cards. Vrací se natrvalo,
     // ne jako duch (test na návrat je proto v nextTurn dřív než `_ghost`).
     // Dvě karty si líže RUČNĚ (klikáním na balíček) přes existující frontu KILL_REWARD;
-    // start tahu se dotočí až po ní (`_resumeBeginTurnAfterQueue`).
+    // start tahu se dotočí až po ní (`_continueAfterQueue('BEGIN_TURN')`).
     _deadManReturn() {
         const idx = this._deadManReturnIdx();
         if (idx === -1 || idx !== this.currentPlayerIndex) return false;

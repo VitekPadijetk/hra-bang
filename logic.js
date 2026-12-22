@@ -460,7 +460,7 @@ class GameState {
         this._firstDeadIdx = null;      // Mrtvý muž: kdo byl vyřazen jako první
         this._deadManUsed = false;      // Mrtvý muž: návrat je jednorázový
         this.pendingRoulette = null;    // Ruská ruleta: kolečko odhazování karet Vedle!
-        this._cancelAfterQueue('ROULETTE');   // …a jeho posun až po frontě odložených akcí
+        this._afterQueue = null;        // pokračování po frontě odložených akcí (logic/characters.js)
         this._lastBrown = null;        // Divoký západ – Lee Van Kliff: poslední hnědá karta tahu
         this.pendingValentine = null;  // Divoký západ – Miláček Valentýn: klikaný odhoz ruky
         // Divoký západ – Lady Růže z Texasu: vyměnit místo smí hráč jednou za svůj tah

@@ -564,7 +564,7 @@ const WildWestMixin = {
         // Z fronty odložených akcí něco běží (`interruptedPhase` je JEJÍ návratová fáze)
         // nebo si na její dobrání někdo naplánoval pokračování – do toho se lézt nesmí:
         // pokuta by si na sebe vzala fázi rozdělané schopnosti a pokračování by se
-        // nikdy nespustilo. Viz „Rodina resume příznaků" v CLAUDE.md.
+        // nikdy nespustilo. Viz „Pokračování po frontě" v CLAUDE.md.
         if (this.interruptedPhase) return false;
         if (this._afterQueuePending()) return false;
         const pa = typeof pendingActor === 'function' ? pendingActor(this) : null;
@@ -772,7 +772,7 @@ const WildWestMixin = {
     // kliku (fronta se pak NEposune). Karta se DÁVÁ, neodhazuje – Molly Stark si za ni
     // tedy nelíže (její schopnost mluví o zahrání nebo odhození). Suzy Lafayette naopak
     // ano: kdo dal poslední kartu, má prázdnou ruku a hned si líže – a kolečko se posune
-    // až po ní (_advanceGrinnerAfterQueue), aby do dalšího kola nastoupila s kartou.
+    // až po ní (_continueAfterQueue('GRINNER')), aby do dalšího kola nastoupila s kartou.
     grinnerGive(playerIdx, cardId) {
         if (this.phase !== "GRINNER_GIVE" || !this.pendingGrinner) return null;
         const pg = this.pendingGrinner;

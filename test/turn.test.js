@@ -282,7 +282,7 @@ test('Dynamit: neplatné líznutí ve frontě hru nezasekne (poslední zásah)',
 
     assert.equal(g.pendingDynamiteDamage, null);
     assert.notEqual(g.phase, 'DYNAMITE_DAMAGE');   // hra se pohnula dál (kontroly/lízání)
-    assert.equal(g._startChecksAfterQueue, undefined, 'příznak nezůstal viset');
+    assert.equal(g._afterQueue, null, 'pokračování po frontě nezůstalo viset');
 });
 
 test('Dynamit: neplatné líznutí ve frontě nezasekne ani smrt na dynamitu', () => {

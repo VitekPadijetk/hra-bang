@@ -40,7 +40,7 @@ Vulture Sam a **všechno léčení**. Prosté `health > 0` zůstává tam, kde j
    `pendingVultureSplit` s `isGhost: true`, tedy bez odhalení role), jinak to jde do
    odhozu; Greg Digger a Herb Hunter se spustí jako při běžném vyřazení (FAQ X4).
    Vrací `true`, když se tah teď posunout NESMÍ (běží fronta → dojede přes
-   `_nextTurnAfterQueue`, nebo je po hře).
+   `_continueAfterQueue('NEXT_TURN')`, nebo je po hře).
 4. **Výhra** – `evaluateWinner` počítá ducha za živého (FAQ H7: zabije-li duch šerifa,
    vyhrává jeho strana). Proto `_teardownGhost` na konci **znovu volá `checkWinCondition`** –
    jinak by hra pokračovala do prázdna, když poslední bandita/odpadlík byl právě duch.
@@ -81,7 +81,7 @@ Recykluje se sekvenční výběr Rvačky, jen `attackerIdx === targetIdx`: hrá�
    karty na stole kromě zelených**; Vězení i Dynamit se počítají (FAQ H4).
 3. Po odhozu `_resumeDaltons` pustí na řadu dalšího ve frontě; po posledním dokončí start
    tahu (`_resumeBeginTurn` → Pravé poledne → kontroly Dynamit/Vězení). Kdyby odhoz naplnil
-   frontu odložených akcí (Suzy Lafayette), doběhne přes `_resumeBeginTurnAfterQueue`.
+   frontu odložených akcí (Suzy Lafayette), doběhne přes `_continueAfterQueue('BEGIN_TURN')`.
 4. Server emituje `board_to_discard` úplně stejně jako u Rvačky (`server/handlers.game.js`
    větev `isBrawl`); klient zvýrazní modré karty přes `isDaltonsMine` ve `view/board.js`
    a klik posílá už existující server-driven cestou v `handlePanicCBClick`.

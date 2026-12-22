@@ -4,6 +4,7 @@
 // souběžně s ostatními (node --test pouští soubory paralelně).
 // Není to *.test.js, takže ho runner nebere jako testovací soubor – jen se requiruje.
 const { mock } = require('node:test');
+const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { GameState } = require('../logic.js');
 const { pendingActor } = require('../core/botPolicy.js');
@@ -29,6 +30,8 @@ function pumpToWinner(ctx, room, onTick) {
             if (onTick) onTick(room.gameState);
             ctx.runBotTickOnce(room);
             mock.timers.runAll();
+            // Pokračování po frontě (logic/characters.js): dvě naráz se nesmí srazit.
+            assert.ok(!room.gameState._afterQueueClash, `srážka pokračování po frontě (fáze ${room.gameState.phase})`);
         }
     } finally { mock.timers.reset(); }
     return guard;

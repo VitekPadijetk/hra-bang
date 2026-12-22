@@ -253,7 +253,7 @@ stane desetikrokovým. **Pořadí je pravidlo**, takže se musí opravit tabulka
 ```
 
 Konečná uvnitř kroku 3 může chtít rozhodnutí (šance vzít vagon, Hokynářství, obrana
-proti Ironhorse). Krokovač se pozastaví a dojede přes `_resumeBeginTurnAfterQueue`, přesně
+proti Ironhorse). Krokovač se pozastaví a dojede přes `_continueAfterQueue('BEGIN_TURN')`, přesně
 jako Daltonové.
 
 ### 2.8 Braní vagonu: akce, platba, limit
@@ -343,11 +343,13 @@ Pořadí b → c → d → e je rozhodnutí R14 (pravidla říkají jen „před
 - **Prázdný balíček vagonů:** vlak se postaví z toho, co je (i jen lokomotiva). Každé
   `railcarToBottom` pak volá `_gtrRefill()`, který vlak průběžně doplní až na 3 (R6).
 
-**Rodina „resume" příznaků** (CLAUDE.md) dostane `pendingGtrEotl.ret` jako šestou větev.
-Platí pravidlo „žádné dva naráz": konečná uvnitř startu tahu nastaví `ret: 'BEGIN_TURN'`
-a `_resumeBeginTurnAfterQueue` zůstane na krokovači konečné. Ten ho po kroku h předá dál.
-Strukturální test: nikdy nesmí být nastavená konečná a zároveň jiný resume příznak, který
-by běžel souběžně.
+**Pokračování po frontě** (CLAUDE.md, tabulka `AFTER_QUEUE` v logic/characters.js):
+konečná dostane vlastní druh **`GTR_EOTL`** (krokovač pokračuje po frontě – Manuelita si
+v kroku b líže frontou). Vnější pokračování drží krokovač v `ret` **ve stejném slovníku**
+(`'BEGIN_TURN'`, nebo `'PLAY'` = nic): konečná uvnitř startu tahu nastaví
+`ret: 'BEGIN_TURN'` a po kroku h ho předá `_continueAfterQueue(ret)` / `_runAfterQueue(ret)`.
+„Žádné dva naráz" hlídá jeden slot sám (srážky `_afterQueueClash`), zvláštní
+strukturální test není potřeba.
 
 ### 2.10 Použití vagonů
 

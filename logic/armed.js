@@ -573,7 +573,7 @@ const ArmedMixin = {
             this.specialActionQueue.push({ type: 'AD_BOMB_BLAST', playerIdx });
             return;
         }
-        this.pendingDynamiteDamage = { playerIdx, hitsLeft: AD_BOMB_DAMAGE, source: 'AD_BOMB' };
+        this.pendingDynamiteDamage = { playerIdx, hitsLeft: AD_BOMB_DAMAGE, source: 'AD_BOMB', resume: 'CHECKS' };
         this.phase = "DYNAMITE_DAMAGE";
     },
 

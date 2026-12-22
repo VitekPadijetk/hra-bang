@@ -211,27 +211,34 @@ pročisti (`_pruneSuzyQueue()`) PŘED tím, než se podle její délky rozhoduje
 pročištění je `length > 0` ekvivalentní tomu, co `_processSpecialQueue` vrátí. Padalo to
 ~1× z 2700 partií botů, tedy jako flaky test.
 
-### Rodina „resume" příznaků: kam se pokračuje, až fronta doběhne
+### Pokračování po frontě: kam se jde, až fronta doběhne
 
 Fronta odložených akcí umí přerušit skoro cokoli, takže si volající musí zapamatovat, kam
-se má hra vrátit. Dělá to **pět příznaků čtených v `_resumeAfterSpecial`**
-([logic/characters.js](logic/characters.js)) – každý je jedna větev a **žádné dva nesmí
-běžet naráz**:
+se má hra vrátit. Drží to **jeden slot `_afterQueue`** a tabulka `AFTER_QUEUE`
+([logic/characters.js](logic/characters.js)); `_resumeAfterSpecial` ho po dobrání fronty
+spustí. **Nastavuje se jen `_continueAfterQueue(kind)`, ptá se `_afterQueuePending()`,
+ruší `_cancelAfterQueue(...kinds)`** – na `_afterQueue` se jinde nesahá (ani ze serveru).
+Dvě pokračování naráz se nesejdou; kdyby přece, vyhraje to s nižším `rank` a srážku
+počítá `_afterQueueClash`, který zátěž botů hlídá na nule (výjimka by shodila server).
 
-| příznak | pokračuje se do | typický spouštěč |
+| druh | pokračuje se do | typický spouštěč |
 |---|---|---|
-| `_nextTurnAfterQueue` | `nextTurn()` | odchod ducha (Město duchů), smrt uprostřed série |
-| `_resumeBeginTurnAfterQueue` | krokovač startu tahu (`_resumeBeginTurn`) | Mrtvý muž, Daltonové, zásah Fistfulu, Pravé poledne, Pokrevní bratři |
-| `_startChecksAfterQueue` | kontroly Dynamit/Vězení | výbuch dynamitu (Bart Cassidy si líže za každý život) |
-| `_advanceRouletteAfterQueue` | další hráč v kolečku Ruské rulety | odhoz probudil Suzy Lafayette / Molly Stark |
-| `_gagResumeAfterQueue` | fáze, kterou pokuta Roubíku přerušila (`_gagResume`) | zásah za promluvení probudil Barta Cassidyho |
+| `NEXT_TURN` | `nextTurn()` | odchod ducha (Město duchů), smrt uprostřed série |
+| `BEGIN_TURN` | krokovač startu tahu (`_resumeBeginTurn`) | Mrtvý muž, Daltonové, zásah Fistfulu, Pravé poledne, Pokrevní bratři |
+| `GRINNER` | další v kolečku Youla Grinnera | dávající si prázdnou rukou vysloužil líznutí |
+| `ROULETTE` | další hráč v kolečku Ruské rulety | odhoz probudil Suzy Lafayette / Molly Stark |
+| `GAG` | fáze, kterou pokuta Roubíku přerušila (`_gagResume`) | zásah za promluvení probudil Barta Cassidyho |
+| `CHECKS` | kontroly Dynamit/Vězení | výbuch dynamitu (Bart Cassidy si líže za každý život) |
 
-**Teren Kill** (Divoký západ) do téhle rodiny nepřidává šestý příznak, ale musí je umět
-**zrušit**: když sejmutí padne na pik, vyřazení proběhne až teď – a pokračování, které si
-volající naplánoval na dobranou frontu, počítalo s tím, že hráč žije. U hráče na tahu by
-tedy dotáčelo start tahu mrtvému, takže `_terenKillResult` `_resumeBeginTurnAfterQueue`
-i `_startChecksAfterQueue` shodí a nahradí je posunem tahu (nebo je nechá na
-`_autoEndTurnPending`, když ho `handlePlayerDeath` nastavil).
+**Klikané zásahy mluví stejným slovníkem**: `pendingDynamiteDamage.resume` je jeden z
+druhů výš (navíc `QUEUE` a `RESPOND_TAIL`, které patří jen jim) a `_afterDamageClicks`
+ho jen předá – do slotu, nebo rovnou `_runAfterQueue`.
+
+**Teren Kill** (Divoký západ) pokračování **ruší**: když sejmutí padne na pik, vyřazení
+proběhne až teď – a pokračování, které si volající naplánoval na dobranou frontu, počítalo
+s tím, že hráč žije. U hráče na tahu by tedy dotáčelo start tahu mrtvému, takže
+`_terenKillResult` zruší `BEGIN_TURN` i `CHECKS` a nahradí je posunem tahu (nebo ho
+nechá na `_autoEndTurnPending`, když ho `handlePlayerDeath` nastavil).
 
 Bez toho, aby líznutí doběhlo **dřív** než pokračování, se schopnost obrátí proti svému
 majiteli: Suzy Lafayette by do dalšího kola Ruské rulety nastoupila s prázdnou rukou
