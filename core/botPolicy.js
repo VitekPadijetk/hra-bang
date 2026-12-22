@@ -969,6 +969,8 @@ function weaponValue(w) {
     // Ozbrojení a nebezpeční: Nebezpečné zbraně umí za žeton víc – stejný příplatek,
     // jinak by bot Dvouhlavňovku (dostřel 1) nikdy nevyložil.
     if (w.effect === 'AD_DOUBLE_BARREL') return 1.5;
+    // Velká vlaková loupež – Dragoon: dostřel 2 a k tomu BANG! navíc za tah.
+    if (w.effect === 'GTR_DRAGOON') return 2.4;
     if (w.effect && String(w.effect).startsWith('AD_')) return weaponRange(w) + 0.4;
     return weaponRange(w);
 }
@@ -1188,6 +1190,11 @@ function keepScore(card) {
         case 'Bomba': return 3;                   // útok jako Chřestýš
         // Ozbrojení a nebezpeční (A5)
         case 'Stepní běžec': return 3;            // až 3× zopakované sejmutí
+        // Velká vlaková loupež (V5)
+        case 'Kaktus': return 7;                  // Vedle! a k tomu šance na život
+        case 'K zemi!': return 7;                 // Vedle! a k tomu karta útočníka
+        case 'Revolver s nožem': return 6;        // výstřel, který se může vrátit
+        case 'Pokladna': return 5;                // karta navíc každý tah
         default: return 1;
     }
 }
@@ -1437,7 +1444,7 @@ function forcedLawIntent(state, myIndex, beliefs, card, cardIdx) {
             // Soukromý vůz (Velká vlaková loupež) chrání před kartou BANG! – zrcadlo
             // lawSelfShootOnly; bez toho bot posílal odmítaný play_bang donekonečna.
             const t = pick(i => alive(i) && computeCanHit(state, myIndex, i, reach) &&
-                (card.bangEffect || !gtrPrivateShield(state, myIndex, i)));
+                (card.bangEffect || card.effect === 'GTR_KNIFE_REVOLVER' || !gtrPrivateShield(state, myIndex, i)));
             // Právo západu: když nedosáhne na NIKOHO jiného, musí střelit sám na sebe
             // (zrcadlo lawSelfShootOnly v core/playability.js). Bez toho by se hra
             // zasekla: end_turn server odmítne a jinou kartu zahrát nesmí.
@@ -1613,7 +1620,8 @@ function decidePlay(state, myIndex, beliefs) {
             // BANG! (bang-efekty ano) – server by výstřel mlčky zahodil.
             const tgt = shootTargets(state, myIndex, beliefs)
                 .find(e => computeCanHit(state, myIndex, e.idx, reach) &&
-                           (card.bangEffect || !gtrPrivateShield(state, myIndex, e.idx)));
+                           (card.bangEffect || card.effect === 'GTR_KNIFE_REVOLVER' || !gtrPrivateShield(state, myIndex, e.idx)) &&
+                           (card.effect !== 'GTR_KNIFE_REVOLVER' || gtrKnifeTargetOk(state, myIndex, e.idx)));
             // Údolí stínů – Dvojitá rána: k výstřelu na nepřítele ji bot přidá vždycky
             // (zásah za 2 životy), bez ní by ležela v ruce – sama se zahrát nedá.
             const aim = tgt ? aimCardFor(state, me, myIndex, card) : null;
@@ -1840,6 +1848,8 @@ function decidePlay(state, myIndex, beliefs) {
             return;
         }
         if (card.type === T.BARREL) { consider(25, intent); return; }
+        // Velká vlaková loupež – Pokladna: karta navíc na konci každého tahu.
+        if (card.type === 'Pokladna') { consider(24, intent); return; }
         if (card.type === T.EQUIPMENT) { consider(20, intent); return; }
         // Karty za víc karet se hrají PRVNÍ v tahu: co si líznu, můžu ještě ten tah zahrát
         // (klidně další Bang!). Proto přebíjejí i střelbu (50–55) a vyložení zbraně.

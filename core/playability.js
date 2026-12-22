@@ -72,6 +72,9 @@ if (typeof require === 'function') {
     if (typeof getActionForCard === 'undefined') {
         globalThis.getActionForCard = require('./cardRules.js').getActionForCard;
     }
+    if (typeof GTR_BLUE_TYPES === 'undefined') {
+        globalThis.GTR_BLUE_TYPES = require('./cardRules.js').GTR_BLUE_TYPES;
+    }
     // Ozbrojení a nebezpeční – smí se Nebezpečná karta vyložit (3 žetony v zásobě)?
     // armed.js si playability.js (Právo západu) bere až při volání, cyklus při načtení nevzniká.
     if (typeof adArmOk === 'undefined') {
@@ -125,12 +128,11 @@ if (typeof require === 'function') {
         globalThis.evadeOptions = __vos6.evadeOptions;
     }
     // Velká vlaková loupež – ochranné vagony (Soukromý, Vězeňský).
-    if (typeof gtrPrisonerShield === 'undefined') {
+    // (Celé zrcadlo naráz – hrací karty V5 se ptají i na Dragoon, Revolver s nožem…)
+    {
         const __gtr = require('./trainRobbery.js');
-        globalThis.gtrPrisonerShield = __gtr.gtrPrisonerShield;
-        globalThis.gtrPrivateShield = __gtr.gtrPrivateShield;
+        Object.keys(__gtr).forEach(k => { if (typeof globalThis[k] === 'undefined') globalThis[k] = __gtr[k]; });
     }
-    if (typeof gtrWaterOk === 'undefined') globalThis.gtrWaterOk = require('./trainRobbery.js').gtrWaterOk;
 }
 
 // Údolí stínů – Opětovná palba: „Počítá se jako karta VEDLE!." Je to tedy KARTA Vedle!
@@ -179,6 +181,9 @@ function playsAsMissed(state, me, card) {
     // Ozbrojení a nebezpeční – Skrč se!: účinkuje jako Vedle!, kartou Vedle! ale není
     // (R12) – Big Spencer ji smí, Calamity Janet ji jako BANG! nezahraje.
     if (isMissedCard(card) || card.type === "Úhyb" || card.type === "Skrč se!") return true;
+    // Velká vlaková loupež – Kaktus a K zemi!: „Vedle!" s efektem navíc. Kartami Vedle!
+    // nejsou (stanice Vedle!, Calamity Janet, Big Spencer – stejně jako Úhyb).
+    if (card.type === "Kaktus" || card.type === "K zemi!") return true;
     if (hasAbility(me, "Elena Fuente")) return true;
     if (card.type === "Bang!") {
         return hasAbility(me, "Calamity Janet") || eventActive(state, 'ZUCTOVANI');
@@ -342,6 +347,13 @@ function nativePlayInTurn(state, me, myIndex, card) {
     }
     if (card.type === "Úhyb") return false; // Úhyb jen jako reakce (mimo tah), ne ve svém tahu
     if (card.type === "Skrč se!") return false; // Ozbrojení – Skrč se! taky jen jako reakce
+    // Velká vlaková loupež – Kaktus a K zemi! jsou Vedle! (jen jako reakce).
+    if (card.type === "Kaktus" || card.type === "K zemi!") return false;
+    // Revolver s nožem: do limitu karet BANG! se počítá, kartou BANG! ale není (R13) –
+    // Kazatel ho nezakazuje. Cíl v dostřelu (gtrKnifeTargetOk – tentýž dotaz má server).
+    if (card.type === "Revolver s nožem") {
+        return bangLimitFree(state, me) && (state.players || []).some((p, i) => gtrKnifeTargetOk(state, myIndex, i));
+    }
     // Údolí stínů – Útěk se hraje jen jako reakce (okno úniku, obrana proti bang-efektu).
     if (card.type === "Útěk") return false;
     // …a Obětavý skok taky – „lze zahrát pouze mimo tvůj tah" (okno záchrany, F8).
@@ -429,7 +441,7 @@ function nativePlayInTurn(state, me, myIndex, card) {
     // Ozbrojení a nebezpeční: Nebezpečná karta se vykládá jako modrá, jen potřebuje 3 žetony
     // v zásobě (adArmOk, core/armed.js – tentýž dotaz jako server).
     if (card.dangerous) return adArmOk(state, me, card);
-    if (["Zbraň","Barel","Vybavení","Dynamit"].includes(card.type)) {
+    if (["Zbraň","Barel","Vybavení","Dynamit"].concat(GTR_BLUE_TYPES).includes(card.type)) {
         if (card.type === "Zbraň") { if (me.weapon?.id !== -1 && me.weapon?.name === card.name) return false; }
         else { if ((me.board||[]).some(c => c.name === card.name)) return false; }
         return true;
@@ -839,7 +851,9 @@ function _jackyExtra(state, me) {
 function bangLimitFree(state, me) {
     if (hasAbility(me, "Willy the Kid")) return true;
     if (!boardDeadFor(state) && me.weapon?.name?.includes("Volcanic")) return true;
-    return me.bangsPlayedThisTurn < bangLimitFor(state) + _jackyExtra(state, me) + adBandolierExtra(state, me);
+    // Velká vlaková loupež – Dragoon: 1 karta BANG! navíc (gtrDragoonExtra).
+    return me.bangsPlayedThisTurn < bangLimitFor(state) + _jackyExtra(state, me) + adBandolierExtra(state, me) +
+        gtrDragoonExtra(state, me);
 }
 
 // ── Ozbrojení a nebezpeční – Bandalír se používá VĚDOMĚ (bug V) ─────────────────

@@ -638,6 +638,7 @@ const AD_CHECK_LABEL = {
     BARREL: 'Barel', JOURDONNAIS: 'Jourdonnais', VENDETTA: 'Vendeta',
     TEREN_KILL: 'Teren Kill', COLORADO: 'Colorado Bill', DON_BELL: 'Don Bell',
     AD_JULIE: 'Julie Cutter', GTR_DINING: 'Jídelní vůz',
+    GTR_CACTUS: 'Kaktus', GTR_KNIFE: 'Revolver s nožem',
 };
 
 // Jak sejmutí dopadlo – z pohledu SNÍMAJÍCÍHO (`good`) a krátce slovy (`text`). Zrcadlí
@@ -665,6 +666,11 @@ function adCheckVerdict(state, check) {
         case 'COLORADO':    return { good: spades, text: spades ? 'BANG! nejde zrušit' : 'BANG! jako obvykle' };
         case 'AD_JULIE':    return { good: red, text: red ? 'útočník je cílem BANG!' : 'nic se neděje' };
         case 'GTR_DINING':  return { good: hearts, text: hearts ? 'získá 1 život' : 'nic se neděje' };
+        case 'GTR_CACTUS':  return { good: red, text: red ? 'získá 1 život' : 'nic se neděje' };
+        case 'GTR_KNIFE': {
+            const back = ['J', 'Q', 'K', 'A'].includes(String(v));
+            return { good: back, text: back ? 'Revolver s nožem zpět do ruky' : 'Revolver zůstává v odhozu' };
+        }
         default:            return { good: hearts, text: hearts ? 'uhnul' : 'neuhnul' };
     }
 }

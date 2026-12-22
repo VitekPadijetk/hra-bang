@@ -46,7 +46,8 @@ const GTR_TRAIN_CARS = 3;
 
 // Které DRUHY hracích karet (jméno karty) už mají hotový efekt, a tedy smí do balíčku
 // (vzor AD_CARDS_READY). Fáze V2 přidala karty, které hýbou vlakem; zbytek přijde ve V5.
-const GTR_CARDS_READY = ['Příští stanice', 'Plnou parou vpřed', 'Vodojem'];
+const GTR_CARDS_READY = ['Příští stanice', 'Plnou parou vpřed', 'Vodojem',
+    'Dragoon', 'Pokladna', 'Kaktus', 'K zemi!', 'Revolver s nožem'];
 
 // Data hracích karet zúžená na hotové druhy – tohle jde do balíčku (`_deckDataFor`,
 // logic/setup.js). `data` je celý soubor cards.vlakova_loupez.json, nebo jen `cards`.
@@ -588,6 +589,46 @@ function gtrReactOk(state, idx, payId, via) {
     return gtrReactOptions(state, idx).some(o => o.payId === payId && o.via === v);
 }
 
+// ── Hrací karty (V5) ─────────────────────────────────────────────────────────
+// Dragoon (zbraň, dostřel 2): „Ve svém tahu můžeš zahrát 1 kartu BANG! navíc." O kolik
+// zvedá limit karet BANG! (0/1) – vzor Bandalíru (adBandolierExtra), jen bez platby.
+// Zbraň je karta ve hře, takže ji Laso vypíná; Belle Star jen cizí karty v SVÉM tahu,
+// Dragoon ale platí jen v tahu majitele.
+function gtrDragoonExtra(state, p) {
+    if (!gtrOn(state) || !p || !p.weapon || p.weapon.effect !== 'GTR_DRAGOON') return 0;
+    return boardDeadFor(state) ? 0 : 1;
+}
+
+// Kolik karet si hráč `idx` lízne na konci svého tahu: Pokladna („Na konci svého tahu si
+// dober 1 kartu"). Ve V6 přibude Jimmy Texas (obojí se sčítá). Laso / Belle Star ne.
+function gtrEndDrawCount(state, idx) {
+    const p = state && state.players && state.players[idx];
+    if (!gtrOn(state) || !p) return 0;
+    const box = (p.board || []).some(c => c && c.effect === 'GTR_STRONGBOX');
+    return box && gtrBoardLive(state, idx) ? 1 : 0;
+}
+
+// Revolver s nožem: „Sejmi: Pokud otočíš J, Q, K nebo A, vezmi si Revolver s nožem zpět
+// do ruky." Hodnota je vytištěná (Požehnání / Prokletí mění jen barvu).
+function gtrKnifeBack(card) {
+    return !!card && ['J', 'Q', 'K', 'A'].includes(String(card.value));
+}
+
+// Kaktus: „Vedle! Sejmi: ♥♦ = +1 život." Barva přes effSuit.
+function gtrCactusHeals(state, card) {
+    const s = card ? effSuit(state, card) : null;
+    return s === '♥️' || s === '♦️';
+}
+
+// Revolver s nožem se míří jako BANG! (dostřel zbraně), do limitu karet BANG! se
+// počítá, ale kartou BANG! není (R13 – Soukromý vagon, Slab, Kazatel). Na sebe ne
+// (karta „cíl v dostřelu"), na Ducha ne (život ztratit nemůže).
+function gtrKnifeTargetOk(state, idx, ti) {
+    const t = state && state.players && state.players[ti];
+    if (!t || ti === idx || !isInPlay(t) || isVosGhost(t)) return false;
+    return _gtrCanHit(state, idx, ti);
+}
+
 // ── Fáze vagonů (Dobytčák, Poštovní a Salonní vůz) ────────────────────────────
 // Dobytčák: „Podívej se na vrchní 3 karty z hromádky odhozených karet a jednu z nich si
 // vezmi do ruky." Karty leží v odhozu (veřejné), `pendingGtrCattle.cards` jsou jejich ID.
@@ -719,5 +760,6 @@ if (typeof module !== 'undefined' && module.exports) {
         GTR_BAGGAGE_MODES, gtrPlayTurnOk, gtrHasAnyCard, gtrBlueSources, gtrPickedCard, gtrPickOk,
         gtrCoalTargets, gtrUseOk, gtrUseKind, gtrUseDraws, gtrGreenActivate, gtrReactOptions, gtrReactOk,
         gtrCattlePhase, gtrMailPhase, gtrMailOk, gtrLoungePhase, gtrLoungeOk,
+        gtrDragoonExtra, gtrEndDrawCount, gtrKnifeBack, gtrCactusHeals, gtrKnifeTargetOk,
     };
 }

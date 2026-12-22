@@ -47,9 +47,12 @@ function getActionForCard(card, character) {
          "Šíp", "Squaw"].includes(card.type)) {
         return card.type;
     }
-    if (["Zbraň", "Barel", "Vybavení", "Dynamit"].includes(card.type)) {
+    if (["Zbraň", "Barel", "Vybavení", "Dynamit"].concat(GTR_BLUE_TYPES).includes(card.type)) {
         return "PLAY_BLUE";
     }
+    // Velká vlaková loupež – Revolver s nožem se míří jako BANG! (dostřel zbraně, do limitu
+    // karet BANG!), kartou BANG! ale není (R13). Server ho z play_bang předá _gtrPlayKnife.
+    if (card.type === "Revolver s nožem") return "SHOOT";
     // Velká vlaková loupež – Vodojem: vybírá se vagon z vlaku (okno „Vlak" / pás na stole).
     if (card.type === "Vodojem") return "GTR_WATER";
     return "PLAY_CARD";
@@ -61,8 +64,10 @@ function getActionForCard(card, character) {
 // Jediný zdroj pravdy pro schopnost Josého Delgada (odhoď modrou → lízni 2): ptá se
 // jím server (logic/characters.js), klient (view/board.js) i bot (core/botPolicy.js).
 // Údolí stínů: Odměna, Chřestýš a Duch (zbraně Lemat a Brokovnice jsou „Zbraň").
+// Velká vlaková loupež: modré hrací karty, které se vykládají před sebe (GTR_BLUE_TYPES).
+const GTR_BLUE_TYPES = ["Pokladna", "Mapa", "Odškodnění"];
 const BLUE_CARD_TYPES = ["Zbraň", "Barel", "Vybavení", "Dynamit", "Vězení",
-                         "Odměna", "Chřestýš", "Duch"];
+                         "Odměna", "Chřestýš", "Duch"].concat(GTR_BLUE_TYPES);
 
 // Ozbrojení a nebezpeční: Nebezpečné ZBRANĚ mají typ „Zbraň", ale modré NEJSOU – mají
 // oranžový okraj. Věta, která jmenuje modrou kartu (dobití žetonem za zahrání, José
@@ -93,5 +98,5 @@ function isBrownCard(card) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { getActionForCard, isBlueCard, isDangerousCard, isBrownCard, isGtrRailcar, BLUE_CARD_TYPES };
+    module.exports = { getActionForCard, isBlueCard, isDangerousCard, isBrownCard, isGtrRailcar, BLUE_CARD_TYPES, GTR_BLUE_TYPES };
 }

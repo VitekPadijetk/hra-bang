@@ -458,6 +458,9 @@ const ResponseMixin = {
                         this.specialActionQueue.push({ type: 'UHYB_DRAW', playerIdx });
                     }
                 }
+                // Velká vlaková loupež – Kaktus (sejmi ♥♦ = +1 život) a K zemi! (vezmi si
+                // kartu, proti které jsi uhnul): efekt navíc frontou, až obrana doběhne.
+                if (this.gtrTrain) this._gtrDefenseCard(playerIdx, playedCard);
 
                 if (this.pendingResponse.requiredCard === CardType.MISSED && this.pendingResponse.sourceCard !== CardType.DUEL) {
                     if (!this.pendingResponse.partialMisses) this.pendingResponse.partialMisses = [];

@@ -133,7 +133,7 @@ const PlayMixin = {
             [CardType.BARREL]: () => this.playBoardCard(player, cardIndex),
             [CardType.DYNAMITE]: () => this.playBoardCard(player, cardIndex),
             [CardType.INDIANS]: () => { this._massAttackSuit = this._effSuit(card); this._massAttackName = card.name; this._advanceMassAttack(this.currentPlayerIndex, this.currentPlayerIndex, CardType.INDIANS); return true; },
-            [CardType.GATLING]: () => { this._massAttackSuit = this._effSuit(card); this._massAttackName = card.name; this._advanceMassAttack(this.currentPlayerIndex, this.currentPlayerIndex, CardType.GATLING); return true; },
+            [CardType.GATLING]: () => { this._massAttackCardId = card.id; this._massAttackSuit = this._effSuit(card); this._massAttackName = card.name; this._advanceMassAttack(this.currentPlayerIndex, this.currentPlayerIndex, CardType.GATLING); return true; },
             [CardType.STORE]: () => { this.openStore(); return true; },
             // Ozbrojení a nebezpeční – hnědé karty bez cíle (logic/armed.js). Vylepšení se
             // platí až tady, kdy je jisté, že karta projde (Doušek na plném životě ne).
@@ -153,6 +153,8 @@ const PlayMixin = {
             [CardType.GTR_NEXT_STOP]: () => this._gtrPlayNextStop(),
             [CardType.GTR_FULL_STEAM]: () => this._gtrPlayFullSteam(cardIndex, opts.fullSteam),
             [CardType.GTR_WATER_TOWER]: () => this._gtrPlayWater(opts),
+            // Modré hrací karty (Pokladna) se vykládají před sebe.
+            [CardType.GTR_STRONGBOX]: () => this.playBoardCard(player, cardIndex),
         };
 
         const effect = cardEffects[card.type];
@@ -195,6 +197,10 @@ const PlayMixin = {
     // zaplatí žeton. Příznak se uklidí v každém případě – ve stavu nikdy nezůstane.
     playBang(attackerIdx, targetIdx, cardIdx, aimCardId = null, adOpts = null) {
         const p = this.players[attackerIdx];
+        // Velká vlaková loupež – Revolver s nožem se míří jako BANG!, ale kartou BANG! není
+        // (R13): vlastní cesta (logic/trainRobbery.js), Bandalír ani Dvojitá rána k němu.
+        const _kc = p && p.hand[cardIdx];
+        if (_kc && _kc.effect === 'GTR_KNIFE_REVOLVER') return this._gtrPlayKnife(attackerIdx, targetIdx, cardIdx);
         const arm = !!(adOpts && adOpts.band && p);
         if (arm) p._adBandArm = this.turnId;
         try { return this._playBangRun(attackerIdx, targetIdx, cardIdx, aimCardId, adOpts); }
@@ -274,7 +280,8 @@ const PlayMixin = {
         // core/goldRush.js) a ptá se jím i klient s botem (bangLimitFree).
         // Ozbrojení a nebezpeční – Bandalír zvedá limit o 1 (adBandolierExtra, tentýž
         // vzorec jako bangLimitFree) a za BANG! nad limit se z něj zaplatí 1 žeton.
-        const _bangBase = this._bangLimit() + this._jackyExtraBangs(attacker);
+        // Velká vlaková loupež – Dragoon: 1 karta BANG! navíc (gtrDragoonExtra).
+        const _bangBase = this._bangLimit() + this._jackyExtraBangs(attacker) + gtrDragoonExtra(this, attacker);
         if (!isEffect && !isWilly && !hasVolcanic &&
             attacker.bangsPlayedThisTurn >= _bangBase + adBandolierExtra(this, attacker)) {
             return;
@@ -293,6 +300,8 @@ const PlayMixin = {
         const _adCtx = this._adShotStart(attackerIdx, card,
             { weapon: adWeapon, up: adUp, pay: ao.pay, bangCard: _bangCardPlay, targetIdx });
         if (_adCtx) vos = { ...(vos || {}), ..._adCtx };
+        // Velká vlaková loupež – K zemi!: obránce si vezme kartu, proti které uhnul.
+        if (this.gtrTrain) vos = { ...(vos || {}), gtrCardId: card.id };
         // Ms. Abigail: hnědou kartu J–A smí v obraně ignorovat (adAbigailRespondOk).
         vos = this._adAbbyVos(vos, card);
 
@@ -796,6 +805,7 @@ const PlayMixin = {
         }
 
         if (nextTarget === originatorIdx || loopCount >= this.players.length) {
+            this._massAttackCardId = null;   // K zemi! (Velká vlaková loupež): Kulomet doběhl
             this._chronShotDone();
             this.pendingResponse.active = false;
             this.phase = "PLAY";

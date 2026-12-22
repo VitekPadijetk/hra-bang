@@ -1237,7 +1237,8 @@ function drawOpponents(ctx) {
             // …a Soukromý vůz: na majitele s prázdnou rukou nejde karta BANG! z ruky (server
             // se ptá jen v playBang – zelené karty, Doc Holyday ani Odstřelovač ho neruší).
             const _gtrPrivHere = isShoot && selectedState.cardIndex != null && selectedState.greenCardId == null &&
-                !selectedState.doc && !_sniperArmed && gtrPrivateShield(state, myIndex, actualIdx);
+                !selectedState.doc && !_sniperArmed && _selCard?.effect !== 'GTR_KNIFE_REVOLVER' &&
+                gtrPrivateShield(state, myIndex, actualIdx);
             const _canHitHere = !_gtrPrivHere && computeCanHit(state, myIndex, actualIdx, selectedState.reach);
             const isJail = selectedState.action === 'Vězení';
             // Údolí stínů – Chřestýš / Odměna: před libovolného hráče (i šerifa), jen ne

@@ -676,6 +676,9 @@ class GameState {
         // neberou (Vězení sebralo tah, Vendeta neuspěla) – nejpozději na konci tahu.
         this._drainJohnPain();
         // Ozbrojení a nebezpeční – Big Fifty: pojistka, ať vypnutá schopnost nepřežije tah.
+        // (Revolver s nožem, jehož výstřel se do konce tahu neuzavřel, už nesnímá.)
+        this._gtrKnife = null;
+        this._gtrEvaded = null;
         this._adShotEnd();
         // Údolí stínů: výstřel, který se do konce tahu nestihl odpálit (střelec nebo cíl
         // mezitím odešel, tah skončil smrtí), propadá – patřil efektu tohohle tahu.
@@ -694,6 +697,9 @@ class GameState {
         // Zuzana → Vendeta → nový tah. Sedí tady (a ne v tryEndTurn), protože se do
         // nextTurn chodí DVĚMA cestami – tryEndTurn i discardCard.
         if (this._zuzanaPenalty()) return;
+        // Velká vlaková loupež – Pokladna: „Na konci svého tahu si dober 1 kartu" (i když
+        // tah sebralo Vězení nebo ukončil Expresní vůz, R20). Tah posune až fronta.
+        if (this._gtrEndDraws && this._gtrEndDraws()) return;
         // Fistful – Vendeta: na konci svého tahu hráč sejme kartu a při ♥ hraje ještě
         // jednou. Gate je úplně nahoře, PŘED odchodem ducha (Město duchů): duch Vendetu
         // dostává taky (R10) a ze hry odchází až na konci toho tahu navíc.

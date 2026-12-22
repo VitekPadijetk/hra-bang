@@ -73,6 +73,7 @@ const CHECK_LABEL = {
     RATTLESNAKE: 'Chřestýš', AD_BOMB: 'Bomba', COLORADO: 'Colorado Bill',
     AD_JULIE: 'Julie Cutter', DON_BELL: 'Don Bell', BARREL: 'Barel',
     JOURDONNAIS: 'Jourdonnais', GTR_DINING: 'Jídelní vůz',
+    GTR_CACTUS: 'Kaktus', GTR_KNIFE: 'Revolver s nožem',
 };
 
 // Zlatá horečka – `gear.act` bez vlastní karty.

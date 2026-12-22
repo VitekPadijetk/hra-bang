@@ -4,7 +4,7 @@ Podklad: [`docs/vlakova-loupez.md`](vlakova-loupez.md) (texty všech 16 vagonů,
 lokomotivy, 16 hracích karet a 8 postav, česká a mezinárodní upřesnění, rozdíly vydání,
 co pravidla neřeší).
 
-**Stav (2026-12-22): hotové fáze V0 (kostra), V1 (braní), V2 (konečná), V3 (vagony) a V4 (Vagon duchů).** Rozšíření jde
+**Stav (2026-12-22): hotové fáze V0 (kostra), V1 (braní), V2 (konečná), V3 (vagony) a V4 (Vagon duchů); V5 rozpracovaná (Dragoon, Pokladna, Kaktus, K zemi!, Revolver s nožem).** Rozšíření jde
 zapnout v běžné hře (`MENU_EXPANSIONS`, klíč `vlakova_loupez`, nápověda „Rozpracované…"):
 vlak se postaví, šerif ho na začátku tahu posouvá a na konečné hráč na tahu dostane šanci
 vzít vagon, pak proběhne efekt lokomotivy (Ironhorse = BANG! na všechny bez útočníka,
@@ -1209,6 +1209,27 @@ a push, a po renderu prosba o ověření v prohlížeči.
 - **Ruby** balíčku vagonů a stanic (`carriage_back`, `station_back`) jsou dodané:
   `GTR_CAR_BACK` / `GTR_ST_BACK` (view/train.js) kreslí balíček vagonů v pásu, start letu
   Salonního vozu a otočení stanic při restartu (stará → rub → nová).
+
+**Co se ve V5 odchýlilo od tabulky (průběžně):**
+
+- **Dragoon** zvedá limit přes `gtrDragoonExtra` (core/trainRobbery.js) v `bangLimitFor`
+  i `_bangBase` v `playBang` – vzor Bandalíru bez platby; Laso ho vypíná.
+- **Pokladna** líže na konci tahu branou `_gtrEndDraws` v `nextTurn` (za Zuzanou, před
+  Vendetou), takže i po přeskočeném tahu ve Vězení a po Expresním voze (R20). Líznutí jde
+  frontou jako `UHYB_DRAW` s `label: 'Pokladna'` (štítek fáze ho čte) a tah posune
+  pokračování `NEXT_TURN`. Jimmy Texas (V6) přičte do `gtrEndDrawCount`.
+- **Kaktus a K zemi!** se počítají za Vedle! v `playsAsMissed` (kartami Vedle! nejsou –
+  stanice, Calamity Janet). Kaktus sejme frontou (`GTR_CACTUS` → `CHECK_DRAW`, štítky
+  v `AD_CHECK_LABEL` / `adCheckVerdict` / kronice / `core/pending.js`). K zemi! bere kartu
+  **synchronně na konci výstřelu** (`_gtrShotEnd` z trychtýře `_adShotEnd`), ne frontou:
+  položka fronty, která nic nerozeběhne, rozbila pokračování po frontě (zasekla se
+  konečná). ID zahrané karty nese kontext výstřelu `vos.gtrCardId` (playBang), u Kulometu
+  `_massAttackCardId`.
+- **Revolver s nožem** se míří jako BANG! (`SHOOT`, `play_bang`), ale `playBang` ho předá
+  vlastní cestě `_gtrPlayKnife` – resolution jako bang-efekt (Slab, Soukromý vagon,
+  Kazatel ne), limit čerpá. Sejmutí `GTR_KNIFE` jde na konci výstřelu do fronty **před**
+  ostatní (`unshift`); K zemi! obránce si sejmutí nese (`evadedIdx` – v `SEAT_KEYS`).
+  Neplatná sejmutí vyhazuje `_pruneSuzyQueue` (`_gtrCheckValid`).
 
 ---
 

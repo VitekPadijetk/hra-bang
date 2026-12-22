@@ -591,6 +591,164 @@ const TrainRobberyMixin = {
         return this.takeRailcar(this.currentPlayerIndex, { mode: 'water', carIdx: opts.gtrCar, placeOn: opts.placeOn });
     },
 
+    // ── Hrací karty (V5) ────────────────────────────────────────────────────────
+    // Revolver s nožem: „Počítá se do limitu 1 karty BANG! za tah. Sejmi: J, Q, K nebo
+    // A = vezmi si Revolver s nožem zpět do ruky." Míří se jako BANG! (play_bang, dostřel
+    // zbraně) a brání se proti němu jako proti BANG!, kartou BANG! ale není (R13):
+    // Soukromý vagon, Slab the Killer (2× Vedle!) ani Kazatel se ho netýkají – proto jde
+    // do resolution jako bang-efekt (`isEffect`), jen limit čerpá. Sejmutí proběhne až
+    // po vyhodnocení výstřelu (`_gtrKnife` → `_gtrShotEnd` na konci obrany).
+    _gtrPlayKnife(attackerIdx, targetIdx, cardIdx) {
+        if (this.phase !== 'PLAY' || attackerIdx !== this.currentPlayerIndex) return;
+        const a = this.players[attackerIdx];
+        const card = a && a.hand[cardIdx];
+        if (!card || card.effect !== 'GTR_KNIFE_REVOLVER') return;
+        if (!gtrKnifeTargetOk(this, attackerIdx, targetIdx)) return;
+        if (this._suitBlocked(attackerIdx, card)) return;                       // High Noon – Želízka
+        if (this._lawLocked(attackerIdx, card, { asBang: true })) return;       // Fistful – Právo západu
+        if (!bangLimitFree(this, a)) return;
+        a.bangsPlayedThisTurn++;
+        a.stats.bangsFired++;
+        this._trackCard(attackerIdx, card.type);
+        this._markBrownPlayed(attackerIdx, card);
+        const target = this.players[targetIdx];
+        this.logEvent('bang', { who: a.name, wi: attackerIdx, target: target.name, ti: targetIdx, card: card.name });
+        this.deck.discard(a.hand.splice(cardIdx, 1)[0]);
+        this.currentAttacker = attackerIdx;
+        this._gtrKnife = { ownerIdx: attackerIdx, cardId: card.id };
+        this.checkSuzyLafayette(a);
+        // Ms. Abigail (hnědá J–A) – Revolver je 5♦, ale ptá se jednotně.
+        const vos = this._adAbbyVos({ gtrCardId: card.id }, card);
+        if (this._apacheImmune(targetIdx, this._effSuit(card), attackerIdx)) {
+            this.logEvent('shot_end', { who: target.name, wi: targetIdx, outcome: 'zruseno', note: 'Apache Kid' });
+            this._adShotEnd();
+            this.phase = 'PLAY';
+            this._processSpecialQueue();
+            return;
+        }
+        this._beginBangResolution(attackerIdx, targetIdx, true, card.name, null, null, vos);
+        this._processSpecialQueue();
+    },
+
+    // Konec obrany (z _adShotEnd – trychtýř všech konců výstřelu, i u každého cíle
+    // Kulometu). K zemi! (`_gtrEvaded`) bere kartu, proti které obránce uhnul, hned –
+    // synchronně, ne frontou: položka fronty, která nic nerozeběhne, by rozbila
+    // pokračování po frontě (CLAUDE.md). Revolver s nožem ale nejdřív sejme (pravidla:
+    // K zemi! ho bere jen tehdy, když se majiteli nevrátí) – sejmutí jde do fronty PŘED
+    // ostatní (unshift), takže Suzy Lafayette, která Revolverem zahrála poslední kartu,
+    // se posuzuje až po něm. Obránce s K zemi! si sejmutí nese (`evadedIdx`).
+    _gtrShotEnd() {
+        const k = this._gtrKnife;
+        const ev = this._gtrEvaded;
+        this._gtrKnife = null;
+        this._gtrEvaded = null;
+        const evSeat = ev && (!k || ev.cardId === k.cardId) ? ev.playerIdx : null;
+        if (k) {
+            const a = { type: 'GTR_KNIFE', playerIdx: k.ownerIdx, cardId: k.cardId,
+                        ...(evSeat != null ? { evadedIdx: evSeat } : {}) };
+            if (this._gtrCheckValid(a)) { this.specialActionQueue.unshift(a); return; }
+            // Majitel mezitím odešel ze hry: Revolver se vrátit nemůže → K zemi! ho bere.
+            if (evSeat != null) this._gtrEvadedTake(evSeat, k.cardId);
+            return;
+        }
+        if (ev) this._gtrEvadedTake(ev.playerIdx, ev.cardId);
+    },
+
+    // Obrana Kaktusem / K zemi! (handleResponse, karta už je v odhozu). Kaktus sejme
+    // frontou, až obrana doběhne („nejdřív doběhne efekt"). K zemi! si poznamená kartu,
+    // proti které hráč uhnul – jen když ji někdo doopravdy zahrál: BANG! a bang-efekty
+    // z ruky (`vos.gtrCardId`) a Kulomet (`_massAttackCardId` – vezme ho první, kdo
+    // K zemi! zahraje). Ironhorse, Fistful of Cards ani výstřel Henryho Blocka kartu nemají.
+    _gtrDefenseCard(playerIdx, card) {
+        if (!card) return;
+        if (card.type === CardType.GTR_CACTUS) {
+            const a = { type: 'GTR_CACTUS', playerIdx };
+            if (this._gtrCheckValid(a)) this.specialActionQueue.push(a);
+            return;
+        }
+        if (card.type !== CardType.GTR_EVADED) return;
+        const pr = this.pendingResponse;
+        if (!pr) return;
+        const id = pr.sourceCard === CardType.GATLING ? this._massAttackCardId : (pr.vos && pr.vos.gtrCardId);
+        if (id == null) return;
+        this._gtrEvaded = { playerIdx, cardId: id };
+    },
+
+    // Má sejmutí z fronty smysl? (Kaktus: hráč ve hře a smí se léčit; Revolver s nožem:
+    // majitel ve hře a karta pořád v odhozu.) Ptá se _pruneSuzyQueue – po pročištění
+    // fronta drží jen to, co _processSpecialQueue opravdu rozeběhne.
+    _gtrCheckValid(a) {
+        const p = this.players[a.playerIdx];
+        if (!p || !isInPlay(p)) return false;
+        if (a.type === 'GTR_CACTUS') return canHeal(p) && !isVosGhost(p);
+        return this.deck.discardPile.some(c => c && c.id === a.cardId);
+    },
+
+    // Z fronty: sejmutí Kaktusu / Revolveru s nožem (vzor TEREN_CHECK – CHECK_DRAW →
+    // CHECKING → _applyCheckResult, takže se veze Lucky Duke, John Pain i cinematika).
+    _gtrCheckStart(action) {
+        this.pendingCheckDraw = { active: true, playerIdx: action.playerIdx, dynamiteIdx: null, jailIdx: null,
+                                  reason: action.type,
+                                  ...(action.cardId != null ? { gtrCard: { id: action.cardId, evadedIdx: action.evadedIdx ?? null } } : {}) };
+        this.phase = 'CHECK_DRAW';
+    },
+
+    // Výsledek sejmutí (volá _applyCheckResult): Kaktus ♥♦ = +1 život, Revolver s nožem
+    // J–A = zpátky do ruky (jinak si ho vezme obránce s K zemi!). Pak se fronta dobírá.
+    _gtrCheckResult(check) {
+        const p = this.players[check.playerIdx];
+        if (check.reason === 'GTR_CACTUS') {
+            if (p && gtrCactusHeals(this, check.card) && canHeal(p)) this._heal(p, 1);
+        } else if (check.reason === 'GTR_KNIFE' && check.gtrCard) {
+            const g = check.gtrCard;
+            if (p && isInPlay(p) && gtrKnifeBack(check.card)) {
+                const card = this.deck.takeFromDiscard(g.id);
+                if (card) {
+                    p.hand.push(card);
+                    this._gtrAnimPush({ type: 'discard_to_hand', toPlayerIdx: check.playerIdx, cardId: card.id });
+                    this.logEvent('special', { who: p.name, card: card.name, msg: 'vrací se do ruky' });
+                }
+            } else if (g.evadedIdx != null) {
+                this._gtrEvadedTake(g.evadedIdx, g.id);
+            }
+        }
+        // Fáze CHECKING se jako „přerušená" pamatovat nesmí (vzor Julie Cutter).
+        this.phase = this.interruptedPhase || 'PLAY';
+        this._resumeAfterSpecial();
+    },
+
+    // K zemi!: karta, proti které hráč uhnul, z odhozu do ruky (když tam ještě je –
+    // Kulomet už mohl vzít někdo jiný).
+    _gtrEvadedTake(playerIdx, cardId) {
+        const p = this.players[playerIdx];
+        if (!p || !isInPlay(p)) return;
+        const card = this.deck.takeFromDiscard(cardId);
+        if (!card) return;
+        p.hand.push(card);
+        this._gtrAnimPush({ type: 'discard_to_hand', toPlayerIdx: playerIdx, cardId: card.id });
+        this.logEvent('special', { who: p.name, card: 'K zemi!', msg: `bere si ${card.name}`, taken: card.name });
+    },
+
+    // Brána v nextTurn (konec tahu, i přeskočeného Vězením a ukončeného Expresním vozem,
+    // R20): Pokladna – „Na konci svého tahu si dober 1 kartu." Líže se jednotně (fronta
+    // UHYB_DRAW → klik na balíček) a tah se posune, až fronta doběhne. Jednou za tah.
+    _gtrEndDraws() {
+        if (!this.gtrTrain) return false;
+        const idx = this.currentPlayerIndex;
+        const p = this.players[idx];
+        if (!p || !isInPlay(p) || p._gtrEndDrawTurn === this.turnId || this.winner) return false;
+        const n = gtrEndDrawCount(this, idx);
+        if (!n) return false;
+        p._gtrEndDrawTurn = this.turnId;
+        for (let k = 0; k < n; k++) this.specialActionQueue.push({ type: 'UHYB_DRAW', playerIdx: idx, label: 'Pokladna' });
+        this.logEvent('special', { who: p.name, card: 'Pokladna', msg: 'na konci tahu si líže kartu' });
+        this._continueAfterQueue('NEXT_TURN');
+        if (this._processSpecialQueue()) return true;
+        // Nic se nerozeběhlo (nemělo by nastat) → tah se posune hned.
+        this._cancelAfterQueue('NEXT_TURN');
+        return false;
+    },
+
     // ── Použití vagonů „odhoď" (V3, §2.10) ──────────────────────────────────────
     // Jde stejnou cestou jako zelené karty (activateGreenCard → sem): vagon se odhodí
     // (pod balíček vagonů – Deck.discard to udělá sám a vlak se hned doplní) a spustí

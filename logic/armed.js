@@ -700,6 +700,8 @@ const ArmedMixin = {
     // a pojistkou v nextTurn. Dokud příznak drží, hasAbility cíli nic nepovolí.
     _adShotEnd() {
         (this.players || []).forEach(p => { if (p && p._adMuted) delete p._adMuted; });
+        // Velká vlaková loupež – Revolver s nožem sejme a K zemi! bere kartu, až výstřel doběhne.
+        if (this._gtrKnife || this._gtrEvaded) this._gtrShotEnd();
     },
 
     // ── Bedna (§4) ──────────────────────────────────────────────────────────────

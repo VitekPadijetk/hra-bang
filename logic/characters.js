@@ -220,6 +220,13 @@ const CharactersMixin = {
             }
             // Ozbrojení a nebezpeční – zásahy výbuchu Bomby: fáze čeká na klik oběti, ta
             // mezitím mohla odejít ze hry (jiný zásah z téže akce).
+            // Velká vlaková loupež – sejmutí Kaktusu (+1 život) a Revolveru s nožem (zpět do
+            // ruky): bez smyslu, když hráč odešel ze hry, je na plných životech (Kaktus) nebo
+            // Revolver už v odhozu neleží – CHECK_DRAW by čekalo na zbytečný klik.
+            if (a.type === 'GTR_CACTUS' || a.type === 'GTR_KNIFE') {
+                if (!this._gtrCheckValid(a)) this.specialActionQueue.splice(i, 1);
+                continue;
+            }
             if (a.type === 'AD_BOMB_BLAST') {
                 const t = this.players[a.playerIdx];
                 if (!isInPlay(t) || isVosGhost(t)) this.specialActionQueue.splice(i, 1);
@@ -347,7 +354,8 @@ const CharactersMixin = {
             this.pendingSuzyDraw = { playerIdx: action.playerIdx };
             this.phase = "SUZY_DRAW";
         } else if (action.type === 'UHYB_DRAW') {
-            this.pendingUhybDraw = { playerIdx: action.playerIdx };
+            // `label` = čím se líže, když to není Úhyb (Pokladna – Velká vlaková loupež).
+            this.pendingUhybDraw = { playerIdx: action.playerIdx, ...(action.label ? { label: action.label } : {}) };
             this.phase = "UHYB_DRAW";
         } else if (action.type === 'TEREN_CHECK') {
             // Divoký západ – Teren Kill: sejmutí na vyřazení. Jde stejnou cestou jako
@@ -394,6 +402,10 @@ const CharactersMixin = {
         } else if (action.type === 'GTR_GHOST_GIVE') {
             // Velká vlaková loupež – šerif získal Vagon duchů, vyloží ho před jiného hráče.
             if (!this._gtrGhostGiveStart(action)) return this._processSpecialQueue();
+        } else if (action.type === 'GTR_CACTUS' || action.type === 'GTR_KNIFE') {
+            // Velká vlaková loupež – sejmutí Kaktusu / Revolveru s nožem (vzor TEREN_CHECK;
+            // že má smysl, zaručilo pročištění fronty výš).
+            this._gtrCheckStart(action);
         } else if (action.type === 'VULTURE_SPLIT') {
             this._nextVultureSplitPick();
         } else if (action.type === 'KILL_REWARD') {

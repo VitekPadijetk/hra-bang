@@ -186,7 +186,9 @@ function phaseActorBy(field, key = 'playerIdx') {
     registerPhase('BART_DRAW',       { actor: by('pendingBartDraw'),      text: 'Bart Cassidy – líže za zranění', queueOwned: true });
     registerPhase('EL_GRINGO_STEAL', { actor: by('pendingElGringoSteal'), text: 'El Gringo – bere kartu',         queueOwned: true });
     registerPhase('SUZY_DRAW',       { actor: by('pendingSuzyDraw'),      text: 'Suzy Lafayette – líže si kartu', queueOwned: true });
-    registerPhase('UHYB_DRAW',       { actor: by('pendingUhybDraw'),      text: 'Úhyb – líže si kartu',           queueOwned: true });
+    // (`label` = čím se líže, když to není Úhyb – Pokladna z Velké vlakové loupeže.)
+    registerPhase('UHYB_DRAW',       { actor: by('pendingUhybDraw'),      text: 'Úhyb – líže si kartu',           queueOwned: true,
+        label(state) { const l = state.pendingUhybDraw && state.pendingUhybDraw.label; return l ? `${l} – líže si kartu` : this.text; } });
     // Dodge City – „odhoď další kartu": cíl se volí PŘED zaplacením, pak se čeká
     // jen na výběr ceny (DISCARD_ANOTHER). Následný steal/rvačka běží přes SELECTING_TARGET_CARD.
     registerPhase('DISCARD_ANOTHER', { actor: by('pendingDiscardAnother'), text: 'odhazuje další kartu' });

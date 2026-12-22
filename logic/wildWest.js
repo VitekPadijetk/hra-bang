@@ -48,6 +48,8 @@ const SEAT_KEYS = new Set([
     'checkerIdx',
     // Velká vlaková loupež – Expresní vůz: komu patří tah navíc (do příštího nextTurn).
     '_gtrExpressIdx',
+    // …a K zemi! proti Revolveru s nožem: kdo si Revolver vezme, když se majiteli nevrátí.
+    'evadedIdx',
 ]);
 // Klíč, jehož hodnota je POLE sedadel (fronty, pořadí, seznamy):
 const SEAT_LIST_KEYS = new Set([

@@ -90,7 +90,8 @@ const ChecksMixin = {
             // Velká vlaková loupež – Jídelní vůz: kam se po sejmutí pokračuje (`gtrThen`).
             const extra = pcd.colorado ? { colorado: pcd.colorado }
                         : pcd.adJulie ? { adJulie: pcd.adJulie }
-                        : pcd.gtrThen ? { gtrThen: pcd.gtrThen } : {};
+                        : pcd.gtrThen ? { gtrThen: pcd.gtrThen }
+                        : pcd.gtrCard != null ? { gtrCard: pcd.gtrCard } : {};
             if (this._checkRevealCount(p) > 1) {
                 this.startLuckyDukeCheck({ reason: pcd.reason, playerIdx: pcd.playerIdx, boardIdx: null, checksLeft: 1, active: false, ...extra });
                 return;
@@ -238,6 +239,8 @@ const ChecksMixin = {
         else if (check.reason === "AD_JULIE") checkResult = (suit === Suits.HEARTS || suit === Suits.DIAMONDS) ? 'červená → útočník je cílem BANG!' : 'nic';
         else if (check.reason === "DON_BELL") checkResult = (suit === Suits.HEARTS || suit === Suits.DIAMONDS) ? 'červená → tah navíc' : 'konec tahu';
         else if (check.reason === "GTR_DINING") checkResult = (suit === Suits.HEARTS) ? 'srdce → +1 život' : 'nic';
+        else if (check.reason === "GTR_CACTUS") checkResult = (suit === Suits.HEARTS || suit === Suits.DIAMONDS) ? 'červená → +1 život' : 'nic';
+        else if (check.reason === "GTR_KNIFE") checkResult = gtrKnifeBack(check.card) ? 'J–A → zpět do ruky' : 'zůstává v odhozu';
         else checkResult = (suit === Suits.HEARTS) ? 'srdce → uhnul' : 'neuhnul';
         this.logEvent('check', { who: p.name, kind: check.reason, card: `${check.card.value}${suit}`, result: checkResult });
 
@@ -315,6 +318,9 @@ const ChecksMixin = {
                 // Ozbrojení a nebezpeční: po Chřestýši ještě Bomba.
                 this._adBombOrDraw(check.playerIdx);
             }
+        } else if (check.reason === "GTR_CACTUS" || check.reason === "GTR_KNIFE") {
+            // Velká vlaková loupež – Kaktus / Revolver s nožem (z fronty, logic/trainRobbery.js).
+            this._gtrCheckResult(check);
         } else if (check.reason === "GTR_DINING") {
             // Velká vlaková loupež – Jídelní vůz: ♥ (podle _effSuit) = +1 život.
             this._gtrDiningResult(check, suit === Suits.HEARTS);

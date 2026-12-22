@@ -197,6 +197,19 @@ function describePendingCheck(state, viewerIdx) {
                 detail: '♥ = získáváš 1 život',
             };
         }
+        // Velká vlaková loupež – Kaktus (po obraně) a Revolver s nožem (po výstřelu).
+        if (pcd.reason === 'GTR_CACTUS' || pcd.reason === 'GTR_KNIFE') {
+            const cactus = pcd.reason === 'GTR_CACTUS';
+            return {
+                forMe: pcd.playerIdx === viewerIdx,
+                kind: pcd.reason,
+                playerIdx: pcd.playerIdx,
+                waitingName: nameOf(pcd.playerIdx),
+                short: cactus ? 'Kaktus' : 'Revolver s nožem',
+                title: (cactus ? '🌵 Kaktus' : '🔪 Revolver s nožem') + ' – lízni si kontrolní kartu',
+                detail: cactus ? '♥ nebo ♦ = získáváš 1 život' : 'J, Q, K nebo A = Revolver s nožem se ti vrací do ruky',
+            };
+        }
         // Zlatá horečka – Don Bell: sejmutí na KONCI tahu, stejně jako Vendeta.
         if (pcd.reason === 'DON_BELL') {
             return {
