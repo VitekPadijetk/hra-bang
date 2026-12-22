@@ -3420,6 +3420,9 @@ function renderUI() {
     // …a okno vagonů s volbou (Dobytčák / Poštovní / Salonní vůz) – drží ho fáze.
     if (['GTR_CATTLE', 'GTR_MAIL', 'GTR_LOUNGE', 'GTR_GHOST_GIVE'].includes(state.phase)) renderGtrPickOverlay();
     else App.gtrPick = null;
+    // …a Vlaková loupež: cíl rozhoduje kartu po kartě (fáze GTR_ROBBERY).
+    if (state.phase === 'GTR_ROBBERY') renderGtrRobberyOverlay();
+    else App.gtrRobPick = null;
     // board.js právě zapsal přesné pozice rezervovaných slotů → zaměř na ně letící líznutí.
     retargetDrawAnims();
     // Nové sprity vznikly bez zvýraznění → hned nasaď hover na kartu pod kurzorem (bez čekání

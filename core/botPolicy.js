@@ -534,6 +534,18 @@ function gtrBotPhase(state, idx, kind, beliefs) {
         }
         return { event: 'gtr_ghost_give', payload: { toIdx: to } };
     }
+    if (kind === 'GTR_ROBBERY') {
+        // Vlaková loupež: za každou kartu ve hře odhodit, nebo schytat BANG!. Bot nastaví
+        // kůži jen za cennou kartu (vagon, zbraň, Barel…), když má čím uhnout a život
+        // navíc; špatné karty (Vězení, Dynamit) odhodí vždycky rád.
+        const r = state.pendingGtrRobbery;
+        const cards = gtrRobberyCards(me, r.done || []);
+        const card = cards.slice().sort((a, b) => keepScore(b) - keepScore(a))[0];
+        if (!card) return { event: 'gtr_robbery', payload: { cardId: null, bang: false } };
+        const dodge = (me.hand || []).some(c => c && !c._placeholder && playsAsMissed(state, me, c));
+        const bang = keepScore(card) >= 5 && me.health >= 3 && dodge;
+        return { event: 'gtr_robbery', payload: { cardId: card.id, bang } };
+    }
     if (kind === 'GTR_CATTLE') {
         const ids = state.pendingGtrCattle.cards;
         const pile = state.deck.discardPile || [];
@@ -1195,6 +1207,8 @@ function keepScore(card) {
         case 'K zemi!': return 7;                 // Vedle! a k tomu karta útočníka
         case 'Revolver s nožem': return 6;        // výstřel, který se může vrátit
         case 'Pokladna': return 5;                // karta navíc každý tah
+        case 'Vlaková loupež': return 4;
+        case 'Nejhledanější': return 2;
         default: return 1;
     }
 }
@@ -1491,6 +1505,12 @@ function forcedLawIntent(state, myIndex, beliefs, card, cardIdx) {
             return { event: 'play_card', payload: { index: cardIdx, gtrCar: ci,
                 ...(cars[ci].placeAny ? { placeOn: tg.includes(myIndex) ? myIndex : tg[0] } : {}) } };
         }
+        // Velká vlaková loupež – Vlaková loupež: kdokoli jiný ve hře (radši s kartami ve hře).
+        case 'Vlaková loupež': {
+            let t = pick(i => gtrRobberyTargetOk(state, myIndex, i) && gtrRobberyCards(state.players[i]).length > 0);
+            if (t === -1) t = pick(i => gtrRobberyTargetOk(state, myIndex, i));
+            return t === -1 ? null : special(t);
+        }
         case 'Šíp': {
             const ok = adArrowTargets(state, myIndex);
             const t = pick(i => ok.includes(i));
@@ -1685,6 +1705,15 @@ function decidePlay(state, myIndex, beliefs) {
             return;
         }
 
+        // Velká vlaková loupež – Vlaková loupež: nepříteli s kartami ve hře (bez dostřelu).
+        if (action === 'Vlaková loupež') {
+            const tgt = rankEnemies(state, myIndex, beliefs, false).find(e =>
+                gtrRobberyTargetOk(state, myIndex, e.idx) && gtrRobberyCards(state.players[e.idx]).length > 0);
+            if (tgt) consider(30,
+                { event: 'play_special', payload: { attackerIdx: myIndex, targetIdx: tgt.idx, cardIdx: i } });
+            return;
+        }
+
         if (action === T.DUEL) {
             // Velká vlaková loupež – Vězeňský vagon: na jeho držitele Duel nejde.
             const tgt = shootTargets(state, myIndex, beliefs)
@@ -1850,6 +1879,12 @@ function decidePlay(state, myIndex, beliefs) {
         if (card.type === T.BARREL) { consider(25, intent); return; }
         // Velká vlaková loupež – Pokladna: karta navíc na konci každého tahu.
         if (card.type === 'Pokladna') { consider(24, intent); return; }
+        // Nejhledanější: každý sejme (♠ = −1 život, i já) – jen s převahou nepřátel.
+        if (card.effect === 'GTR_MOST_WANTED') {
+            const { pos, neg } = aoeBalance();
+            if (pos >= 2 && pos > neg + 1 && me.health >= 2) consider(28, intent);
+            return;
+        }
         if (card.type === T.EQUIPMENT) { consider(20, intent); return; }
         // Karty za víc karet se hrají PRVNÍ v tahu: co si líznu, můžu ještě ten tah zahrát
         // (klidně další Bang!). Proto přebíjejí i střelbu (50–55) a vyložení zbraně.
@@ -2779,6 +2814,7 @@ function _decideBotActionRun(state, myIndex, beliefs) {
         case 'GTR_MAIL':
         case 'GTR_LOUNGE':
         case 'GTR_GHOST_GIVE':
+        case 'GTR_ROBBERY':
             return gtrBotPhase(state, myIndex, pa.kind, beliefs);
 
         case 'GTR_EOTL_TAKE': {

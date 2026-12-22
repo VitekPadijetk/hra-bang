@@ -47,7 +47,8 @@ const GTR_TRAIN_CARS = 3;
 // Které DRUHY hracích karet (jméno karty) už mají hotový efekt, a tedy smí do balíčku
 // (vzor AD_CARDS_READY). Fáze V2 přidala karty, které hýbou vlakem; zbytek přijde ve V5.
 const GTR_CARDS_READY = ['Příští stanice', 'Plnou parou vpřed', 'Vodojem',
-    'Dragoon', 'Pokladna', 'Kaktus', 'K zemi!', 'Revolver s nožem'];
+    'Dragoon', 'Pokladna', 'Kaktus', 'K zemi!', 'Revolver s nožem',
+    'Nejhledanější', 'Vlaková loupež'];
 
 // Data hracích karet zúžená na hotové druhy – tohle jde do balíčku (`_deckDataFor`,
 // logic/setup.js). `data` je celý soubor cards.vlakova_loupez.json, nebo jen `cards`.
@@ -629,6 +630,36 @@ function gtrKnifeTargetOk(state, idx, ti) {
     return _gtrCanHit(state, idx, ti);
 }
 
+// Vlaková loupež: „Počítá se do limitu 1 karty BANG! za tah. Hráč, který je cílem této
+// karty, se musí za každou svou kartu ve hře rozhodnout: buď ji odhodí, nebo se stane
+// cílem efektu BANG!" Cíl kdokoli jiný ve hře (bez vzdálenosti). Kartou BANG! není (R13).
+function gtrRobberyTargetOk(state, idx, ti) {
+    const t = state && state.players && state.players[ti];
+    return !!t && ti !== idx && isInPlay(t);
+}
+
+// Karty ve hře, o kterých se při Vlakové loupeži rozhoduje (zbraň, stůl i vagony;
+// vybavení Zlaté horečky kartou ve hře není). `skip` = ID karet, o kterých už rozhodl.
+function gtrRobberyCards(p, skip = []) {
+    if (!p) return [];
+    const out = [];
+    if (p.weapon && p.weapon.id !== -1 && p.weapon.id != null) out.push(p.weapon);
+    (p.board || []).forEach(c => { if (c) out.push(c); });
+    return out.filter(c => !skip.includes(c.id));
+}
+
+// Fáze GTR_ROBBERY: cíl Vlakové loupeže rozhoduje o kartě (`pendingGtrRobbery =
+// { playerIdx, byIdx, cardId, done }`) – akce gtr_robbery { cardId, bang }.
+function gtrRobberyPhase(state, idx) {
+    const r = state && state.pendingGtrRobbery;
+    return !!r && state.phase === 'GTR_ROBBERY' && r.playerIdx === idx;
+}
+function gtrRobberyOk(state, idx, cardId) {
+    if (!gtrRobberyPhase(state, idx)) return false;
+    const r = state.pendingGtrRobbery;
+    return gtrRobberyCards(state.players[idx], r.done || []).some(c => c.id === cardId);
+}
+
 // ── Fáze vagonů (Dobytčák, Poštovní a Salonní vůz) ────────────────────────────
 // Dobytčák: „Podívej se na vrchní 3 karty z hromádky odhozených karet a jednu z nich si
 // vezmi do ruky." Karty leží v odhozu (veřejné), `pendingGtrCattle.cards` jsou jejich ID.
@@ -727,6 +758,16 @@ if ((typeof registerPhase === 'undefined' || typeof phaseActorBy === 'undefined'
             return { event: 'gtr_ghost_give', payload: { toIdx: null } };
         },
     });
+    // Vlaková loupež: cíl rozhoduje kartu po kartě (nouzově první kartu odhodí).
+    registerPhase('GTR_ROBBERY', {
+        actor: phaseActorBy('pendingGtrRobbery'),
+        text: 'Vlaková loupež – odhodí kartu, nebo BANG!?',
+        safeAction: (s) => {
+            const r = s.pendingGtrRobbery;
+            const c = gtrRobberyCards(s.players[r.playerIdx], r.done || [])[0];
+            return { event: 'gtr_robbery', payload: { cardId: c ? c.id : null, bang: false } };
+        },
+    });
     // Salonní vůz: který ze dvou vagonů si nechá a komu dá druhý.
     registerPhase('GTR_LOUNGE', {
         actor: phaseActorBy('pendingGtrLounge'),
@@ -761,5 +802,6 @@ if (typeof module !== 'undefined' && module.exports) {
         gtrCoalTargets, gtrUseOk, gtrUseKind, gtrUseDraws, gtrGreenActivate, gtrReactOptions, gtrReactOk,
         gtrCattlePhase, gtrMailPhase, gtrMailOk, gtrLoungePhase, gtrLoungeOk,
         gtrDragoonExtra, gtrEndDrawCount, gtrKnifeBack, gtrCactusHeals, gtrKnifeTargetOk,
+        gtrRobberyTargetOk, gtrRobberyCards, gtrRobberyPhase, gtrRobberyOk,
     };
 }

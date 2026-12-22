@@ -4,7 +4,7 @@ Podklad: [`docs/vlakova-loupez.md`](vlakova-loupez.md) (texty všech 16 vagonů,
 lokomotivy, 16 hracích karet a 8 postav, česká a mezinárodní upřesnění, rozdíly vydání,
 co pravidla neřeší).
 
-**Stav (2026-12-22): hotové fáze V0 (kostra), V1 (braní), V2 (konečná), V3 (vagony) a V4 (Vagon duchů); V5 rozpracovaná (Dragoon, Pokladna, Kaktus, K zemi!, Revolver s nožem).** Rozšíření jde
+**Stav (2026-12-22): hotové fáze V0 (kostra), V1 (braní), V2 (konečná), V3 (vagony) a V4 (Vagon duchů); V5 rozpracovaná (Dragoon, Pokladna, Kaktus, K zemi!, Revolver s nožem, Nejhledanější, Vlaková loupež).** Rozšíření jde
 zapnout v běžné hře (`MENU_EXPANSIONS`, klíč `vlakova_loupez`, nápověda „Rozpracované…"):
 vlak se postaví, šerif ho na začátku tahu posouvá a na konečné hráč na tahu dostane šanci
 vzít vagon, pak proběhne efekt lokomotivy (Ironhorse = BANG! na všechny bez útočníka,
@@ -1230,6 +1230,22 @@ a push, a po renderu prosba o ověření v prohlížeči.
   Kazatel ne), limit čerpá. Sejmutí `GTR_KNIFE` jde na konci výstřelu do fronty **před**
   ostatní (`unshift`); K zemi! obránce si sejmutí nese (`evadedIdx` – v `SEAT_KEYS`).
   Neplatná sejmutí vyhazuje `_pruneSuzyQueue` (`_gtrCheckValid`).
+- **Nejhledanější** (`_gtrPlayWanted`, efekt `GTR_MOST_WANTED`) se odhodí hned a sejmutí
+  jedou po stole od hráče na tahu (`_gtrWanted.queue`, `CHECK_DRAW` s `reason
+  'GTR_WANTED'`). Přeskočí se, kdo život ztratit nemůže (Duch z Údolí stínů, duch Města
+  duchů, stín). ♠ = klikaný zásah bez útočníka (`pendingDynamiteDamage`, `resume
+  'GTR_WANTED'`) – Obětavý skok i Bart Cassidy fungují, odměna ani pokuta ne (R7). Výhra
+  se vyhodnotí až po posledním (`_gtrDeferWin`, R5); padl-li hráč na tahu, posune se tah
+  až po konci efektu. Pokračování po frontě: `AFTER_QUEUE.GTR_WANTED`.
+- **Vlaková loupež** jde přes `play_special` (akce `'Vlaková loupež'`, cíl kdokoli jiný ve
+  hře – `gtrRobberyTargetOk`), `playSpecialCard` ji hned předá `_gtrPlayRobbery`. Čerpá
+  limit, kartou BANG! není. Brána úniku (`resume.kind 'GTR_ROBBERY'`) i Ms. Abigail.
+  Cíl rozhoduje ve fázi `GTR_ROBBERY` (`pendingGtrRobbery`, akce `gtr_robbery {cardId,
+  bang}`) kartu po kartě o zbrani a stole (vagony padají pod balíček vagonů přes
+  `_gtrPay`). BANG! = `_beginBangResolution` se střelcem = kdo loupež zahrál, a po jeho
+  doběhnutí další karta přes `_gtrAfterHit` (`_gtrRobbery.shooting`) → `AFTER_QUEUE.GTR_ROBBERY`.
+  Bot nastaví kůži jen za cennou kartu, má-li čím uhnout a aspoň 3 životy. Klient: cílení
+  přes `adAimRole`, okno `renderGtrRobberyOverlay` (view/train.js).
 
 ---
 

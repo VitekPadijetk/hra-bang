@@ -240,6 +240,7 @@ const ChecksMixin = {
         else if (check.reason === "DON_BELL") checkResult = (suit === Suits.HEARTS || suit === Suits.DIAMONDS) ? 'červená → tah navíc' : 'konec tahu';
         else if (check.reason === "GTR_DINING") checkResult = (suit === Suits.HEARTS) ? 'srdce → +1 život' : 'nic';
         else if (check.reason === "GTR_CACTUS") checkResult = (suit === Suits.HEARTS || suit === Suits.DIAMONDS) ? 'červená → +1 život' : 'nic';
+        else if (check.reason === "GTR_WANTED") checkResult = (suit === Suits.SPADES) ? 'pik → ztrácí 1 život' : 'nic';
         else if (check.reason === "GTR_KNIFE") checkResult = gtrKnifeBack(check.card) ? 'J–A → zpět do ruky' : 'zůstává v odhozu';
         else checkResult = (suit === Suits.HEARTS) ? 'srdce → uhnul' : 'neuhnul';
         this.logEvent('check', { who: p.name, kind: check.reason, card: `${check.card.value}${suit}`, result: checkResult });
@@ -318,6 +319,9 @@ const ChecksMixin = {
                 // Ozbrojení a nebezpeční: po Chřestýši ještě Bomba.
                 this._adBombOrDraw(check.playerIdx);
             }
+        } else if (check.reason === "GTR_WANTED") {
+            // Velká vlaková loupež – Nejhledanější: ♠ = klikaný zásah bez útočníka (R7).
+            this._gtrWantedResult(check, suit === Suits.SPADES);
         } else if (check.reason === "GTR_CACTUS" || check.reason === "GTR_KNIFE") {
             // Velká vlaková loupež – Kaktus / Revolver s nožem (z fronty, logic/trainRobbery.js).
             this._gtrCheckResult(check);

@@ -56,7 +56,7 @@ const GROUPS = {
         'ad_place', 'ad_place_done', 'ad_use', 'ad_crate', 'ad_mexicali',
         'ad_bass', 'ad_frankie', 'ad_ringo', 'ad_bomb_pass', 'ad_redraw', 'ad_al', 'ad_abigail',
         'dutch_discard', 'gear_mode', 'jacky_murieta', 'josh_mccloud', 'raddie_snake',
-        'gtr_take', 'gtr_eotl_pass', 'gtr_cattle', 'gtr_mail', 'gtr_lounge', 'gtr_ghost_give',
+        'gtr_take', 'gtr_eotl_pass', 'gtr_cattle', 'gtr_mail', 'gtr_lounge', 'gtr_ghost_give', 'gtr_robbery',
     ] },
     characters: { reg: registerCharacters, events: [
         'bart_cassidy_draw', 'boots_draw', 'madam_yto_draw', 'uhyb_draw', 'get_taken_names',
@@ -79,15 +79,15 @@ for (const [name, { reg, events }] of Object.entries(GROUPS)) {
     });
 }
 
-test('všechny moduly dohromady pokrývají 126 unikátních eventů', () => {
+test('všechny moduly dohromady pokrývají 127 unikátních eventů', () => {
     const all = [];
     for (const { reg } of Object.values(GROUPS)) {
         const socket = mkSocket();
         reg(socket, mkCtx(), () => {});
         all.push(...socket._events);
     }
-    assert.equal(all.length, 126);
-    assert.equal(new Set(all).size, 126, 'žádný event se nesmí registrovat dvakrát');
+    assert.equal(all.length, 127);
+    assert.equal(new Set(all).size, 127, 'žádný event se nesmí registrovat dvakrát');
 });
 
 // Druhá polovina invariantu „bot se nikdy nezasekne" (první je v test/botPolicy.test.js):

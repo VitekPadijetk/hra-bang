@@ -765,6 +765,8 @@ const ValleyMixin = {
         }
         // Šíp: cíl se vyhnul – žádný další cíl nebyl (únik jde jen u jediného cíle).
         if (pe.resume.kind === 'AD_ARROW') this._adArrow = null;
+        // Velká vlaková loupež – Vlaková loupež: cíl se vyhnul, o kartách nerozhoduje.
+        if (pe.resume.kind === 'GTR_ROBBERY') this._gtrRobbery = null;
         return placed;
     },
 
@@ -794,6 +796,12 @@ const ValleyMixin = {
         // Ozbrojení a nebezpeční – Šíp na jediný cíl: cíl se nevyhnul, jede obrana.
         if (r.kind === 'AD_ARROW') {
             this._adArrowNext(pe.attackerIdx);
+            return;
+        }
+        // Velká vlaková loupež – Vlaková loupež: cíl se nevyhnul, rozhoduje kartu po kartě.
+        if (r.kind === 'GTR_ROBBERY') {
+            this.phase = "PLAY";
+            this._gtrRobberyNext();
             return;
         }
         this.phase = "PLAY";

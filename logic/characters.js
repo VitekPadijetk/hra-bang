@@ -35,6 +35,10 @@ const AFTER_QUEUE = {
     // Velká vlaková loupež – konečná: výstřel Ironhorse / šance vzít vagon přidaly do
     // fronty líznutí (Bart Cassidy, Suzy) → další krok krokovače konečné.
     GTR_EOTL:   { rank: 6, method: '_gtrResumeEotl' },
+    // Velká vlaková loupež – Nejhledanější: zásah za ♠ přidal líznutí (Bart Cassidy) →
+    // sejme další hráč. Vlaková loupež: výstřel doběhl → cíl rozhoduje o další kartě.
+    GTR_WANTED:  { rank: 7, method: '_gtrWantedResume' },
+    GTR_ROBBERY: { rank: 8, method: '_gtrRobberyResume' },
 };
 const CharactersMixin = {
     checkSuzyLafayette(player) {

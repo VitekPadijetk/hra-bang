@@ -73,7 +73,7 @@ const CHECK_LABEL = {
     RATTLESNAKE: 'Chřestýš', AD_BOMB: 'Bomba', COLORADO: 'Colorado Bill',
     AD_JULIE: 'Julie Cutter', DON_BELL: 'Don Bell', BARREL: 'Barel',
     JOURDONNAIS: 'Jourdonnais', GTR_DINING: 'Jídelní vůz',
-    GTR_CACTUS: 'Kaktus', GTR_KNIFE: 'Revolver s nožem',
+    GTR_CACTUS: 'Kaktus', GTR_KNIFE: 'Revolver s nožem', GTR_WANTED: 'Nejhledanější',
 };
 
 // Zlatá horečka – `gear.act` bez vlastní karty.
@@ -329,6 +329,11 @@ const CHRONICLE_TYPES = {
                 : e.act === 'lounge' ? 'Salonní vůz' : e.act === 'mail' ? 'Poštovní vůz' : (e.card || 'Vagon');
             return { kind: 'play', actor: _pid(c, e.wi, e.who),
                      target: e.ti != null ? _pid(c, e.ti, e.to || e.target) : null, card, note };
+        }
+        // Vlaková loupež (V5): cíl za kartu ve hře rozhodl – odhodil, nebo BANG!.
+        if (e.act === 'robbery') {
+            return { kind: 'play', actor: _pid(c, e.wi, e.who), target: null, card: 'Vlaková loupež',
+                     note: e.bang ? `nechal si ${e.card} – schytá BANG!` : `odhodil ${e.card}` };
         }
         // Vagon duchů (V4): šerif ho mít nesmí, vyložil ho před jiného hráče.
         if (e.act === 'ghost_give') {

@@ -490,6 +490,12 @@ const TrainRobberyMixin = {
     // Volá se z `_afterFistfulHit` – ze všech míst, kde se obyčejný BANG! uzavírá. Vrací
     // true, když si pokračování vzala na starost tahle cesta.
     _gtrAfterHit() {
+        // Vlaková loupež: výstřel za jednu kartu doběhl → cíl rozhoduje o další.
+        if (this._gtrRobbery && this._gtrRobbery.shooting) {
+            this._gtrRobbery.shooting = false;
+            this._gtrRobberyQueueThen();
+            return true;
+        }
         if (!this._gtrIronhorse || !this.pendingGtrEotl) return false;
         this._gtrEotlQueueThen();
         return true;
@@ -727,6 +733,167 @@ const TrainRobberyMixin = {
         p.hand.push(card);
         this._gtrAnimPush({ type: 'discard_to_hand', toPlayerIdx: playerIdx, cardId: card.id });
         this.logEvent('special', { who: p.name, card: 'K zemi!', msg: `bere si ${card.name}`, taken: card.name });
+    },
+
+    // Nejhledanější: „Každý hráč sejme: ♠ = ztrácí 1 život." Od hráče na tahu po směru,
+    // každý ve hře (Duch, duch Města duchů ani stín život ztratit nemůžou – přeskočí se).
+    // Ztrátu života nikdo nezpůsobil (R7, jako Dynamit): klikaný zásah bez útočníka,
+    // takže bez odměny, pokuty šerifovi i valounu. Výhra se vyhodnotí až po posledním
+    // (R5 – `_gtrDeferWin`). Karta se odhodí hned (efekt jede přes víc fází), proto
+    // vrací false (vzor _vosPlayRound). Sgt. Blaze (V6) smí jednoho vyjmout.
+    _gtrPlayWanted(cardIndex) {
+        const idx = this.currentPlayerIndex;
+        const p = this.players[idx];
+        const card = p.hand.splice(cardIndex, 1)[0];
+        this.deck.discard(card);
+        this._trackCard(idx, card.type);
+        this._markBrownPlayed(idx, card);
+        const n = this.players.length;
+        this._gtrWanted = { byIdx: idx, queue: Array.from({ length: n }, (_, k) => (idx + k) % n) };
+        this._gtrDeferWin = true;
+        this.logEvent('special', { who: p.name, card: card.name, msg: 'každý hráč sejme – ♠ = ztrácí 1 život' });
+        this.checkSuzyLafayette(p);
+        this._gtrWantedNext();
+        return false;
+    },
+
+    // Další hráč, který sejme (nebo konec efektu). Vrací true, když se čeká na sejmutí.
+    _gtrWantedNext() {
+        const w = this._gtrWanted;
+        while (w && w.queue.length) {
+            const i = w.queue.shift();
+            const q = this.players[i];
+            if (!isInPlay(q) || isVosGhost(q) || q._ghost || q._shadow) continue;
+            this.pendingCheckDraw = { active: true, playerIdx: i, dynamiteIdx: null, jailIdx: null, reason: 'GTR_WANTED' };
+            this.phase = 'CHECK_DRAW';
+            return true;
+        }
+        this._gtrWanted = null;
+        this._gtrDeferWin = false;
+        this.checkWinCondition();
+        if (this.winner) return false;
+        this.phase = 'PLAY';
+        this._pruneSuzyQueue();
+        // Padl hráč na tahu: efekt doběhl celý, teprve teď se posune tah (po frontě –
+        // odměny, Vulture Sam), vzor _gtrEotlReturn.
+        if (!isInPlay(this.players[this.currentPlayerIndex])) {
+            if (!this.players.some(q => isInPlay(q))) return false;
+            if (this.specialActionQueue.length) {
+                this._continueAfterQueue('NEXT_TURN');
+                this._processSpecialQueue();
+            } else this.nextTurn();
+            return false;
+        }
+        this._processSpecialQueue();
+        return false;
+    },
+
+    // Výsledek sejmutí Nejhledanějšího: ♠ = klikaný zásah (Obětavý skok, Bart Cassidy,
+    // smrt – takeDynamiteHit, pokračování `GTR_WANTED`), jinak další hráč.
+    _gtrWantedResult(check, spades) {
+        if (spades && this._gtrWanted) {
+            this.pendingDynamiteDamage = { playerIdx: check.playerIdx, hitsLeft: 1, source: 'GTR_WANTED', resume: 'GTR_WANTED' };
+            this.phase = 'DYNAMITE_DAMAGE';
+            return;
+        }
+        this.phase = 'PLAY';
+        this._gtrWantedNext();
+    },
+
+    // Pokračování po zásahu / frontě (AFTER_QUEUE 'GTR_WANTED').
+    _gtrWantedResume() {
+        if (this.winner) { this._gtrWanted = null; return; }
+        this.phase = 'PLAY';
+        this._gtrWantedNext();
+    },
+
+    // Vlaková loupež (play_special). Ověří se všechno dřív, než karta opustí ruku: cíl,
+    // limit karet BANG! (počítá se do něj, R13), Želízka a Právo západu (playSpecialCard).
+    // Apache Kid je imunní vůči kárové kartě (4♦). Cíl se jí smí vyhnout (Útěk, Mick
+    // Defender – hnědá karta na jediný cíl) a Ms. Abigail ji smí ignorovat (J♣).
+    _gtrPlayRobbery(attIdx, tarIdx, cardIdx) {
+        if (this.phase !== 'PLAY' || attIdx !== this.currentPlayerIndex) return;
+        const a = this.players[attIdx];
+        const card = a && a.hand[cardIdx];
+        if (!card || !gtrRobberyTargetOk(this, attIdx, tarIdx) || !bangLimitFree(this, a)) return;
+        a.hand.splice(cardIdx, 1);
+        this.deck.discard(card);
+        a.bangsPlayedThisTurn++;
+        this._trackCard(attIdx, card.type);
+        this._markBrownPlayed(attIdx, card);
+        const t = this.players[tarIdx];
+        this.logEvent('special', { who: a.name, card: card.name, target: t.name });
+        this.checkSuzyLafayette(a);
+        if (this._apacheImmune(tarIdx, this._effSuit(card), attIdx)) { this._processSpecialQueue(); return; }
+        this._gtrRobbery = { byIdx: attIdx, targetIdx: tarIdx, cardId: card.id, done: [], shooting: false };
+        if (this._vosEvadeGate(attIdx, tarIdx, card.name, { kind: 'GTR_ROBBERY' }, card)) return;
+        this._gtrRobberyNext();
+    },
+
+    // Další rozhodnutí cíle – nebo konec loupeže (cíl odešel ze hry / nemá o čem
+    // rozhodovat). Vrací true, když se čeká na cíl.
+    _gtrRobberyNext() {
+        const r = this._gtrRobbery;
+        if (!r) { this.phase = 'PLAY'; this._processSpecialQueue(); return false; }
+        const t = this.players[r.targetIdx];
+        const by = this.players[r.byIdx];
+        if (t && isInPlay(t) && by && isInPlay(by) && gtrRobberyCards(t, r.done).length) {
+            this.pendingGtrRobbery = { playerIdx: r.targetIdx, byIdx: r.byIdx, done: r.done.slice() };
+            this.phase = 'GTR_ROBBERY';
+            return true;
+        }
+        this._gtrRobbery = null;
+        this.pendingGtrRobbery = null;
+        this.phase = 'PLAY';
+        this._processSpecialQueue();
+        return false;
+    },
+
+    // Akce gtr_robbery { cardId, bang }: cíl kartu odhodí (vagon pod balíček vagonů),
+    // nebo ji nechá a stane se cílem efektu BANG! – ten jde normálně (Vedle!, Barel,
+    // Pivo), střelcem je hráč, který loupež zahrál (odměna, El Gringo, valoun). Kartou
+    // BANG! to není: Slab the Killer chce jedno Vedle!. Odškodnění se nespouští (pravidla).
+    gtrRobberyChoose(playerIdx, cardId, bang) {
+        if (!gtrRobberyOk(this, playerIdx, cardId)) return false;
+        const r = this._gtrRobbery;
+        if (!r) return false;
+        r.done.push(cardId);
+        this.pendingGtrRobbery = null;
+        const t = this.players[playerIdx];
+        const card = gtrRobberyCards(t).find(c => c.id === cardId);
+        this.logEvent('gtr', { act: 'robbery', who: t.name, wi: playerIdx, card: card.name, bang: !!bang,
+                               by: this.players[r.byIdx]?.name });
+        if (!bang) {
+            this._gtrPay(playerIdx, null, [cardId]);
+            this.phase = 'PLAY';
+            this._gtrRobberyQueueThen();
+            return true;
+        }
+        r.shooting = true;
+        this.currentAttacker = r.byIdx;
+        this.phase = 'PLAY';
+        this._beginBangResolution(r.byIdx, playerIdx, true, 'Vlaková loupež', null, null, { gtrCardId: r.cardId });
+        this._processSpecialQueue();
+        return true;
+    },
+
+    // Fronta (Bart Cassidy, Suzy) doběhne dřív než další rozhodnutí. Pročistit PŘED
+    // rozhodováním podle délky (CLAUDE.md).
+    _gtrRobberyQueueThen() {
+        this.phase = 'PLAY';
+        this._pruneSuzyQueue();
+        if (this.specialActionQueue.length > 0) {
+            this._continueAfterQueue('GTR_ROBBERY');
+            this._processSpecialQueue();
+            return;
+        }
+        this._gtrRobberyNext();
+    },
+
+    // Pokračování po frontě (AFTER_QUEUE 'GTR_ROBBERY').
+    _gtrRobberyResume() {
+        if (this.winner) { this._gtrRobbery = null; return; }
+        this._gtrRobberyNext();
     },
 
     // Brána v nextTurn (konec tahu, i přeskočeného Vězením a ukončeného Expresním vozem,

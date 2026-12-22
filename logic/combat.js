@@ -397,6 +397,15 @@ const CombatMixin = {
                     this._resumeAfterSpecial();
                     return;
                 }
+                // Velká vlaková loupež – Nejhledanější: sejmutí jede dál po stole (i když
+                // padl hráč na tahu – tah posune konec efektu, výhra se vyhodnotí po něm).
+                if (resume === 'GTR_WANTED') {
+                    if (this.specialActionQueue.length > 0) {
+                        this._continueAfterQueue('GTR_WANTED');
+                        this._processSpecialQueue();
+                    } else this._gtrWantedResume();
+                    return;
+                }
                 if (this.specialActionQueue.length > 0) {
                     if (_rouletteResume) this._continueAfterQueue('BEGIN_TURN');
                     else if (_gagResume) this._continueAfterQueue('GAG');

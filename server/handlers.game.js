@@ -351,7 +351,7 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
                 emitAnim(room, { type: 'hand_to_discard', fromPlayerIdx: d.attackerIdx, cardId: card?.id });
             }
             // Cílené hostilní karty (Vězení/Panika/Cat Balou/Duel) → ledger chování (dedukce rolí).
-            if (d.targetIdx != null && ['Vězení', 'Panika!', 'Cat Balou', 'Duel'].includes(card?.type)) {
+            if (d.targetIdx != null && ['Vězení', 'Panika!', 'Cat Balou', 'Duel', 'Vlaková loupež'].includes(card?.type)) {
                 ctx.recordBehavior?.(room, { actorIdx: d.attackerIdx, targetIdx: d.targetIdx, kind: 'hostile' });
             }
             // Údolí stínů: Chřestýš a Odměna před CIZÍHO hráče jsou nepřátelské (před sebe ne).
@@ -1730,7 +1730,16 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
             handleReshuffleAndBroadcast(room, gs);
         });
     });
-    // Poštovní vůz: komu dát kterou z líznutých karet.
+    // Vlaková loupež: cíl kartu ve hře odhodí, nebo za ni schytá efekt BANG!.
+    on('gtr_robbery', (d) => {
+        withRoom((room, p, gs) => {
+            const r = gs.pendingGtrRobbery;
+            if (!r) return;
+            gs.gtrRobberyChoose(r.playerIdx, d && d.cardId, !!(d && d.bang));
+            handleReshuffleAndBroadcast(room, gs);
+        });
+    });
+        // Poštovní vůz: komu dát kterou z líznutých karet.
     on('gtr_mail', (d) => {
         withRoom((room, p, gs) => {
             const idx = gs.pendingGtrMail?.playerIdx;

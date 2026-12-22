@@ -76,8 +76,15 @@ test('Velká vlaková loupež (V2–V3): hra jen botů doběhne 3–8 hráčů, 
     const used = {}; let reacts = 0;
     // V4: Vagon duchů – kolikrát někoho zachránil / vrátil do hry a kolikrát ho šerif předal.
     let ghostSaves = 0, ghostGives = 0;
+    // Statistika níž (efekty lokomotivy, Vodojem, posun kartou…) je náhodná: kdyby po
+    // základních hrách chyběla, dohrají se další (nejvýš 24), ať test nepadá na smůle.
+    const statsOk = () => advances > 0 && restarts > 0 && takes > 0 && free > 0 &&
+        loco.IRONHORSE > 0 && loco.LELAND > 0 && eotlTakes + eotlPass > 0 &&
+        Object.keys(used).length >= 3 && (advCause.next_stop > 0 || advCause.full_steam > 0) && water > 0;
+    for (let k = 0; k < 24; k++) COMBOS.push({ n: 3 + (k % 6), all: k % 3 === 2, extra: true });
     try {
-        COMBOS.forEach(({ n, all }, ci) => {
+        COMBOS.forEach(({ n, all, extra }, ci) => {
+            if (extra && statsOk()) return;
             const gs = new GameState();
             gs.cardData = cardData;
             gs.dodgeCityCardData = dodgeCityCardData;

@@ -1009,6 +1009,51 @@ function renderGtrPickOverlay() {
     ok.setDepth(D0 + 6);
     if (!ready) ok.setAlpha(0.5);
 }
+// Vlaková loupež: cíl za každou svou kartu ve hře rozhodne – odhodit, nebo BANG!.
+// Okno drží fáze GTR_ROBBERY (jen pro cíl); vybraná karta žije v `App.gtrRobPick`.
+function renderGtrRobberyOverlay() {
+    if (!state || myIndex == null || !gtrRobberyPhase(state, myIndex)) { App.gtrRobPick = null; return; }
+    const r = state.pendingGtrRobbery;
+    const cards = gtrRobberyCards(state.players[myIndex], r.done || []);
+    if (!cards.some(c => c.id === App.gtrRobPick)) App.gtrRobPick = cards.length ? cards[0].id : null;
+    const D0 = TRAIN_DEPTH;
+    const add = (o) => { gameScene.cardsSprites.add(o); return o; };
+    add(gameScene.add.rectangle(stageCX(), stageCY(), stageW(), stageH(), 0x000000, 0.8)
+        .setInteractive().setDepth(D0));
+    const by = state.players[r.byIdx]?.name || '';
+    const title = themeTitle(gameScene, 960, stageTop() + 90,
+        `🚂 Vlaková loupež (${by}) – za každou kartu ve hře: odhodit, nebo BANG!`, { fontSize: '30px' });
+    title.bg.setDepth(D0 + 2);
+    title.txt.setDepth(D0 + 3);
+    const n = cards.length;
+    const sc = n > 6 ? 0.3 : 0.38, cw = CARD_TEX_W * sc, gap = 26;
+    const cy = stageTop() + 150 + CARD_TEX_H * sc / 2;
+    const x0 = 960 - (n - 1) * (cw + gap) / 2;
+    cards.forEach((c, k) => {
+        const img = add(gameScene.add.image(x0 + k * (cw + gap), cy, getCardTex(c.id)).setScale(sc).setDepth(D0 + 4));
+        if (App.gtrRobPick === c.id) img.setTint(0xffff66);
+        img.setInteractive({ useHandCursor: true });
+        img.on('pointerover', () => img.setScale(sc * 1.05));
+        img.on('pointerout', () => img.setScale(sc));
+        img.on('pointerdown', () => { if (!App.blockInput) { App.gtrRobPick = c.id; renderUI(); } });
+    });
+    const byY = cy + CARD_TEX_H * sc / 2 + 50;
+    add(gameScene.add.text(960, byY, `Rozhoduješ o vybrané kartě (zbývá ${n}).`,
+        { fontFamily: THEME.fontUI, fontSize: '22px', color: THEME.color.textMuted }).setOrigin(0.5).setDepth(D0 + 3));
+    const send = (bang) => {
+        if (App.blockInput || App.gtrRobPick == null) return;
+        socket.emit('gtr_robbery', { cardId: App.gtrRobPick, bang });
+        App.blockInput = true;
+        App.gtrRobPick = null;
+        renderUI();
+    };
+    const { bg: b1 } = themeButton(gameScene, 960 - 170, byY + 70, 300, 52, '🗑️ ODHODIT KARTU',
+        { ...themeToggleStyle(true), fontSize: '21px', onClick: () => send(false) });
+    b1.setDepth(D0 + 6);
+    const { bg: b2 } = themeButton(gameScene, 960 + 170, byY + 70, 300, 52, '💥 NECHAT SI – BANG!',
+        { ...themeToggleStyle(true), fontSize: '21px', onClick: () => send(true) });
+    b2.setDepth(D0 + 6);
+}
 // Pomocník pro šedivění: smí si hráč nechat vagon, když ten druhý půjde PRVNÍMU hráči,
 // kterému smí? (Šerif a Vagon duchů – víc zakázaných kombinací nejsou.)
 function gtrPickOtherTarget(otherCar) {

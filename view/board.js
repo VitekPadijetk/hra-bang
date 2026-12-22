@@ -878,6 +878,8 @@ function adAimRole(idx) {
     // (Squaw míří rovnou na kartu ve hře – adBoardPick, bug V.)
     // Bomba: na libovolného hráče (i na sebe), kdo ji ještě nemá.
     if (selectedState.action === 'Bomba') return adBombTargetOk(state, myIndex, idx);
+    // Velká vlaková loupež – Vlaková loupež: kdokoli jiný ve hře (bez vzdálenosti).
+    if (selectedState.action === 'Vlaková loupež') return gtrRobberyTargetOk(state, myIndex, idx);
     return false;
 }
 // …a co klik udělá. Šíp s vylepšením sbírá 1 + N různých cílů (`selectedState.adTargets`)

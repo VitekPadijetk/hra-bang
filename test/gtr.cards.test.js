@@ -47,7 +47,7 @@ const handIdx = (g, i, c) => g.players[i].hand.indexOf(c);
 
 test('hotové druhy V5 jdou do balíčku (GTR_CARDS_READY)', () => {
     const names = T.gtrReadyCards(DATA).map(c => c.name);
-    ['Dragoon', 'Pokladna', 'Kaktus', 'K zemi!', 'Revolver s nožem'].forEach(n => assert.ok(names.includes(n), n));
+    ['Dragoon', 'Pokladna', 'Kaktus', 'K zemi!', 'Revolver s nožem', 'Nejhledanější', 'Vlaková loupež'].forEach(n => assert.ok(names.includes(n), n));
 });
 
 // ── Dragoon ───────────────────────────────────────────────────────────────────
@@ -262,4 +262,109 @@ test('bot zahraje Revolver s nožem i Pokladnu', () => {
     gtrCard(g2, 'GTR_STRONGBOX');
     const b = decideBotAction(g2, 0);
     assert.equal(b && b.event, 'play_card');
+});
+
+// ── Nejhledanější ─────────────────────────────────────────────────────────────
+test('Nejhledanější: každý ve hře po řadě sejme, ♠ = −1 život bez útočníka', () => {
+    const g = gtrGame(4);
+    const w = gtrCard(g, 'GTR_MOST_WANTED');
+    g.players.forEach(p => { p.health = 3; });
+    g.playCard(handIdx(g, 0, w));
+    assert.ok(!g.players[0].hand.includes(w));
+    assert.equal(g.phase, 'CHECK_DRAW');
+    assert.equal(g.pendingCheckDraw.reason, 'GTR_WANTED');
+    assert.equal(g.pendingCheckDraw.playerIdx, 0, 'začíná hráč na tahu');
+    const seq = [Suits.HEARTS, Suits.SPADES, Suits.CLUBS, Suits.SPADES];
+    for (let k = 0; k < 4; k++) {
+        assert.equal(g.pendingCheckDraw.playerIdx, k);
+        top(g, seq[k]);
+        g.triggerCheckDraw();
+        g.resolveCheck();
+        if (seq[k] === Suits.SPADES) {
+            assert.equal(g.phase, 'DYNAMITE_DAMAGE');
+            assert.equal(pendingActor(g).idx, k);
+            g.takeDynamiteHit(k);
+        }
+    }
+    assert.deepEqual(g.players.map(p => p.health), [3, 2, 3, 2]);
+    assert.equal(g.phase, 'PLAY');
+    assert.equal(g._gtrWanted, null);
+    assert.equal(g._gtrDeferWin, false);
+});
+
+test('Nejhledanější: výhra se vyhodnotí až po posledním sejmutí', () => {
+    const g = gtrGame(3, [{ role: 'Sheriff' }, { role: 'Outlaw' }, { role: 'Renegade' }]);
+    const w = gtrCard(g, 'GTR_MOST_WANTED');
+    g.players[1].health = 1;
+    g.players[2].health = 1;
+    g.playCard(handIdx(g, 0, w));
+    top(g, Suits.HEARTS); g.triggerCheckDraw(); g.resolveCheck();
+    top(g, Suits.SPADES); g.triggerCheckDraw(); g.resolveCheck();
+    g.takeDynamiteHit(1);
+    assert.ok(!g.winner, 'ještě se snímá');
+    assert.equal(g.pendingCheckDraw.playerIdx, 2);
+    top(g, Suits.SPADES); g.triggerCheckDraw(); g.resolveCheck();
+    g.takeDynamiteHit(2);
+    assert.ok(g.winner, 'po posledním vyhrál šerif');
+});
+
+// ── Vlaková loupež ────────────────────────────────────────────────────────────
+test('Vlaková loupež: cíl kartu po kartě odhodí, nebo schytá BANG! (vagon jde pod balíček vagonů)', () => {
+    const g = gtrGame(5);
+    const rob = gtrCard(g, 'GTR_TRAIN_ROBBERY');
+    const t = g.players[2];   // vzdálenost 2 – dostřel nehraje roli
+    t.health = 4;
+    t.hand = [];
+    const car = g._gtrMakeRailcar(DATA.railcars.find(c => c.props.effect === 'GTR_PRIVATE'));
+    t.board.push(car);
+    board(g, 2, CardType.BARREL);
+    assert.equal(cardPlayability(g, g.players[0], 0, rob), true);
+    const railBefore = g.deck.railcars.length;
+    g.playSpecialCard(0, 2, handIdx(g, 0, rob));
+    assert.equal(g.players[0].bangsPlayedThisTurn, 1, 'počítá se do limitu');
+    assert.equal(g.phase, 'GTR_ROBBERY');
+    assert.equal(pendingActor(g).idx, 2);
+    assert.equal(T.gtrRobberyCards(t).length, 2);
+    g.gtrRobberyChoose(2, car.id, false);
+    assert.ok(!t.board.includes(car));
+    assert.equal(g.deck.railcars.length, railBefore + 1, 'vagon pod balíček vagonů');
+    assert.equal(g.phase, 'GTR_ROBBERY');
+    const barrel = t.board[0];
+    g.gtrRobberyChoose(2, barrel.id, true);
+    assert.ok(t.board.includes(barrel), 'kartu si nechal');
+    // Barel se smí použít – sejme se.
+    assert.equal(g.phase, 'BARREL_DRAW');
+    top(g, Suits.SPADES);
+    g.triggerBarrelDraw();
+    g.resolveCheck();
+    assert.equal(g.phase, 'RESPOND');
+    g.handleResponse(2, null);
+    assert.equal(t.health, 3);
+    assert.equal(g.phase, 'PLAY', 'o všech kartách rozhodl → loupež končí');
+    assert.equal(g._gtrRobbery, null);
+    assert.equal(bangLimitFree(g, g.players[0]), false);
+});
+
+test('Vlaková loupež: cíl bez karet ve hře – jen se odhodí; bot ji zahraje a rozhodne se', () => {
+    const g = gtrGame(4);
+    const rob = gtrCard(g, 'GTR_TRAIN_ROBBERY');
+    g.players[1].board = [];
+    g.playSpecialCard(0, 1, handIdx(g, 0, rob));
+    assert.equal(g.phase, 'PLAY');
+    assert.ok(!g.players[0].hand.includes(rob));
+
+    const g2 = gtrGame(4);
+    g2.players[0].hand = [];
+    gtrCard(g2, 'GTR_TRAIN_ROBBERY');
+    board(g2, 1, CardType.BARREL);
+    board(g2, 2, CardType.BARREL);
+    board(g2, 3, CardType.BARREL);
+    const a = decideBotAction(g2, 0);
+    assert.equal(a && a.event, 'play_special');
+    g2.playSpecialCard(0, a.payload.targetIdx, a.payload.cardIdx);
+    assert.equal(g2.phase, 'GTR_ROBBERY');
+    const ti = a.payload.targetIdx;
+    const b = decideBotAction(g2, ti);
+    assert.equal(b.event, 'gtr_robbery');
+    assert.ok(T.gtrRobberyOk(g2, ti, b.payload.cardId));
 });

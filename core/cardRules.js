@@ -53,6 +53,8 @@ function getActionForCard(card, character) {
     // Velká vlaková loupež – Revolver s nožem se míří jako BANG! (dostřel zbraně, do limitu
     // karet BANG!), kartou BANG! ale není (R13). Server ho z play_bang předá _gtrPlayKnife.
     if (card.type === "Revolver s nožem") return "SHOOT";
+    // Vlaková loupež: klik na cíl (kdokoli jiný ve hře) → play_special.
+    if (card.type === "Vlaková loupež") return "Vlaková loupež";
     // Velká vlaková loupež – Vodojem: vybírá se vagon z vlaku (okno „Vlak" / pás na stole).
     if (card.type === "Vodojem") return "GTR_WATER";
     return "PLAY_CARD";

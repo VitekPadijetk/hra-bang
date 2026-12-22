@@ -155,6 +155,8 @@ const PlayMixin = {
             [CardType.GTR_WATER_TOWER]: () => this._gtrPlayWater(opts),
             // Modré hrací karty (Pokladna) se vykládají před sebe.
             [CardType.GTR_STRONGBOX]: () => this.playBoardCard(player, cardIndex),
+            // Nejhledanější: každý ve hře sejme, ♠ = −1 život (kartu odhodí efekt sám).
+            [CardType.GTR_MOST_WANTED]: () => this._gtrPlayWanted(cardIndex),
         };
 
         const effect = cardEffects[card.type];
@@ -458,6 +460,8 @@ const PlayMixin = {
         if (this._judgeBlocks(attacker.hand[cardIdx])) return;
 
         const cardType = attacker.hand[cardIdx].type;
+        // Velká vlaková loupež – Vlaková loupež: vlastní cesta (logic/trainRobbery.js).
+        if (cardType === CardType.GTR_TRAIN_ROBBERY) return this._gtrPlayRobbery(attIdx, tarIdx, cardIdx);
 
         if (cardType !== CardType.GATLING && cardType !== CardType.INDIANS) {
             if (tarIdx === null || !this.players[tarIdx]) return;

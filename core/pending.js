@@ -210,6 +210,18 @@ function describePendingCheck(state, viewerIdx) {
                 detail: cactus ? '♥ nebo ♦ = získáváš 1 život' : 'J, Q, K nebo A = Revolver s nožem se ti vrací do ruky',
             };
         }
+        // Velká vlaková loupež – Nejhledanější: každý hráč po řadě sejme.
+        if (pcd.reason === 'GTR_WANTED') {
+            return {
+                forMe: pcd.playerIdx === viewerIdx,
+                kind: 'GTR_WANTED',
+                playerIdx: pcd.playerIdx,
+                waitingName: nameOf(pcd.playerIdx),
+                short: 'Nejhledanější',
+                title: '📜 Nejhledanější – lízni si kontrolní kartu',
+                detail: '♠ = ztrácíš 1 život',
+            };
+        }
         // Zlatá horečka – Don Bell: sejmutí na KONCI tahu, stejně jako Vendeta.
         if (pcd.reason === 'DON_BELL') {
             return {
