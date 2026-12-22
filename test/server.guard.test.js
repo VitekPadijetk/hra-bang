@@ -10,6 +10,7 @@ const installRoomService = require('../server/rooms.js');
 const installAnimService = require('../server/anim.js');
 const installGuard = require('../server/guard.js');
 const registerGame = require('../server/handlers.game.js');
+const registerCharacters = require('../server/handlers.characters.js');
 
 const cardData = JSON.parse(fs.readFileSync(__dirname + '/../cards.json', 'utf8'));
 
@@ -248,6 +249,16 @@ test('každá herní akce bota je v guardu (TURN_ACTIONS nebo SELF_ACTIONS)', ()
 
     const missing = botEvents.filter(e => !known.has(e) && !UNGUARDED.has(e));
     assert.deepEqual(missing, [], 'herní akce mimo guard = neautorizovaný posun hry');
+});
+
+// Fail-closed: herní handler akce, kterou guard nezná, se nezaregistruje (vyhodí chybu),
+// místo aby akce tiše prošla bez kontroly.
+test('guard: všechny herní handlery jsou zařazené, neznámá akce registraci shodí', () => {
+    const { ctx } = mkEnv();
+    const fake = { id: 'x', on() {}, emit() {}, join() {}, leave() {} };
+    assert.doesNotThrow(() => registerGame(fake, ctx, () => {}));
+    assert.doesNotThrow(() => registerCharacters(fake, ctx, () => {}));
+    assert.throws(() => ctx.guardedOn(fake)('nova_akce', () => {}), /není zařazená/);
 });
 
 // Údolí stínů – kolečko voleb (Tornádo, Poker, Divoká banda) vybírají všichni NARÁZ:

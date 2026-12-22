@@ -79,6 +79,9 @@ module.exports = function installActionGuard(ctx) {
         'sid_ketchum_discard_both', 'sid_ketchum_cancel', 'sid_save_discard',
     ]);
 
+    // Akce, které stav nemění (dotazy), takže je guard nekontroluje vůbec.
+    const FREE_ACTIONS = new Set(['get_taken_names']);
+
     // Místa (seaty), která tento socket ovládá. Normálně právě jedno; v debug hře
     // sdílí jeden socket všechna místa (ta se guardem neřeší, viz níže).
     function seatsOf(room, socketId) {
@@ -128,7 +131,10 @@ module.exports = function installActionGuard(ctx) {
     }
 
     // Náhrada za socket.on pro herní handlery: stejná signatura, jen akci nejdřív
-    // prožene guardem. Eventy mimo oba seznamy propouští beze změny.
+    // prožene guardem. FAIL-CLOSED: handler akce, která není zařazená v TURN_ACTIONS,
+    // SELF_ACTIONS ani FREE_ACTIONS, se vůbec nezaregistruje – registrace vyhodí chybu
+    // (spadne každý test, který handlery instaluje, ne až hráč na pomalé lince).
+    // Dřív taková akce prošla bez kontroly.
     // Pauza (bug 76, server/handlers.menu.js): dokud ji game leader neodblokuje, hru
     // neposune nikdo – ani hráč na tahu, ani Sid Ketchum mimo pořadí, ani debug hra.
     // Propouští se jen dotaz, který stav nemění.
@@ -136,6 +142,9 @@ module.exports = function installActionGuard(ctx) {
 
     function guardedOn(socket) {
         return function on(event, cb) {
+            if (!TURN_ACTIONS.has(event) && !SELF_ACTIONS.has(event) && !FREE_ACTIONS.has(event)) {
+                throw new Error(`guard: akce '${event}' není zařazená (TURN_ACTIONS / SELF_ACTIONS / FREE_ACTIONS v server/guard.js)`);
+            }
             socket.on(event, (payload) => {
                 const room = ctx.findRoomBySocket(socket.id);
                 const gs = room && room.gameState;
