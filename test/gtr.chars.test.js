@@ -66,6 +66,25 @@ test('Benny Brawler: bere libovolně mnoho vagonů, každý platí, posun zdarma
     assert.equal(h.takeRailcar(0, { carIdx: 0, pay: [c2.id] }), false);
 });
 
+// Soak V7b: bot Benny platil vagonem za vagon stejné ceny (platbu oceňoval jinak než
+// braní) a bez limitu je točil dokola celý tah, až zasáhl stall guard.
+test('bot Benny Brawler: vagon za stejně cenný vagon nemění (žádná nekonečná výměna)', () => {
+    const g = gtrGame(4, { chars: ['Benny Brawler'], costs: ['BLUE', 'BLUE', 'BLUE', 'BLUE'], pos: 3,
+                           cars: ['GTR_SLEEPER', 'GTR_CABOOSE', 'GTR_BAGGAGE'] });
+    ['GTR_PASSENGER'].forEach(e => {
+        const car = g.deck.railcars.find(c => c.effect === e);
+        g.deck.railcars.splice(g.deck.railcars.indexOf(car), 1);
+        g.players[0].board.push(car);
+    });
+    for (let k = 0; k < 6; k++) {
+        const a = decideBotAction(g, 0);
+        if (!a || a.event !== 'gtr_take') return;
+        const payCars = a.payload.pay.map(id => g.players[0].board.find(c => c.id === id)).filter(c => c && c.railcar);
+        assert.equal(payCars.length, 0, `bot platí vagonem za stejně cenný vagon: ${JSON.stringify(a)}`);
+        assert.ok(g.takeRailcar(0, a.payload));
+    }
+});
+
 // ── Jimmy Texas ──────────────────────────────────────────────────────────────
 test('Jimmy Texas: na konci tahu si lízne 1 kartu (s Pokladnou 2)', () => {
     const g = gtrGame(4, { chars: ['Jimmy Texas'] });

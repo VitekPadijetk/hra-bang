@@ -5,6 +5,7 @@
 // Fáze V2: konečná s efektem lokomotivy (Ironhorse, Leland), šance vzít vagon, Příští
 // stanice, Plnou parou vpřed a Vodojem.
 // Fáze V3: vagony „odhoď" a obrana vagony; zvláštní běh s vlakem jen z těchto vagonů.
+// Fáze V7b: náhodné kombinace ostatních rozšíření (pevné semínko).
 const { test, before } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -240,4 +241,44 @@ test('Velká vlaková loupež (V4): Vagon duchů ve hře od začátku – hry bo
     if (process.env.GTR_DEBUG) process.stderr.write(JSON.stringify({ saves, gives }) + '\n');
     assert.equal(stalls, 0, 'policy nikdy nepotřebovala nouzovou akci');
     assert.ok(saves > 0, 'Vagon duchů v zátěži nikoho nezachránil');
+});
+
+// V7b: náhodné kombinace ostatních rozšíření (každé zvlášť s pravděpodobností 40 %, třetina
+// her se vším) × 3–8 hráčů, pevné semínko. Soak téhož mixu (4000 her) našel dvě smyčky
+// bota, které stall guard zachytil (~1 hra z 300): Revolver s nožem se zapnutým
+// Bandalírem a Benny Brawler platící vagonem za stejně cenný vagon. Na ty jsou jednotkové
+// testy (gtr.compat / gtr.chars) – tenhle vzorek hlídá hrubé regrese napříč mixem.
+test('Velká vlaková loupež (V7b): náhodné kombinace rozšíření × 3–8 hráčů bez stallu', () => {
+    const ctx = buildCtx();
+    let stalls = 0;
+    const origSystem = ctx.glog.system;
+    ctx.glog.system = (...a) => { if (String(a[0]).includes('stall')) stalls++; };
+    let seed = 20261222;
+    const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+    const EXP = ['dodge_city', 'high_noon', 'fistful', 'divoky_zapad', 'zlata_horecka', 'udoli_stinu', 'ozbrojeni'];
+    try {
+        for (let ci = 0; ci < 40; ci++) {
+            const n = 3 + (ci % 6);
+            const all = rnd() < 0.33;
+            const ex = { vlakova_loupez: true };
+            EXP.forEach(e => { ex[e] = all || rnd() < 0.4; });
+            const gs = new GameState();
+            gs.cardData = cardData;
+            Object.assign(gs, { dodgeCityCardData, highNoonCardData, fistfulCardData, wwsCardData,
+                                gearCardData, vosCardData, adCardData });
+            gs.gtrData = gtrData;
+            const opts = { expansions: ex };
+            const tag = `V7b #${ci} (${n}p: ${EXP.filter(e => ex[e]).join(',') || 'jen vlak'})`;
+            const room = { id: `gtr7_${ci}`, players: [], gameState: gs, maxPlayers: n, options: opts };
+            ctx.rooms.set(room.id, room);
+            gs.setupGame(n, Array.from({ length: n }, (_, i) => 'B' + i), opts);
+            gs.players.forEach(p => ctx.createBot(room, p.name));
+            const before = stalls;
+            const guard = pumpToWinner(ctx, room, (st) => checkTrain(st, tag));
+            assert.ok(gs.winner, `${tag} doběhla (guard=${guard}, phase=${gs.phase})`);
+            assert.ok(guard < 8000, `${tag} nebyla patologicky dlouhá (guard=${guard})`);
+            assert.equal(stalls, before, `${tag}: policy potřebovala nouzovou akci`);
+            ctx.rooms.delete(room.id);
+        }
+    } finally { ctx.glog.system = origSystem; }
 });

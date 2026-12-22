@@ -4,7 +4,7 @@ Podklad: [`docs/vlakova-loupez.md`](vlakova-loupez.md) (texty všech 16 vagonů,
 lokomotivy, 16 hracích karet a 8 postav, česká a mezinárodní upřesnění, rozdíly vydání,
 co pravidla neřeší).
 
-**Stav (2026-12-22): hotové fáze V0 (kostra), V1 (braní), V2 (konečná), V3 (vagony) , V4 (Vagon duchů), V5 (všech 15 druhů hracích karet, `GTR_KINDS`), V6 (všech 8 postav) a V7a (tabulka spolupráce §2.17 jako testy); na řadě zbytek V7 (zátěž se vším, mobil, ladění bota).** Rozšíření jde
+**Stav (2026-12-22): hotové fáze V0 (kostra), V1 (braní), V2 (konečná), V3 (vagony) , V4 (Vagon duchů), V5 (všech 15 druhů hracích karet, `GTR_KINDS`), V6 (všech 8 postav), V7a (tabulka spolupráce §2.17 jako testy) a V7b (zátěž se vším); na řadě zbytek V7 (mobil, ladění bota).** Rozšíření jde
 zapnout v běžné hře (`MENU_EXPANSIONS`, klíč `vlakova_loupez`, nápověda „Rozpracované…"):
 vlak se postaví, šerif ho na začátku tahu posouvá a na konečné hráč na tahu dostane šanci
 vzít vagon, pak proběhne efekt lokomotivy (Ironhorse = BANG! na všechny bez útočníka,
@@ -1347,6 +1347,16 @@ a push, a po renderu prosba o ověření v prohlížeči.
   (viz výš). Dvě opravy tabulky: **Léčka** vagony nevypíná – modifikátory se v celé hře
   počítají od jedničky dál; **okno úniku** neotevřou Osobní vůz a Vagon s uhlím (R10),
   Zavazadlový vůz „jako Panika / Cat Balou" ano (je to použití té karty, V3).
+- **V7b – zátěž se vším:** soak 4000 her botů (vlak + náhodná kombinace ostatních
+  rozšíření, třetina se vším, 3–8 hráčů, invarianty vlaku po každé akci) – žádné
+  zaseknutí ani pád, ale dvě smyčky bota, které chytil stall guard (~1 hra z 300):
+  **Revolver s nožem se zapnutým Bandalírem** (bot se rozhoduje s limitem +1, Revolver
+  ale kartou BANG! není – `decideBotAction` teď drží `band` jen u karty z `adBandCards`
+  a `_adBandCardOk` Revolver nebere ani pod Zúčtováním/Lematem) a **Benny Brawler platící
+  vagonem za stejně cenný vagon** (platba se oceňovala `3 × boardCardValue`, braní
+  `2 × gtrCarValue` – vlastní užitečný vagon teď stojí při platbě aspoň svou hodnotu ve
+  vlaku). Po opravách 4000 her bez stallu. Do sady přibyl deterministický vzorek téhož
+  mixu (40 her, `test/gtr.load.test.js`).
 
 ---
 

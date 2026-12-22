@@ -374,7 +374,7 @@ function gtrCarValue(state, idx, car, beliefs) {
 // Cena karty, kterou bot platí: z ruky keepScore, ze stolu podle užitku pro majitele
 // (vlastní Vězení / Dynamit = zbavit se ho je zisk). Poslední Vedle! v ohrožení a Pivo
 // na posledním životě nedává nikdy (null).
-function gtrPayCost(state, idx, card) {
+function gtrPayCost(state, idx, card, beliefs) {
     const me = state.players[idx];
     const inHand = (me.hand || []).includes(card);
     if (inHand) {
@@ -383,15 +383,23 @@ function gtrPayCost(state, idx, card) {
         if (card.type === T.BEER && me.health <= 1) return null;
         return keepScore(card);
     }
-    return 3 * boardCardValue(card);   // i vagon (boardCardValue: Plošinový vůz škodí)
+    // Vlastní vagon, který hráči slouží, stojí při platbě aspoň tolik, kolik by měl ve
+    // vlaku (gtrCarValue × 2 jako v gtrBotTake). Jinak bot „vydělal" na výměně vagonu za
+    // stejně cenný vagon a Benny Brawler (bez limitu) je točil dokola celý tah (soak V7b).
+    const base = 3 * boardCardValue(card);   // i vagon (boardCardValue: Plošinový vůz škodí)
+    if (card.railcar) {
+        const cv = gtrCarValue(state, idx, card, beliefs);
+        if (cv.placeOn === idx) return Math.max(base, cv.value * 2);
+    }
+    return base;
 }
 
 // Nejlevnější platba ceny stanice: { ids, cost } nebo null.
-function gtrBotPay(state, idx, cost) {
+function gtrBotPay(state, idx, cost, beliefs) {
     const me = state.players[idx];
     if (cost === 'LIFE') return gtrLifePayOk(state, idx) && me.health >= 3 ? { ids: [], cost: 8 } : null;
     const priced = gtrPayCandidates(state, idx, cost)
-        .map(c => ({ c, v: gtrPayCost(state, idx, c) }))
+        .map(c => ({ c, v: gtrPayCost(state, idx, c, beliefs) }))
         .filter(x => x.v != null)
         .sort((a, b) => a.v - b.v);
     const need = gtrPayCount(cost);
@@ -413,7 +421,7 @@ function gtrBotTake(state, idx, beliefs) {
         const cv = gtrCarValue(state, idx, car, beliefs);
         if (!cv.value || cv.placeOn == null) return;
         if (!gtrPlaceTargets(state, idx, car).includes(cv.placeOn)) return;
-        const pay = gtrBotPay(state, idx, st.cost);
+        const pay = gtrBotPay(state, idx, st.cost, beliefs);
         if (!pay) return;
         const gain = cv.value * 2 - pay.cost - (o.advance ? 0.5 : 0);
         if (gain <= 0) return;
@@ -2592,13 +2600,16 @@ function decideBotAction(state, myIndex, beliefs) {
     const me = state.players?.[myIndex];
     if (!me || !adBandArmOk(state, myIndex)) return _decideBotActionRun(state, myIndex, beliefs);
     const intent = adBandWith(state, myIndex, true, () => _decideBotActionRun(state, myIndex, beliefs));
-    if (intent && intent.event === 'play_bang') {
+    // Bandalír pouští nad limit JEN kartu BANG! (_adBandCardOk, výčet adBandCards). Cokoli
+    // jiného, co čerpá limit, by server se zapnutým Bandalírem odmítl a bot by to posílal
+    // pořád dokola: Roztříštěná kulka (Údolí stínů) jde jinou akcí, Revolver s nožem
+    // (Velká vlaková loupež) sice přes play_bang, ale kartou BANG! není (R13) – proto se
+    // ptá výčtu karet, ne jen druhu akce. Zbytek se rozhoduje s vypnutým Bandalírem.
+    const bandCard = intent && intent.event === 'play_bang' && me.hand[intent.payload?.cardIdx];
+    if (bandCard && adBandCards(state, myIndex).some(c => c.id === bandCard.id)) {
         intent.payload = { ...intent.payload, band: true };
         return intent;
     }
-    // Bandalír pouští nad limit JEN kartu BANG! (_adBandCardOk). Cokoli jiného, co čerpá
-    // limit (Roztříštěná kulka z Údolí stínů), by server se zapnutým Bandalírem odmítl
-    // a bot by to posílal pořád dokola – zbytek se proto rozhoduje s vypnutým.
     return _decideBotActionRun(state, myIndex, beliefs);
 }
 

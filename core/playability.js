@@ -888,6 +888,9 @@ function adBandWith(state, idx, on, fn) {
 // (Zúčtování, Lemat). Úder a spol. limit nečerpají, Bandalír s nimi nemá smysl.
 function _adBandCardOk(state, me, idx, card) {
     if (!card || card._placeholder || card.bangEffect) return false;
+    // Velká vlaková loupež – Revolver s nožem jde vlastní cestou (_gtrPlayKnife) i pod
+    // Zúčtováním / Lematem, kde by „jako BANG!" jinak prošel: kartou BANG! není (R13).
+    if (card.effect === 'GTR_KNIFE_REVOLVER') return false;
     if (card.type === "Bang!" || (hasAbility(me, "Calamity Janet") && isMissedCard(card))) {
         return cardPlayability(state, me, idx, card) === true && bangAtPlayerOk(state, me, idx, card);
     }

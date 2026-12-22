@@ -454,6 +454,42 @@ test('Ozbrojení – Ms. Abigail ignoruje Vlakovou loupež J, Výhybku a Revolve
     assert.equal(require('../core/armed.js').adAbigailRespondOk(k, 1), true);
 });
 
+// Soak V7b to našel (~1 hra z 200 s Ozbrojením): bot se rozhodoval se zapnutým
+// Bandalírem (limit BANG! +1) a zvolil Revolver s nožem. Ten jde přes play_bang, ale
+// kartou BANG! není, takže ho Bandalír nad limit nepustí → server odmítl, bot dokola.
+test('Ozbrojení – Bandalír: s vyčerpaným limitem bot neposílá Revolver s nožem', () => {
+    const { decideBotAction } = require('../core/botPolicy.js');
+    const g = gtrGame(4, { exp: { ozbrojeni: true } });
+    g.turnId = 7;
+    adCard(g, 0, 'Bandalír', 3);
+    g.players[0].bangsPlayedThisTurn = 1;   // limit vyčerpaný
+    gtrCard(g, 'GTR_KNIFE_REVOLVER');
+    for (let k = 0; k < 10; k++) {
+        const a = decideBotAction(g, 0);
+        assert.ok(!(a && a.event === 'play_bang'), `bot nesmí Revolver nad limit: ${JSON.stringify(a)}`);
+    }
+    // …ani pod Zúčtováním (Divoký západ), kde se „jako BANG!" počítá skoro cokoli.
+    const z = gtrGame(4, { exp: { ozbrojeni: true, divoky_zapad: true } });
+    z.turnId = 7;
+    z.activeWws = rd('cards.divoky_zapad.json').find(c => c.key === 'ZUCTOVANI');
+    assert.ok(z.hasEvent('ZUCTOVANI'), 'předpoklad: Zúčtování platí');
+    adCard(z, 0, 'Bandalír', 3);
+    z.players[0].bangsPlayedThisTurn = 1;
+    const zk = gtrCard(z, 'GTR_KNIFE_REVOLVER');
+    assert.ok(!require('../core/playability.js').adBandCards(z, 0).includes(zk), 'Bandalír Revolver nepustí');
+    for (let k = 0; k < 10; k++) {
+        const a = decideBotAction(z, 0);
+        assert.ok(!(a && a.event === 'play_bang' && z.players[0].hand[a.payload.cardIdx] === zk), JSON.stringify(a));
+    }
+    // S kartou BANG! v ruce Bandalír zapne a vystřelí jí.
+    give(g, 0, CardType.BANG, { suit: Suits.HEARTS });
+    const shots = Array.from({ length: 10 }, () => decideBotAction(g, 0)).filter(a => a && a.event === 'play_bang');
+    shots.forEach(a => {
+        assert.equal(a.payload.band, true);
+        assert.equal(g.players[0].hand[a.payload.cardIdx].type, CardType.BANG);
+    });
+});
+
 test('Ozbrojení – Stepní běžec smí zopakovat sejmutí Jídelního vozu', () => {
     const g = gtrGame(3, { exp: { ozbrojeni: true } });
     g.turnId = 7;
