@@ -70,7 +70,14 @@ function getOpponentAnchors(totalPlayers) {
     // Mobil: soupeři stojí v jedné řadě nahoře, kotvy se počítají ze šířky jeviště.
     if (L.oppMode === 'compact') return n > 0 ? _compactAnchors(n, L) : [];
     const table = L.anchors || OPPONENT_ANCHORS;
-    return _stretchAnchors(table[n] || [], L);
+    const out = _stretchAnchors(table[n] || [], L);
+    // Režim „celý stůl" (Velká vlaková loupež, core/layout.js tableBand): horní skupina
+    // soupeřů se posune o `tableShift` nahoru i se vším, co k ní patří (všechno se
+    // odvozuje od kotvy), a uprostřed stolu vznikne místo pro pás vlaku.
+    const D = L.tableShift || 0;
+    if (!D) return out;
+    const shiftY = (_layoutMod ? _layoutMod.TABLE_SHIFT_Y : TABLE_SHIFT_Y);
+    return out.map(a => a.y < shiftY ? { ...a, y: a.y - D } : a);
 }
 
 function getPlayerPosition(myIdx, targetIdx, totalPlayers) {

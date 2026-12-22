@@ -302,10 +302,40 @@ function setUiMode(mode) {
     // Profil se mění pod rukama celému klientovi: přepočítej jeviště (a s ním kameru,
     // pozadí i App.layout) a překresli. Intro drží pozice jako hotové souřadnice, takže
     // se musí přepočítat zvlášť – stejně jako po změně velikosti okna.
+    _relayoutStage();
+}
+
+// ── Režim stolu (Velká vlaková loupež, plán §2.13): 'full' = celý stůl, 'compact' ──
+// Čistě zobrazovací a osobní volba (server ji nezná), v localStorage.bangTableMode.
+// Bez volby platí pickTableMode: na PC celý stůl, na mobilu kompaktní.
+function tableModeStored() {
+    try { return localStorage.getItem('bangTableMode'); } catch (_) { return null; }
+}
+function tableModeNow() {
+    return pickTableMode(tableModeStored(), App.layout || getLayout(App.uiProfile || detectLayoutProfile()));
+}
+function setTableMode(mode) {
+    try { localStorage.setItem('bangTableMode', mode); } catch (_) {}
+    _relayoutStage();
+}
+// Přepočet jeviště a všeho, co drží hotové souřadnice (intro, panel Clause).
+function _relayoutStage() {
     applyStage();
     if (typeof _introRelayoutPlaced === 'function') _introRelayoutPlaced();
     if (App.clausPanel) App.clausPanel = clausPanelLayout(App.clausPanel.n);
     if (gameScene) renderUI();
+}
+// Pás „celého stolu" pro aktuální stav (null = nic se nekreslí / kompaktní režim).
+function _tableBandFor(L, st) {
+    if (typeof state === 'undefined' || !state || !state.gtrTrain || !gtrOn(state)) return null;
+    if (pickTableMode(tableModeStored(), L) !== 'full') return null;
+    const n = state.gtrStationCount || (state.gtrStations || []).length;
+    return tableBand(L, (state.players || []).length, n, st);
+}
+// Na čem pás závisí – když se to změní (nová hra, jiný počet hráčů), přepočítá se jeviště.
+function _tableKey() {
+    if (typeof state === 'undefined' || !state || !state.gtrTrain) return '';
+    return `${tableModeStored() || ''}|${(state.players || []).length}|${state.gtrStationCount || 0}`;
 }
 
 // Zeptat se na rozložení hned po startu? (core/layout.js shouldAskLayout drží pravidla.)
@@ -324,15 +354,23 @@ function shouldAskLayoutNow() {
 // Zároveň přepne profil rozložení, když se displej dostal do jiné kategorie.
 // Vrací true, když se rozměr jeviště nebo profil opravdu změnil.
 function applyStage() {
-    const stage = computeStage(window.innerWidth, window.innerHeight);
     const profile = detectLayoutProfile();
-    const sizeChanged = !App.stage || App.stage.w !== stage.w || App.stage.h !== stage.h;
+    // Režim „celý stůl": pás vlaku potřebuje nad stolem `D` px navíc (core/layout.js
+    // tableBand) – jeviště o ně naroste a celá scéna se oddálí.
+    const band0 = _tableBandFor(getLayout(profile), null);
+    const stage = computeStage(window.innerWidth, window.innerHeight, band0 ? band0.D : 0);
+    const sizeChanged = !App.stage || App.stage.w !== stage.w || App.stage.h !== stage.h ||
+        App.stage.dy !== stage.dy;
     const profileChanged = App.uiProfile !== profile;
     App.stage = stage;
     App.uiProfile = profile;
+    App.tableKey = _tableKey();
     // Profil se dopočítá na jeviště – co se lepí na okraj (konec ruky, počet karet
     // v řadě stolu, kotvy soupeřů) se odvodí od skutečné šířky, ne od pevných 1920.
-    App.layout = resolveLayout(getLayout(profile), stage);
+    let L = resolveLayout(getLayout(profile), stage);
+    // Horní skupina soupeřů o `D` výš, balíčky událostí vedle sebe a geometrie pásu.
+    if (band0) L = withTableBand(L, state.players.length, state.gtrStationCount || 1, stage);
+    App.layout = L;
     // setGameSize je metoda určená přesně pro škálovací režimy typu FIT (na rozdíl od
     // resize, které patří k NONE/RESIZE). Voláme ji jen při skutečné změně.
     if (sizeChanged && game?.scale?.setGameSize) game.scale.setGameSize(stage.w, stage.h);
@@ -342,10 +380,10 @@ function applyStage() {
         // musí přeměřit tady – jinak by po otočení telefonu zůstal po straně holý pruh.
         if (gameScene.bgImage) {
             const cover = stageCoverSize(stage);
-            gameScene.bgImage.setDisplaySize(cover.w, cover.h);
+            gameScene.bgImage.setDisplaySize(cover.w, cover.h).setPosition(stageCX(), stageCY());
         }
-        if (gameScene.bgFill) gameScene.bgFill.setSize(stage.w, stage.h);
-        if (gameScene.bgScrim) gameScene.bgScrim.setSize(stage.w, stage.h);
+        if (gameScene.bgFill) gameScene.bgFill.setSize(stage.w, stage.h).setPosition(stageCX(), stageCY());
+        if (gameScene.bgScrim) gameScene.bgScrim.setSize(stage.w, stage.h).setPosition(stageCX(), stageCY());
     }
     return sizeChanged || profileChanged;
 }
@@ -2095,7 +2133,7 @@ function showCardGallery() {
     const data = (_base.length || _dodge.length)
         ? _base.concat(_dodge, _vos, _ad, _gtr.cards || [], _gtr.railcars || []) : (App.allCardsData || []);
 
-    const bg = gameScene.add.rectangle(960, 540, stageW(), stageH(), 0x000000, 0.92)
+    const bg = gameScene.add.rectangle(stageCX(), stageCY(), stageW(), stageH(), 0x000000, 0.92)
         .setDepth(3000).setInteractive();
     bg.on('pointerdown', closeCardGallery);   // klik mimo kartu = zavřít
     g.add(bg);
@@ -3013,18 +3051,18 @@ function createScene() {
     // Kdyby se pozadí ani po retry nenačetlo, nevkládej „rozbitou" texturu (zelený
     // placeholder) – radši nech tmavou výplň, přes kterou stejně leží bgScrim.
     if (this.textures.exists('background')) {
-        let bg = this.add.image(960, 540, 'background');
+        let bg = this.add.image(stageCX(), stageCY(), 'background');
         const cover = stageCoverSize();
         bg.setDisplaySize(cover.w, cover.h);
         gameScene.bgImage = bg;
     } else {
-        gameScene.bgFill = this.add.rectangle(960, 540, stageW(), stageH(), 0x2a1c10);
+        gameScene.bgFill = this.add.rectangle(stageCX(), stageCY(), stageW(), stageH(), 0x2a1c10);
     }
 
     // Ztmavovací závoj přes pozadí kvůli čitelnosti (obrázek pozadí je místy světlý/rušný
     // a text nad ním nešel přečíst). Persistentní – NENÍ v cardsSprites, takže ho renderUI
     // nemaže; jen mu tam měníme průhlednost (menu/výsledky tmavší, herní stůl jemnější).
-    gameScene.bgScrim = this.add.rectangle(960, 540, stageW(), stageH(), 0x0e0b14).setAlpha(0.55);
+    gameScene.bgScrim = this.add.rectangle(stageCX(), stageCY(), stageW(), stageH(), 0x0e0b14).setAlpha(0.55);
 
     gameScene.cardsSprites = this.add.group();
     // Separatni skupina pro intro animace - necisti se pri renderUI
@@ -3181,6 +3219,13 @@ function renderUI() {
     // je dřív, než se renderUI bez scény vrátí (viz view/menuDom.js).
     renderMenuOverlays();
     if (!gameScene) return;
+    // Režim „celý stůl": jiný počet hráčů / zapnutý vlak = jiný pás → jiné jeviště.
+    // (Bez renderUI – právě se kreslí.)
+    if (_tableKey() !== (App.tableKey || '')) {
+        applyStage();
+        if (typeof _introRelayoutPlaced === 'function') _introRelayoutPlaced();
+        if (App.clausPanel) App.clausPanel = clausPanelLayout(App.clausPanel.n);
+    }
 
     // Kreslila deska v předchozím renderu? Reflow slide (klouzání karet z minulé pozice)
     // smí navazovat jen na PŘEDCHOZÍ render desky – po intru / výběru postav / menu /
@@ -3278,8 +3323,8 @@ function renderUI() {
             // Intro brzy dorazi (50ms delay na serveru) - zobraz prazdnou obrazovku
             const cover = stageCoverSize();
             const bg2 = gameScene.textures.exists('background')
-                ? gameScene.add.image(960, 540, 'background').setDisplaySize(cover.w, cover.h).setDepth(0)
-                : gameScene.add.rectangle(960, 540, stageW(), stageH(), 0x2a1c10).setDepth(0);
+                ? gameScene.add.image(stageCX(), stageCY(), 'background').setDisplaySize(cover.w, cover.h).setDepth(0)
+                : gameScene.add.rectangle(stageCX(), stageCY(), stageW(), stageH(), 0x2a1c10).setDepth(0);
             gameScene.cardsSprites.add(bg2);
         }
         return;

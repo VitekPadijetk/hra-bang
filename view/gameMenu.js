@@ -9,8 +9,10 @@
 //   • Nahlásit chybu – text jde socketem na server a uloží se do reports/ i s odkazem
 //     na herní log a snímkem stavu (server/reports.js).
 //   • Celá obrazovka, Ukončit hru (lídr) – dřív samostatná tlačítka v rozích.
+//   • Nastavení – rozložení (PC / mobil) a stůl (celý / kompaktní, Velká vlaková
+//     loupež). Obojí je osobní a čistě zobrazovací, přepíná se za běhu.
 //
-// Stav drží App.gameMenu (null | 'main' | 'report') a App.bug* (state.js).
+// Stav drží App.gameMenu (null | 'main' | 'report' | 'settings') a App.bug* (state.js).
 
 function gameMenuIsLeader() {
     return !!(typeof roomState !== 'undefined' && roomState && roomState.leaderSocketId === socket.id);
@@ -41,7 +43,27 @@ function _ovPause() {
 function _ovGameMenu() {
     if (!App.gameMenu) return '';
     if (!gameMenuInGame()) { App.gameMenu = null; return ''; }
+    if (App.gameMenu === 'settings') return _gmSettings();
     return App.gameMenu === 'report' ? _gmReport() : _gmMain();
+}
+
+// Nastavení za hry: dvě volby po dvou možnostech; vybraná je zvýrazněná.
+function _gmSettings() {
+    const mobile = App.uiProfile === 'mobile';
+    const full = tableModeNow() === 'full';
+    const opt = (act, arg, on, label) =>
+        `<button class="bu-btn block${on ? ' primary' : ''}" data-act="${act}" data-arg="${arg}">${on ? '✓ ' : ''}${label}</button>`;
+    const tableNote = mobile
+        ? 'Celý stůl je zatím jen v PC rozložení – na mobilu zůstává jízdní řád.'
+        : 'Celý stůl: vlak leží uprostřed stolu celými kartami a zbytek stolu se o kus zmenší. Kompaktní: jen pás vlaku, celé karty v okně „Vlak".';
+    return '<div class="bu-scrim" data-act="gmCloseScrim"><div class="bu-dialog bu-gm" role="dialog" aria-label="Nastavení">' +
+        '<div class="bu-dialog-title">Nastavení</div>' +
+        '<div class="bu-dialog-note">Rozložení</div>' +
+        `<div class="bu-gm-list">${opt('gmLayout', 'normal', !mobile, '🖥 PC rozložení')}${opt('gmLayout', 'big', mobile, '📱 Mobilní rozložení')}</div>` +
+        '<div class="bu-dialog-note">Stůl (Velká vlaková loupež)</div>' +
+        `<div class="bu-gm-list">${opt('gmTable', 'full', full, '🚂 Celý stůl')}${opt('gmTable', 'compact', !full, '▭ Kompaktní stůl')}</div>` +
+        `<div class="bu-dialog-note">${tableNote}</div>` +
+        '<button class="bu-btn quiet block" data-act="gmBack">Zpět</button></div></div>';
 }
 
 function _gmMain() {
@@ -55,6 +77,7 @@ function _gmMain() {
             ? '<button class="bu-btn primary block" data-act="gmResume">▶ Pokračovat ve hře</button>'
             : '<button class="bu-btn block" data-act="gmPause">⏸ Pozastavit hru</button>');
     }
+    rows.push('<button class="bu-btn block" data-act="gmSettings">⚙ Nastavení</button>');
     rows.push('<button class="bu-btn block" data-act="gmReport">🐞 Nahlásit chybu</button>');
     rows.push(document.fullscreenElement
         ? '<button class="bu-btn block" data-act="gmFullscreenExit">⛶ Ukončit celou obrazovku</button>'
@@ -120,6 +143,10 @@ Object.assign(MENU_ACTIONS, {
         _ovRoot && _ovRoot.querySelector('textarea[data-bug]')?.focus();
     },
     gmBack() { App.gameMenu = 'main'; App.bugError = null; renderMenuOverlays(); },
+    gmSettings() { App.gameMenu = 'settings'; renderMenuOverlays(); },
+    // Přepnutí se projeví hned pod oknem (applyStage + renderUI); okno zůstane otevřené.
+    gmLayout(mode) { setUiMode(mode); App.gameMenu = 'settings'; renderMenuOverlays(); },
+    gmTable(mode) { setTableMode(mode); App.gameMenu = 'settings'; renderMenuOverlays(); },
     gmSend() {
         const text = (App.bugDraft || '').trim();
         if (text.length < 5) { App.bugError = 'Popiš chybu aspoň pár slovy.'; renderMenuOverlays(); return; }

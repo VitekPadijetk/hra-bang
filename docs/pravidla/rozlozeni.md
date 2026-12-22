@@ -110,3 +110,22 @@ Testy: `boardBand` v `test/layout.test.js` (pixelová identita do kapacity, kons
 půdorys nad ní) a v `test/positions.test.js` invariant „pás nedosáhne na balíčky ani na
 souseda" pro **2–8 hráčů, každé sedadlo a 1–14 karet**.
 
+## Celý stůl (Velká vlaková loupež)
+
+Na PC je výchozí režim „celý stůl" (`localStorage.bangTableMode`, `pickTableMode`):
+vlak leží uprostřed stolu celými kartami. Místo vznikne posunem **kotev** horní skupiny
+soupeřů (`y < TABLE_SHIFT_Y`) o `L.tableShift` nahoru – všechno ostatní se od kotvy
+odvozuje – a jeviště o stejné `D` naroste nahoru (`computeStage(vw, vh, extraTop)`,
+`top = −dy`). Scéna se tak rovnoměrně oddálí a žádné souřadnice se nemění.
+
+Pasti:
+
+- **Střed jeviště už není (960, 540).** Celoplošné závoje a pozadí kresli do
+  `stageCX()`/`stageCY()`, jinak nahoře zůstane neztmavený pruh.
+- **Pevné y nahoře** (bannery fáze, y 60–170) by ležely přes pás – posouvá je
+  `_shiftTopBanners` (view/board.js). Co se odvozuje od `stageTop()`, se posouvat nesmí.
+- Jeviště závisí na stavu (počet hráčů, stanice): `applyStage` se volá i z `renderUI`,
+  když se změní `_tableKey()` (game.js).
+- Geometrii a invarianty drží `tableBand`/`withTableBand` (core/layout.js) a
+  `test/tableBand.test.js`. Plán: [vlakova-loupez-plan.md](../vlakova-loupez-plan.md) §2.13 A.
+

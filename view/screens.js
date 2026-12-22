@@ -366,7 +366,7 @@ function renderHandcuffsOverlay() {
     const ph = state.pendingHandcuffs;
     if (!ph || ph.playerIdx !== myIndex) return;
 
-    const backdrop = gameScene.add.rectangle(960, 540, stageW(), stageH(), 0x000000, 0.78)
+    const backdrop = gameScene.add.rectangle(stageCX(), stageCY(), stageW(), stageH(), 0x000000, 0.78)
         .setInteractive();   // spolkne kliknutí mimo tlačítka
     gameScene.cardsSprites.add(backdrop);
 
@@ -495,7 +495,7 @@ function renderDorothyOverlay() {
     // Deska kreslí hvězdičku šerifa (STAR_DEPTH), jména hráčů (50/51) i karty (58+)
     // s vlastní hloubkou, takže by se ztmavením v hloubce 0 prosvítily do mřížky
     // (bug 63). Celé okno proto sedí NAD nimi – backdrop 1000, obsah výš.
-    const backdrop = gameScene.add.rectangle(960, 540, stageW(), stageH(), 0x000000, 0.82)
+    const backdrop = gameScene.add.rectangle(stageCX(), stageCY(), stageW(), stageH(), 0x000000, 0.82)
         .setInteractive().setDepth(DOROTHY_DEPTH);   // spolkne kliknutí mimo karty
     gameScene.cardsSprites.add(backdrop);
 
@@ -568,7 +568,7 @@ function renderGearShopOverlay() {
     if (!state || !goldRushOn(state)) return;
     const me = myIndex != null ? state.players[myIndex] : null;
 
-    const backdrop = gameScene.add.rectangle(960, 540, stageW(), stageH(), 0x000000, 0.82)
+    const backdrop = gameScene.add.rectangle(stageCX(), stageCY(), stageW(), stageH(), 0x000000, 0.82)
         .setInteractive().setDepth(GEAR_DEPTH);   // spolkne kliknutí mimo okno
     gameScene.cardsSprites.add(backdrop);
 

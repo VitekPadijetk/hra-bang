@@ -295,7 +295,9 @@ function renderGameBoard() {
     // --- SPECTATOR: hráč 0 dole ---
     if (isSpectator && me) drawSpectatorPlayer({ me, getTex, getCharTex, L });
 
+    const _bannerFrom = gameScene.cardsSprites.getLength();
     drawPhaseOverlays({ getTex, me, L });
+    _shiftTopBanners(_bannerFrom, L);
 
     // Reflow slide: karty jsou dokresleny → ukliď klíče karet, které v tomto renderu nebyly.
     pruneCardSlides();
@@ -4617,6 +4619,20 @@ function drawSpectatorPlayer(ctx) {
 }
 
 // ── Fázové overlaye (kontrola, Black Jack, Kit Carlson, Lucky Duke, store, Sid) ─
+// Režim „celý stůl" (Velká vlaková loupež): bannery fáze leží na pevném y 60–160,
+// tedy nad horní skupinou soupeřů – a ta se o `L.tableShift` posunula nahoru, takže by
+// bannery ležely přes pás vlaku. Posunou se proto s ní (jen to, co drawPhaseOverlays
+// nakreslil nad y 170; nic z toho se neodvozuje od stageTop()).
+function _shiftTopBanners(from, L) {
+    const D = L && L.tableShift;
+    if (!D) return;
+    const kids = gameScene.cardsSprites.getChildren();
+    for (let i = from; i < kids.length; i++) {
+        const o = kids[i];
+        if (o && typeof o.y === 'number' && o.y <= 170) o.y -= D;
+    }
+}
+
 function drawPhaseOverlays(ctx) {
     const { getTex, me } = ctx;
 
@@ -5464,7 +5480,7 @@ function drawPhaseOverlays(ctx) {
     }
 
     if (state.phase === "SID_SAVE" && state.pendingSidSave?.playerIdx === myIndex) {
-        let overlay = gameScene.add.rectangle(960, 540, stageW(), stageH(), 0x000000, 0.6).setDepth(200);
+        let overlay = gameScene.add.rectangle(stageCX(), stageCY(), stageW(), stageH(), 0x000000, 0.6).setDepth(200);
         gameScene.cardsSprites.add(overlay);
         const needed = state.pendingSidSave.firstDiscarded ? 1 : 2;
         let label = gameScene.add.text(960, 300,

@@ -374,6 +374,7 @@ const MENU_SCREENS = {
       <span class="bu-chip-edit">✎</span>
     </button>
     <button class="bu-chip" data-act="layout">${mobileNow ? '📱 Mobilní rozložení' : '🖥 PC rozložení'}</button>
+    ${App.uiProfile === 'mobile' ? '' : `<button class="bu-chip" data-act="tableMode">${tableModeNow() === 'full' ? '🚂 Celý stůl' : '▭ Kompaktní stůl'}</button>`}
     <button class="bu-chip" data-act="theme">${theme === 'dark' ? '🌙 Tmavý motiv' : '☀ Světlý motiv'}</button>
     <button class="bu-chip quiet" data-act="go" data-arg="debug">⚙ Debug</button>
   </div>
@@ -783,6 +784,8 @@ const MENU_ACTIONS = {
     name() { openNameModal({}); },
     layout() { setUiMode(App.uiProfile === 'mobile' ? 'normal' : 'big'); },
     theme() { setMenuTheme(menuTheme() === 'dark' ? 'light' : 'dark'); },
+    // Velká vlaková loupež: celý stůl (vlak celými kartami) ↔ kompaktní pás (plán §2.13).
+    tableMode() { setTableMode(tableModeNow() === 'full' ? 'compact' : 'full'); },
     pickLayout(mode) {
         App.menuScreen = 'main';
         setUiMode(mode);

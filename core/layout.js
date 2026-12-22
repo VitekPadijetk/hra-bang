@@ -20,28 +20,40 @@ const STAGE_BASE_W = 1920, STAGE_BASE_H = 1080;
 const STAGE_MAX_W = 2560, STAGE_MAX_H = 1440;
 
 // vw/vh = skutečná plocha pro plátno v CSS px (window.innerWidth/Height).
-// Vrací { w, h, dx, dy, left, right, top, bottom } – vše v design px.
-// dx/dy = přírůstek na JEDNU stranu (posun kamery), left/right/top/bottom = okraje
+// Vrací { w, h, dx, dy, left, right, top, bottom, extraTop } – vše v design px.
+// dx/dy = posun kamery (scroll = −dx, −dy), left/right/top/bottom = okraje
 // jeviště ve staré souřadnicové soustavě (0…1920 / 0…1080 je pořád uprostřed).
-function computeStage(vw, vh) {
+//
+// `extraTop` (režim „celý stůl", Velká vlaková loupež – plán §2.13 A): nad stůl je
+// potřeba přidat pás vysoký `extraTop` (horní soupeři se o něj posunou nahoru,
+// tableBand). Návrhová plocha je pak 1920 × (1080 + extraTop) od y = −extraTop do 1080
+// a jeviště ji celou zobrazí – všechno se tím zmenší jedním poměrem. Volné místo, které
+// má vyšší displej už dnes (16:10, 4:3), se spotřebuje jako první: návrhová výška je
+// max(1080 + extraTop, výška z poměru stran). Bez `extraTop` je výsledek beze změny.
+function computeStage(vw, vh, extraTop = 0) {
     let w = Number(vw), h = Number(vh);
     if (!(w > 0) || !(h > 0)) { w = STAGE_BASE_W; h = STAGE_BASE_H; }
+    const D = Math.max(0, Math.round(Number(extraTop) || 0));
+    const BH = STAGE_BASE_H + D;
+    const k = BH / STAGE_BASE_H;          // strop roste se stolem, ať se pás neletterboxuje
     const aspect = w / h;
-    const base = STAGE_BASE_W / STAGE_BASE_H;
-    let W = STAGE_BASE_W, H = STAGE_BASE_H;
+    const base = STAGE_BASE_W / BH;
+    let W = STAGE_BASE_W, H = BH;
     // Zaokrouhluje se DOLŮ: jeviště tak nikdy nepřeroste skutečný poměr stran a měřítko
     // obsahu zůstane přesně takové, jaké je dnes (min(vw/w, vh/h) = vh/1080).
-    if (aspect > base)      W = Math.min(STAGE_MAX_W, Math.floor(STAGE_BASE_H * aspect));
-    else if (aspect < base) H = Math.min(STAGE_MAX_H, Math.floor(STAGE_BASE_W / aspect));
+    if (aspect > base)      W = Math.min(Math.round(STAGE_MAX_W * k), Math.floor(BH * aspect));
+    else if (aspect < base) H = Math.min(Math.round(STAGE_MAX_H * k), Math.floor(STAGE_BASE_W / aspect));
     // Sudé rozměry: půlka přírůstku jde do posunu kamery a půlpixelový posun
     // rozmazává text i marky karet.
     W -= W % 2; H -= H % 2;
-    const dx = (W - STAGE_BASE_W) / 2, dy = (H - STAGE_BASE_H) / 2;
+    const dx = (W - STAGE_BASE_W) / 2;
+    const ey = (H - BH) / 2;               // volné místo nad i pod návrhovou plochou
+    const dy = D + ey;                     // = −top (posun kamery)
     return {
-        w: W, h: H, dx, dy,
+        w: W, h: H, dx, dy, extraTop: D,
         // dx ? -dx : 0 – bez toho by z -0 vylezlo „-0" v logu i v porovnáních.
         left: dx ? -dx : 0, right: STAGE_BASE_W + dx,
-        top: dy ? -dy : 0, bottom: STAGE_BASE_H + dy,
+        top: dy ? -dy : 0, bottom: STAGE_BASE_H + ey,
     };
 }
 
@@ -57,6 +69,10 @@ function stageLeft()   { return currentStage().left; }
 function stageRight()  { return currentStage().right; }
 function stageTop()    { return currentStage().top; }
 function stageBottom() { return currentStage().bottom; }
+// Střed jeviště – s pásem „celého stolu" (extraTop) už to není (960, 540). Celoplošné
+// závoje a pozadí se kreslí sem, ne na pevný střed.
+function stageCX()     { const s = currentStage(); return (s.left + s.right) / 2; }
+function stageCY()     { const s = currentStage(); return (s.top + s.bottom) / 2; }
 
 // Velikost obrázku pozadí, aby jeviště VYPLNIL a přitom si držel poměr stran
 // (jako CSS background-size: cover) – přetéká ven, nikdy nenechá prázdný pruh.
@@ -671,6 +687,87 @@ function trainStrip(L, n) {
     };
 }
 
+// ── Velká vlaková loupež: „celý stůl" (plán §2.13 A) ─────────────────────────
+// Vlak leží uprostřed stolu jako ve fyzické hře: řada CELÝCH karet stanic a pod ní řada
+// karet vlaku (lokomotiva + vagony), vagon překrývá spodní třetinu stanice (cena nahoře
+// zůstane vidět). Místo pro pás vznikne tak, že se soupeři s kotvou nad TABLE_SHIFT_Y
+// (horní řada, u 5+ hráčů i horní boční) posunou o `D` nahoru – i se vším, co k nim patří
+// (positions.js getOpponentAnchors) – a jeviště o `D` naroste (computeStage extraTop).
+// Celá scéna se tím rovnoměrně oddálí, žádné souřadnice se nemění.
+//
+// Hranice jsou změřené na plném stole (soupeři s 7 kartami v ruce, 6 na stole,
+// desktop 16:9): kde končí horní skupina a kde začíná zbytek (spodní boční soupeři,
+// balíčky). Invariant hlídá test/positions.test.js („celý stůl: …").
+//   4 hráči: boční soupeři sedí v půli výšky (y 326–900) → pás jen mezi nimi.
+const TABLE_SHIFT_Y = 400;
+const TABLE_TOP_END   = { 3: 363, 4: 363, 5: 363, 6: 407, 7: 407, 8: 396 };
+const TABLE_LOW_START = { 3: 455, 4: 455, 5: 420, 6: 445, 7: 445, 8: 455 };
+const TABLE_NARROW    = { 4: [400, 1520] };
+const GTR_BAND = { scaleMax: 0.3, pad: 8, overlap: 2 / 3, margin: 8, edge: 24 };
+
+// Je v tomhle profilu režim „celý stůl" k dispozici? Zatím jen v okruhu (PC); na mobilu
+// zůstává kompaktní pás (jízdní řád).
+function tableBandSupported(L) { return !!L && L.oppMode === 'ring'; }
+
+// Pás pro `total` hráčů a `n` stanic na jevišti `st`. null = není co kreslit.
+// Vrací i `D` – o kolik se horní skupina posune a jeviště naroste.
+function tableBand(L, total, n, st) {
+    if (!tableBandSupported(L) || !(n > 0) || !(total >= 2)) return null;
+    const S = st || STAGE_BASE;
+    const topEnd = TABLE_TOP_END[total] ?? 407;
+    const pileTop = L.pileY - CARD_ART_H * L.scaleDeck / 2 - 10;
+    const low = Math.min(TABLE_LOW_START[total] ?? 445, pileTop);
+    const narrow = TABLE_NARROW[total];
+    const x0 = narrow ? narrow[0] : S.left + GTR_BAND.edge;
+    const x1 = narrow ? narrow[1] : S.right - GTR_BAND.edge;
+    // Sloupce: balíček vagonů, 3 čekající, n stanic, konečná. Šířka ze ZÁKLADNÍ šířky
+    // jeviště, ať `D` (a tím jeviště) nezávisí na jevišti samém.
+    const bx0 = narrow ? narrow[0] : GTR_BAND.edge, bx1 = narrow ? narrow[1] : STAGE_BASE_W - GTR_BAND.edge;
+    const cols = n + 5;
+    const colW = Math.min(CARD_ART_W * GTR_BAND.scaleMax + GTR_BAND.pad, (bx1 - bx0) / cols);
+    const scale = (colW - GTR_BAND.pad) / CARD_ART_W;
+    const cardW = CARD_ART_W * scale, cardH = CARD_ART_H * scale;
+    const trainOff = Math.round(cardH * GTR_BAND.overlap);
+    const h = cardH + trainOff + 2 * GTR_BAND.margin;
+    let D = Math.max(0, Math.ceil(h - (low - topEnd)));
+    D += D % 2;
+    const y0 = topEnd - D, y1 = low;
+    const stY = y0 + ((y1 - y0) - h) / 2 + GTR_BAND.margin + cardH / 2;
+    const center = narrow ? (x0 + x1) / 2 : (L.centerX || 960);
+    const deckX = center - cols * colW / 2 + colW / 2;
+    const left = deckX + colW / 2;          // levá hrana 1. čekajícího sloupce
+    return {
+        kind: 'band', D, rect: { x0, x1, y0, y1 },
+        cols: n + 4, colW, left, scale, cardW, cardH,
+        // Sloupce jako u trainStrip: 0–2 čekající, 3…3+n−1 stanice, 3+n konečná.
+        col: (c) => left + colW * (c + 0.5),
+        deckX, deckY: stY + trainOff,
+        stY, trY: stY + trainOff,
+        endX: left + colW * (n + 3),
+    };
+}
+
+// Rozložení s pásem: horní skupina o `D` výš (positions.js getOpponentAnchors), balíčky
+// událostí vedle sebe (srovnané nad sebou by pás přetnuly) a geometrie pásu `gtrBand`.
+// Levé sloupce událostí se oproti mobilnímu vzoru přisunou o 10 px k sobě a od kraje:
+// na 4:3 se čtyřmi hráči by jinak Divoký západ ležel na stole levého soupeře.
+// `D` se počítá ze základní šířky, takže ho applyStage (game.js) zná dřív než jeviště.
+function withTableBand(L, total, n, stage) {
+    const B0 = tableBand(L, total, n, null);
+    if (!B0) return L;
+    const out = { ...L, tableShift: B0.D, eventStack: 'horizontal',
+                  ffPileX: 760, ffActiveX: 650, wwsPileX: 550, wwsActiveX: 450 };
+    out.gtrBand = tableBand(out, total, n, stage);
+    return out;
+}
+
+// Režim stolu: 'full' (celý stůl) | 'compact'. Uložená volba vyhrává; jinak je na PC
+// výchozí celý stůl a na mobilu kompaktní (rozhodl uživatel, R23).
+function pickTableMode(stored, L) {
+    if (stored === 'full' || stored === 'compact') return stored;
+    return tableBandSupported(L) ? 'full' : 'compact';
+}
+
 // Druhé tlačítko k vybrané kartě (Údolí stínů – „DVOJITÁ RÁNA: zrušit", Zlatá horečka
 // – „ZA VALOUN") patří o řádek NAD
 // slot tlačítka schopností (`abilX` = jeho x, i s posunem za dvojici Greygoryho). Na
@@ -755,6 +852,8 @@ if (typeof module !== 'undefined' && module.exports) {
         boardBand, boardSlot,
         gearSlot, adSupplySlot, pokerRow, pokerSlotX, abilExtraSlot, ABIL_EXTRA_W,
         GTR_TRAIN_CROP, trainStrip,
+        TABLE_SHIFT_Y, TABLE_TOP_END, TABLE_LOW_START, tableBand, tableBandSupported, pickTableMode, withTableBand,
+        stageCX, stageCY,
         GREY_SCALE, GREY_GAP, greyDetached, greyScale, greyStep, greyAbilShift,
         greyMySlot, greyOppSlot,
         LIVES_PER_CARD, livesTrack, livesSlot, livesCardsShown, livesFitScale, myLivesGeom,

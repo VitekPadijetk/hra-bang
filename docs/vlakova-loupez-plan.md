@@ -9,8 +9,10 @@ hře (`MENU_EXPANSIONS_SOON`, klíč `vlakova_loupez`, `debug: true`): vlak se p
 ho na začátku tahu posouvá a na konečné se restartuje (bez efektu lokomotivy). Hráč na
 tahu bere vagony (`gtr_take`: platba stanice, posun zdarma, limit 1×/tah, doplňování)
 v okně „Vlak", které otevře klik na pás (desktop) / jízdní řád (mobil); trvalé vagony
-(Plošinový, Vyhlídkový, Vězeňský, Soukromý, Jídelní) mají efekt a bot vagony bere. Co se
-ve V0 a V1 odchýlilo od plánu, je v §8 pod tabulkou. Rozhodnutí z §10 čekají na
+(Plošinový, Vyhlídkový, Vězeňský, Soukromý, Jídelní) mají efekt a bot vagony bere. Na PC
+je výchozí **režim A „celý stůl"** (S0 pro vlak): stanice a vlak leží celými kartami
+uprostřed stolu, horní soupeři se posunou a scéna se oddálí; přepíná se v herním menu
+☰ → Nastavení i v hlavním menu. Co se ve V0 a V1 odchýlilo od plánu, je v §8 pod tabulkou. Rozhodnutí z §10 čekají na
 schválení. Assety dodává uživatel průběžně (§11).
 
 ---
@@ -1067,6 +1069,21 @@ a push, a po renderu prosba o ověření v prohlížeči.
   jednu kartu. Animace sejmutí a otočení lokomotivy přijde s animacemi (V1/V2).
 
 **Co se ve V1 odchýlilo od tabulky:**
+
+- **Režim A (celý stůl) je hotový pro vlak** (uživatel ho chtěl na PC rovnou, bez
+  proklikávání): `tableBand` / `withTableBand` v core/layout.js, `computeStage(…, extraTop)`,
+  posun kotev v `getOpponentAnchors` (positions.js), `applyStage` v game.js (přepočet,
+  když se změní klíč `_tableKey` = režim, hráči, stanice), pás `_drawGtrBand` a platební
+  lišta `renderGtrPayBar` (view/train.js, tatáž komponenta `_gtrPayPanel` jako okno),
+  přepínač v ☰ → Nastavení (view/gameMenu.js) a čip v hlavním menu. Invarianty
+  v `test/tableBand.test.js`. Bannery fáze nahoře se posouvají s horní skupinou
+  (`_shiftTopBanners`, view/board.js); celoplošné závoje se kreslí do `stageCX/stageCY`.
+  **Obchod Zlaté horečky v pásu (S1) ještě není** – obchod zůstává oknem. Na mobilu je
+  režim A zatím vypnutý (`tableBandSupported` jen pro okruh), přepínač tam nic nedělá.
+  Odchylky od návrhu: pás je u 3 a 5–8 hráčů přes celou šířku, u 4 hráčů jen mezi bočními
+  soupeři (x 400–1520); balíčky událostí vlevo jsou o 10 px přisunuté (na 4:3 se čtyřmi
+  hráči by Divoký západ ležel na levém soupeři). Oddálení na 16:9: 0,86 (3–4 hráči),
+  0,84 (5, 8), 0,83 (6–7).
 
 - **Platební lišta (režim A) není** – režim A pořád čeká na S0. Braní jde jen přes okno
   „Vlak" (`renderGtrTrainOverlay`, view/train.js, hloubka `TRAIN_DEPTH` jako obchod):

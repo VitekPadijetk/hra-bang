@@ -25,7 +25,7 @@ describe('computeStage – poměr 16:9 (PC beze změny)', () => {
     test('přesně 1920×1080 vrací základní jeviště bez posunu', () => {
         const st = computeStage(1920, 1080);
         assert.deepStrictEqual(st, {
-            w: 1920, h: 1080, dx: 0, dy: 0,
+            w: 1920, h: 1080, dx: 0, dy: 0, extraTop: 0,
             left: 0, right: 1920, top: 0, bottom: 1080,
         });
     });
