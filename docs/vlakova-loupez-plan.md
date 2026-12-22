@@ -4,7 +4,7 @@ Podklad: [`docs/vlakova-loupez.md`](vlakova-loupez.md) (texty všech 16 vagonů,
 lokomotivy, 16 hracích karet a 8 postav, česká a mezinárodní upřesnění, rozdíly vydání,
 co pravidla neřeší).
 
-**Stav (2026-12-22): hotové fáze V0 (kostra), V1 (braní), V2 (konečná), V3 (vagony) , V4 (Vagon duchů) a V5 (všech 15 druhů hracích karet, `GTR_KINDS`); z V6 (postavy) hotové V6a (Benny Brawler, Jimmy Texas, Manuelita, Sancho, Zippy Roy) V6b (Shade O'Connor) a V6c (Evan Babbit), na řadě Sgt. Blaze.** Rozšíření jde
+**Stav (2026-12-22): hotové fáze V0 (kostra), V1 (braní), V2 (konečná), V3 (vagony) , V4 (Vagon duchů), V5 (všech 15 druhů hracích karet, `GTR_KINDS`) a V6 (všech 8 postav); na řadě V7 (spolupráce s ostatními rozšířeními, zátěž se vším, mobil, ladění bota).** Rozšíření jde
 zapnout v běžné hře (`MENU_EXPANSIONS`, klíč `vlakova_loupez`, nápověda „Rozpracované…"):
 vlak se postaví, šerif ho na začátku tahu posouvá a na konečné hráč na tahu dostane šanci
 vzít vagon, pak proběhne efekt lokomotivy (Ironhorse = BANG! na všechny bez útočníka,
@@ -1317,10 +1317,26 @@ a push, a po renderu prosba o ověření v prohlížeči.
   Ironhorse ani Kulomet odklonit nejdou. Akce `gtr_evan { cardId, toIdx }` v obraně
   (RESPOND, `gtrEvanOk` / `gtrEvanCards` / `gtrEvanTargets`): jen dokud nepadlo žádné
   Vedle! (`missesPlayed`, `partialMisses`), Big Fifty ji vypíná. Odklon = odhoz karty
-  + `_beginBangResolution` od téhož střelce s týmž `vos` na nový cíl (Barel, Slab
-  i Kazatel se vyhodnotí znovu; limit se nečerpá podruhé). Odklon před Barelem nejde
+  + `_beginBangResolution` od téhož střelce s týmž `vos` na nový cíl (Barel a Slab se
+  vyhodnotí znovu; limit se nečerpá podruhé). Odklon před Barelem nejde
   (Barel se snímá dřív, než je RESPOND). Kronika: původní výstřel `unik` s poznámkou.
   Klient: tlačítko ve slotu schopnosti → okno `renderGtrEvanOverlay` (view/train.js).
+- **V6d – Sgt. Blaze:** volba jde se zahráním (`exempt` v `play_card`, `play_special`,
+  `activate_green_card`, `discard_extra_choose` → `gtrBlazePick`, ověří `gtrBlazePickOk`)
+  a drží ji `_gtrBlazeIdx`, dokud si ji nevezme první hromadný efekt přes jediný vstup
+  `_blazeTake()` (spotřebuje ji; nespotřebovaná propadá v `nextTurn`). Ptají se ho Kulomet
+  a Indiáni (`_advanceMassAttack(…, start)` → `_massAttackSkip` do konce útoku), Šíp
+  (jen z víc cílů), Rvačka (`_startBrawl`), Hokynářství (`openStore`: o kartu míň,
+  `_storeSkipIdx` + `_storeNextPicker`, platí i pro Lelanda), kolečko Údolí stínů
+  (`_startVosRound`), Nejhledanější, Cirkusácký vagon, Ironhorse (`_gtrLocoEffect`)
+  a Salon (`playCard`) – strukturální test je vyjmenuje. Sedadla jsou v `SEAT_KEYS`.
+  Na konečné ve svém tahu krok `blaze` (za šancí vzít vagon, R14): fáze `GTR_BLAZE`,
+  akce `gtr_blaze { exempt }`, platí pro oba průchody Plnou parou (`pendingGtrEotl.exempt`).
+  Klient: přepínač „🎖 BLAZE vyjme: …" ve slotu schopnosti (`App.gtrBlazeExempt`), volbu
+  k akcím přibalí obal `socket.emit` (view/train.js) – nemusí se sahat na každé místo,
+  odkud se hraje. Okno konečné `renderGtrBlazeOverlay`. Bot (`gtrBotBlazeWrap`): ze
+  škodlivého efektu vyjme sebe / spojence s nejmíň životy, z prospěšného nepřítele.
+  Nápověda v menu (core/menuModel.js) už nelže „bez postav", „rozpracované" drží do V8.
 
 ---
 

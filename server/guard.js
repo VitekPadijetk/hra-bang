@@ -84,6 +84,8 @@ module.exports = function installActionGuard(ctx) {
         'gtr_shade',
         // V6c – Evan Babbit odklání BANG! (aktér = cíl výstřelu ve fázi RESPOND).
         'gtr_evan',
+        // V6d – Sgt. Blaze na konečné vybírá, koho vyjme (hráč na tahu, fáze GTR_BLAZE).
+        'gtr_blaze',
     ]);
 
     // Akce mimo pořadí (Sid Ketchum léčí kdykoli, i v cizím tahu) – tady nelze

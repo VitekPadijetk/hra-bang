@@ -411,6 +411,10 @@ const ArmedMixin = {
         this.missesPlayed = 0;
         this._massAttackSuit = this._effSuit(card);
         this._massAttackName = card.name;
+        // Velká vlaková loupež – Sgt. Blaze: z víc cílů smí jednoho vyjmout (jediný cíl
+        // zůstává – ten si vybral sám).
+        const ex = this._blazeTake();
+        if (targets.length > 1 && targets.includes(ex)) targets = targets.filter(t => t !== ex);
         this._adArrow = { queue: targets.slice() };
         this.currentAttacker = attackerIdx;
         if (targets.length === 1 &&

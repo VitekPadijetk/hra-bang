@@ -434,6 +434,44 @@ function gtrBotTake(state, idx, beliefs) {
     return best;
 }
 
+// ── Velká vlaková loupež – Sgt. Blaze (V6d) ─────────────────────────────────────
+// Koho vyjmout z hromadného efektu: ze škodlivého (`bad`) spojence s nejmíň životy (nebo
+// sebe), z prospěšného (`good` – Saloon, Hokynářství, Leland) nejnebezpečnějšího
+// nepřítele. Vrací sedadlo, nebo null.
+function gtrBotBlazeExempt(state, idx, beliefs, kind) {
+    const ok = (i) => gtrBlazePickOk(state, idx, i);
+    if (kind === 'good') {
+        const e = rankEnemies(state, idx, beliefs, false).find(x => ok(x.idx));
+        return e ? e.idx : null;
+    }
+    let best = ok(idx) ? idx : null;
+    state.players.forEach((p, i) => {
+        if (i === idx || !ok(i) || hostilityOf(state, idx, i, beliefs) >= -ENEMY_EPS) return;
+        if (best == null || p.health < state.players[best].health) best = i;
+    });
+    return best;
+}
+
+// Zahrání karty / aktivace s hromadným efektem → přidá volbu Sgt. Blaze (`exempt`).
+// Karta se pozná z payloadu (ruka / stůl), druh efektu podle typu.
+const GTR_BLAZE_BAD = ['Kulomet', 'Indiáni!', 'Divoká banda', 'Tornádo', 'Poker', 'Nejhledanější', 'Šíp'];
+const GTR_BLAZE_GOOD = ['Salon', 'Hokynářství'];
+function gtrBotBlazeWrap(state, idx, beliefs, act) {
+    if (!act || !act.payload || !gtrBlazePickOk(state, idx, idx)) return act;
+    const me = state.players[idx];
+    const pl = act.payload;
+    let card = null;
+    if (act.event === 'play_card') card = me.hand[typeof pl === 'object' ? pl.index : pl];
+    else if (act.event === 'play_special' || act.event === 'discard_extra_choose') card = me.hand[pl.cardIdx];
+    else if (act.event === 'activate_green_card') card = (me.board || []).find(c => c && c.id === pl.cardId);
+    if (!card || typeof pl !== 'object') return act;
+    const kind = GTR_BLAZE_GOOD.includes(card.type) ? 'good'
+        : (GTR_BLAZE_BAD.includes(card.type) || card.discardExtra === 'brawl' || card.effect === 'GTR_CIRCUS') ? 'bad' : null;
+    if (!kind) return act;
+    const ex = gtrBotBlazeExempt(state, idx, beliefs, kind);
+    return ex == null ? act : { ...act, payload: { ...pl, exempt: ex } };
+}
+
 // ── Velká vlaková loupež – Evan Babbit (V6c) ────────────────────────────────────
 // Odklonit BANG! na nepřítele ve vzdálenosti 1 (gtrEvanTargets – tentýž dotaz jako
 // server). Platí nejlevnější kartou barvy BANG!; Vedle! obětuje, jen když jinou nemá
@@ -2584,7 +2622,7 @@ function _decideBotActionRun(state, myIndex, beliefs) {
 
     switch (pa.kind) {
         case 'PLAY':
-            return decidePlay(state, myIndex, beliefs);
+            return gtrBotBlazeWrap(state, myIndex, beliefs, decidePlay(state, myIndex, beliefs));
 
         case 'DISCARD': {
             let worst = 0;
@@ -2967,6 +3005,10 @@ function _decideBotActionRun(state, myIndex, beliefs) {
         case 'GTR_MAP':
         case 'GTR_SHADE':
             return gtrBotPhase(state, myIndex, pa.kind, beliefs);
+
+        case 'GTR_BLAZE':
+            return { event: 'gtr_blaze', payload: { exempt: gtrBotBlazeExempt(state, myIndex, beliefs,
+                state.gtrTrain && state.gtrTrain.loco === 'LELAND' ? 'good' : 'bad') } };
 
         case 'GTR_EOTL_TAKE': {
             const tk = gtrBotTake(state, myIndex, beliefs);

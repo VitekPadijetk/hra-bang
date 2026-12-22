@@ -1210,6 +1210,61 @@ function renderGtrShadeOverlay() {
         { ...themeToggleStyle(true), fontSize: '21px', onClick: () => send(null) });
     b2.setDepth(D0 + 6);
 }
+// Sgt. Blaze: volba „koho vyjmout" z hromadného efektu se posílá se zahráním (`exempt`).
+// Přepínač ve slotu schopnosti (view/board.js) ji drží v `App.gtrBlazeExempt` a tenhle
+// obal ji přibalí k akcím, které hromadný efekt spouští – takže se nemusí sahat na každé
+// místo, odkud se karta hraje. Server volbu ověří (gtrBlazePickOk) a hromadný efekt si ji
+// vezme (_blazeTake); po odeslání propadá.
+const GTR_BLAZE_EVENTS = ['play_card', 'play_special', 'activate_green_card', 'discard_extra_choose'];
+(function () {
+    const raw = socket.emit.bind(socket);
+    socket.emit = function (ev, data, ...rest) {
+        if (GTR_BLAZE_EVENTS.includes(ev) && App.gtrBlazeExempt != null) {
+            if (data && typeof data === 'object') data = { ...data, exempt: App.gtrBlazeExempt };
+            else if (ev === 'play_card' && Number.isInteger(data)) data = { index: data, exempt: App.gtrBlazeExempt };
+            App.gtrBlazeExempt = null;
+        }
+        return raw(ev, data, ...rest);
+    };
+})();
+
+// Sgt. Blaze na konečné ve svém tahu (fáze GTR_BLAZE): koho efekt lokomotivy mine.
+function renderGtrBlazeOverlay() {
+    if (!state || myIndex == null || !gtrBlazePhase(state, myIndex)) return;
+    const D0 = TRAIN_DEPTH;
+    const add = (o) => { gameScene.cardsSprites.add(o); return o; };
+    add(gameScene.add.rectangle(stageCX(), stageCY(), stageW(), stageH(), 0x000000, 0.8)
+        .setInteractive().setDepth(D0));
+    const iron = state.gtrTrain && state.gtrTrain.loco === 'IRONHORSE';
+    const title = themeTitle(gameScene, 960, stageTop() + 110,
+        `🎖 Sgt. Blaze – koho vyjmeš z efektu lokomotivy ${iron ? 'Ironhorse (BANG! na každého)' : 'Leland (Hokynářství)'}?`,
+        { fontSize: '30px' });
+    title.bg.setDepth(D0 + 2);
+    title.txt.setDepth(D0 + 3);
+    const ok = state.players.map((p, i) => i).filter(i => gtrBlazePickOk(state, myIndex, i));
+    const send = (ex) => {
+        if (App.blockInput) return;
+        socket.emit('gtr_blaze', { exempt: ex });
+        App.blockInput = true;
+        renderUI();
+    };
+    const bw = 220, gap = 14, per = Math.min(ok.length, 6);
+    ok.forEach((ti, k) => {
+        const row = Math.floor(k / per), col = k % per;
+        const inRow = Math.min(per, ok.length - row * per);
+        const x = 960 - (inRow - 1) * (bw + gap) / 2 + col * (bw + gap);
+        const label = ti === myIndex ? 'sebe' : (state.players[ti].name || `#${ti}`);
+        const { bg } = themeButton(gameScene, x, stageTop() + 260 + row * 64, bw, 48, label, {
+            ...themeToggleStyle(true), fontSize: '19px', onClick: () => send(ti) });
+        bg.setDepth(D0 + 4);
+        if (App.blockInput) bg.setAlpha(0.5);
+    });
+    const { bg: no } = themeButton(gameScene, 960, stageTop() + 260 + Math.ceil(ok.length / per) * 64 + 40, 260, 52, '✋ NIKOHO', {
+        fill: THEME.color.panelNum, fillHover: THEME.color.panelHiNum, stroke: THEME.color.borderNum,
+        fontSize: '20px', onClick: () => send(null) });
+    no.setDepth(D0 + 6);
+}
+
 // Evan Babbit: odklon karty BANG! – vybere kartu stejné barvy z ruky a nového cíle ve
 // vzdálenosti 1 (gtrEvanCards / gtrEvanTargets – tytéž dotazy jako server). Okno drží
 // `App.gtrEvan = { cardId, toIdx }`; zavře se samo, když odklon přestane jít.

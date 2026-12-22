@@ -438,6 +438,39 @@ const TrainRobberyMixin = {
         this._gtrRefill();
     },
 
+    // ── Sgt. Blaze (V6d) ────────────────────────────────────────────────────────
+    // „Pokud zahraješ kartu nebo použiješ efekt, jež cílí na více hráčů, můžeš jednoho
+    // hráče z jejich působnosti vyjmout." Volba jde se zahráním (`exempt` v play_card /
+    // play_special / activate_green_card → gtrBlazePick) a na konečné ve fázi GTR_BLAZE.
+    // Drží ji `_gtrBlazeIdx`, dokud si ji nevezme PRVNÍ hromadný efekt (`_blazeTake` –
+    // jediný vstup, ptá se ho každý; strukturální test v test/gtr.chars.test.js je
+    // vyjmenuje). Platí jen v tahu Blaze (efekty, které hraje / spouští on).
+    gtrBlazePick(idx) {
+        this._gtrBlazeIdx = gtrBlazePickOk(this, this.currentPlayerIndex, idx) ? idx : null;
+    },
+
+    // Vezmi volbu Sgt. Blaze pro hromadný efekt, který právě začíná: sedadlo, které se
+    // vyjme, nebo null. Volba se tím spotřebuje.
+    _blazeTake() {
+        const b = this._gtrBlazeIdx;
+        this._gtrBlazeIdx = null;
+        if (b == null || !gtrBlazePickOk(this, this.currentPlayerIndex, b)) return null;
+        this.logEvent('special', { who: this.players[this.currentPlayerIndex].name, card: 'Sgt. Blaze',
+                                   target: this.players[b].name, msg: 'vyjímá z hromadného efektu' });
+        return b;
+    },
+
+    // Akce gtr_blaze { exempt } (fáze GTR_BLAZE na konečné ve tahu Blaze): koho efekt
+    // lokomotivy mine (null = nikoho). Platí pro oba průchody Plnou parou vpřed.
+    gtrBlaze(playerIdx, exempt) {
+        const e = this.pendingGtrEotl;
+        if (!e || this.phase !== 'GTR_BLAZE' || e.playerIdx !== playerIdx) return false;
+        e.exempt = Number.isInteger(exempt) && gtrBlazePickOk(this, playerIdx, exempt) ? exempt : null;
+        this.phase = 'PLAY';
+        this._gtrResumeEotl();
+        return true;
+    },
+
     // ── Jídelní vůz (§4, trvalé vagony) ─────────────────────────────────────────
     // „Na začátku svého tahu sejmi: ♥ = získáváš 1 život." Sejmutí jde po Dynamitu,
     // Vězení, Chřestýši a Bombě (všechny končí ve startDrawPhase) a proběhne i tehdy,
@@ -465,8 +498,8 @@ const TrainRobberyMixin = {
     },
 
     // ── Konečná (§2.9) ──────────────────────────────────────────────────────────
-    // Krokovač (R14): příjezd → Manuelita → Shade O'Connor → šance vzít vagon → efekt
-    // lokomotivy × times → restart → návrat. (Sgt. Blaze přibude ve V6d.)
+    // Krokovač (R14): příjezd → Manuelita → Shade O'Connor → šance vzít vagon → Sgt. Blaze
+    // → efekt lokomotivy × times → restart → návrat.
     // `ctx.ret` = kam se po konečné vrátit: 'BEGIN_TURN' (krokovač startu tahu – šerifův
     // posun) nebo 'PLAY' (karta / braní ve fázi 2). `ctx.times` = kolikrát proběhne efekt
     // lokomotivy (Plnou parou vpřed: 0 nebo 2). Vrací true, když se čeká na hráče.
@@ -493,14 +526,25 @@ const TrainRobberyMixin = {
                 e.step = 'chance';
                 if (this._gtrArrive()) return true;
             } else if (e.step === 'chance') {
-                e.step = 'effect';
+                e.step = 'blaze';
                 if (e.chance && gtrEotlChanceOk(this, e.playerIdx)) {
                     this.phase = 'GTR_EOTL_TAKE';
+                    return true;
+                }
+            } else if (e.step === 'blaze') {
+                // Sgt. Blaze: „funguje i na efekt lokomotivy, pokud vlak dorazí na konečnou
+                // ve vašem tahu" – rozhoduje až o konečném seznamu (R14).
+                e.step = 'effect';
+                const cur = this.players[e.playerIdx];
+                if (e.times > 0 && e.playerIdx === this.currentPlayerIndex && isInPlay(cur) &&
+                    hasAbility(cur, 'Sgt. Blaze')) {
+                    this.phase = 'GTR_BLAZE';
                     return true;
                 }
             } else if (e.step === 'effect') {
                 if (e.done >= e.times) { e.step = 'restart'; continue; }
                 e.done++;
+                this._gtrBlazeIdx = e.exempt ?? null;
                 // R5: „všichni zabiti naráz → Bandité" – výhra počká na konec efektu.
                 this._gtrDeferWin = true;
                 if (this._gtrLocoEffect()) return true;
@@ -588,8 +632,10 @@ const TrainRobberyMixin = {
             // „Na konečné se každý hráč stává cílem efektu BANG!" – od hráče na tahu po
             // směru, i on sám. Útok bez útočníka (jako Fistful of Cards): žádná odměna,
             // El Gringo nekrade, valoun nikomu, Slab ani Belle Star se nechytnou.
+            // Sgt. Blaze ve svém tahu smí jednoho vyjmout (fáze GTR_BLAZE).
             const n = this.players.length;
-            this._gtrIronhorse = { queue: Array.from({ length: n }, (_, k) => (cur + k) % n) };
+            const ex = this._blazeTake();
+            this._gtrIronhorse = { queue: Array.from({ length: n }, (_, k) => (cur + k) % n).filter(i => i !== ex) };
             return this._gtrIronhorseNext();
         }
         // Leland: „Na konečné vyhodnoťte efekt Hokynářství." Vybírá se od hráče na tahu;
@@ -1021,7 +1067,8 @@ const TrainRobberyMixin = {
     // Efekt Nejhledanějšího bez karty (i opakování Lee Van Kliffem a kopie Pytlem peněz).
     _gtrWantedStart(idx) {
         const n = this.players.length;
-        this._gtrWanted = { byIdx: idx, queue: Array.from({ length: n }, (_, k) => (idx + k) % n) };
+        const ex = this._blazeTake();   // Sgt. Blaze: jednoho vyjme
+        this._gtrWanted = { byIdx: idx, queue: Array.from({ length: n }, (_, k) => (idx + k) % n).filter(i => i !== ex) };
         this._gtrDeferWin = true;
         this._gtrWantedNext();
     },
@@ -1374,8 +1421,9 @@ const TrainRobberyMixin = {
     // nespouští – odhazuje majitel sám.
     _gtrCircusStart(playerIdx) {
         const n = this.players.length;
+        const ex = this._blazeTake();   // Sgt. Blaze: jednoho vyjme
         const queue = [];
-        for (let k = 1; k < n; k++) queue.push((playerIdx + k) % n);
+        for (let k = 1; k < n; k++) if ((playerIdx + k) % n !== ex) queue.push((playerIdx + k) % n);
         this._gtrCircus = { byIdx: playerIdx, queue };
         this._gtrCircusNext();
         return true;

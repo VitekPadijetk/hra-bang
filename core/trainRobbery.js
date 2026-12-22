@@ -415,6 +415,20 @@ function gtrEvanOk(state, idx, cardId, toIdx) {
     return cards.some(c => c.id === cardId) && tg.includes(toIdx);
 }
 
+// Sgt. Blaze: smí hráč `by` (na tahu) vyjmout z hromadného efektu hráče `idx`? Kohokoli
+// ve hře, i sebe.
+function gtrBlazePickOk(state, by, idx) {
+    if (!gtrOn(state) || !Number.isInteger(idx)) return false;
+    const p = state.players && state.players[by];
+    const q = state.players && state.players[idx];
+    return !!p && !!q && by === state.currentPlayerIndex && hasAbility(p, 'Sgt. Blaze') && isInPlay(q);
+}
+// Čeká konečná na volbu Sgt. Blaze (fáze GTR_BLAZE)?
+function gtrBlazePhase(state, idx) {
+    const e = state && state.pendingGtrEotl;
+    return !!e && state.phase === 'GTR_BLAZE' && e.playerIdx === idx;
+}
+
 // Zippy Roy: „Jednou za svůj tah můžeš posunout vlak o 1 stanici" – jen posun, vagon tím
 // nezíská. Ve fázi 2 (jako karty, které hýbou vlakem), ne když lokomotiva stojí na
 // konečné (to se nestává mimo krokovač konečné, ale pojistka nic nestojí).
@@ -1008,6 +1022,12 @@ if ((typeof registerPhase === 'undefined' || typeof phaseActorBy === 'undefined'
         queueOwned: true,
         safeAction: () => ({ event: 'gtr_shade', payload: { cardId: null } }),
     });
+    // Sgt. Blaze na konečné ve svém tahu: koho efekt lokomotivy mine (nouzově nikoho).
+    registerPhase('GTR_BLAZE', {
+        actor: phaseActorBy('pendingGtrEotl'),
+        text: 'Sgt. Blaze – koho vyjme z efektu lokomotivy?',
+        safeAction: () => ({ event: 'gtr_blaze', payload: { exempt: null } }),
+    });
     // Mapa: majitel kouká na vrchní karty balíčku (nouzově nic neodhodí).
     registerPhase('GTR_MAP', {
         actor: phaseActorBy('pendingGtrMap'),
@@ -1059,7 +1079,7 @@ if (typeof module !== 'undefined' && module.exports) {
         gtrCattlePhase, gtrMailPhase, gtrMailOk, gtrLoungePhase, gtrLoungeOk,
         gtrDragoonExtra, gtrEndDrawSources, gtrEndDrawCount,
         gtrSanchoOk, gtrSanchoOptions, gtrZippyOk, gtrShadePhase, gtrShadeOk,
-        gtrEvanBang, gtrEvanCards, gtrEvanTargets, gtrEvanOk, gtrKnifeBack, gtrCactusHeals, gtrKnifeTargetOk,
+        gtrEvanBang, gtrEvanCards, gtrEvanTargets, gtrEvanOk, gtrBlazePickOk, gtrBlazePhase, gtrKnifeBack, gtrCactusHeals, gtrKnifeTargetOk,
         gtrRobberyTargetOk, gtrRobberyCards, gtrRobberyPhase, gtrRobberyOk,
         gtrMapOn, gtrMapPhase, gtrMapOk, gtrRefundOn,
         gtrSwitchCards, gtrSwitchOk, gtrSwitchPairs,

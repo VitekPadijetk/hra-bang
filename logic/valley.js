@@ -144,9 +144,11 @@ const ValleyMixin = {
         const n = this.players.length;
         const span = kind === 'TORNADO' ? n : n - 1;
         const waiting = [];
+        const ex = this._blazeTake();   // Velká vlaková loupež – Sgt. Blaze: jednoho vyjme
         for (let k = 1; k <= span; k++) {
             const idx = (byIdx + k) % n;
             const p = this.players[idx];
+            if (idx === ex) continue;
             if (!isInPlay(p) || !p.hand.length) continue;
             if (kind === 'BANDIDOS' && this._apacheImmune(idx, suit, byIdx)) continue;
             waiting.push(idx);

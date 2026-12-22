@@ -213,6 +213,8 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
         withRoom((room, p, gs) => {
             const i = (d && typeof d === 'object') ? d.index : d;
             const adOpts = (d && typeof d === 'object') ? { up: d.up || 0, pay: Array.isArray(d.pay) ? d.pay : [] } : {};
+            // Velká vlaková loupež – Sgt. Blaze: koho vyjme z hromadného efektu karty.
+            gs.gtrBlazePick?.(d && typeof d === 'object' ? d.exempt : null);
             // Velká vlaková loupež: Plnou parou vpřed (volba efektu lokomotivy) a Vodojem
             // (který vagon, komu ho vyložit) jdou se zahráním.
             if (d && typeof d === 'object') {
@@ -321,6 +323,7 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
 
     on('play_special', (d) => {
         withRoom((room, p, gs) => {
+            gs.gtrBlazePick?.(d && d.exempt);   // Sgt. Blaze (Šíp s víc cíli)
             const atk = gs.players[d.attackerIdx];
             const tar = d.targetIdx !== null ? gs.players[d.targetIdx] : null;
             const card = atk?.hand[d.cardIdx];
@@ -688,6 +691,7 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
     // ── Dodge City: aktivace zelené karty ze stolu ──────────────────────────────
     on('activate_green_card', (d) => {
         withRoom((room, p, gs) => {
+            gs.gtrBlazePick?.(d && d.exempt);   // Sgt. Blaze (Cirkusácký vagon)
             const playerIdx = d.playerIdx ?? gs.currentPlayerIndex;
             const player = gs.players[playerIdx];
             const bi = player?.board.findIndex(c => c.id === d.cardId) ?? -1;
@@ -817,6 +821,7 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
     // 1) Hráč zvolil hlavní kartu + cíl → přejdeme na výběr ceny (DISCARD_ANOTHER).
     on('discard_extra_choose', (d) => {
         withRoom((room, p, gs) => {
+            gs.gtrBlazePick?.(d && d.exempt);   // Velká vlaková loupež – Sgt. Blaze (Rvačka)
             // Ledger chování: Springfield/Ragtime na cíl = hostilní, Tequila na jiného = podpora.
             const eff = gs.players[gs.currentPlayerIndex]?.hand[d.cardIdx]?.discardExtra;
             if (d.targetIdx != null && d.targetIdx !== gs.currentPlayerIndex) {
@@ -1714,6 +1719,17 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
             const s = gs.pendingGtrShade;
             if (!s) return;
             gs.gtrShade(s.playerIdx, d && d.cardId != null ? d.cardId : null);
+            handleReshuffleAndBroadcast(room, gs);
+        });
+    });
+    // Sgt. Blaze (V6d): na konečné ve svém tahu vybírá, koho efekt lokomotivy mine.
+    on('gtr_blaze', (d) => {
+        withRoom((room, p, gs) => {
+            gs.gtrBlaze(gs.currentPlayerIndex, d && Number.isInteger(d.exempt) ? d.exempt : null);
+            if (gs.phase === 'STORE') {
+                const t = ctx.storeCinematicMs?.(gs);
+                room._storeShuffleUntil = t?.shuffleEnd > 0 ? Date.now() + t.shuffleEnd : 0;
+            }
             handleReshuffleAndBroadcast(room, gs);
         });
     });

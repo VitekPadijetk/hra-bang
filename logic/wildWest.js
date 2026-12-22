@@ -50,6 +50,8 @@ const SEAT_KEYS = new Set([
     '_gtrExpressIdx',
     // …a K zemi! proti Revolveru s nožem: kdo si Revolver vezme, když se majiteli nevrátí.
     'evadedIdx',
+    // …a Sgt. Blaze: koho vyjímá z hromadného efektu (volba, útok, Hokynářství, konečná).
+    '_gtrBlazeIdx', '_massAttackSkip', '_storeSkipIdx', 'exempt',
 ]);
 // Klíč, jehož hodnota je POLE sedadel (fronty, pořadí, seznamy):
 const SEAT_LIST_KEYS = new Set([

@@ -168,8 +168,10 @@ const DodgeCityMixin = {
         this.brawlAttackerIdx = attackerIdx;
         const n = this.players.length;
         const order = [];
+        const ex = this._blazeTake();   // Velká vlaková loupež – Sgt. Blaze: jednoho vyjme
         for (let k = 1; k < n; k++) {
             const idx = (attackerIdx + k) % n;
+            if (idx === ex) continue;
             if (isInPlay(this.players[idx]) && this._hasAnyCard(this.players[idx])) order.push(idx);
         }
         this.brawlQueue = order;

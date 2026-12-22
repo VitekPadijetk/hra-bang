@@ -84,10 +84,10 @@ const MENU_EXPANSIONS = [
     // karet, AD_READY = všech 8 postav. Kdyby některý druh vypadl, nápověda by lhala – hlídá
     // to test (test/ad.finish.test.js).
     { key: 'ozbrojeni', label: 'Ozbrojení a nebezpeční', hint: '28 karet a 8 postav; žetony nabití, vylepšení a Nebezpečné karty' },
-    // Rozpracované (docs/vlakova-loupez-plan.md §8): od fáze V2 je hratelný vlak – braní
-    // vagonů, konečná s efektem lokomotivy a karty Příští stanice, Plnou parou vpřed
-    // a Vodojem. Až budou hotové všechny karty a postavy (V8), nápověda ztratí „rozpracované".
-    { key: 'vlakova_loupez', label: 'Velká vlaková loupež', hint: 'Rozpracované – vlak, vagony a 3 karty; bez většiny karet a postav' },
+    // Rozpracované (docs/vlakova-loupez-plan.md §8): od fáze V6 má efekt vlak, všech 16
+    // vagonů, všechny hrací karty i 8 postav; ladí se spolupráce s ostatními rozšířeními
+    // (V7). Po V8 nápověda ztratí „rozpracované".
+    { key: 'vlakova_loupez', label: 'Velká vlaková loupež', hint: 'Rozpracované – vlak, 16 vagonů, nové karty a 8 postav; ladí se spolupráce s ostatními rozšířeními' },
 ];
 
 // Rozšíření, která se teprve chystají – v mřížce leží jako neklikatelná karta „již brzy".

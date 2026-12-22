@@ -283,7 +283,7 @@ const CharactersMixin = {
         if (this.pendingAdAl) return true;
         // Velká vlaková loupež – konečná čeká, jestli si hráč na tahu vezme vagon: fronta
         // počká (krokovač konečné si ji dobere sám, _gtrEotlQueueThen / _gtrEotlReturn).
-        if (this.pendingGtrEotl && this.phase === 'GTR_EOTL_TAKE') return true;
+        if (this.pendingGtrEotl && (this.phase === 'GTR_EOTL_TAKE' || this.phase === 'GTR_BLAZE')) return true;
         this._pruneSuzyQueue();
         // Údolí stínů – Henry Block (F7): výstřel na zloděje doběhl, takže se dokončí
         // pozastavená akce (krádež / odhoz). Je to pořád efekt zahrané karty, proto jde

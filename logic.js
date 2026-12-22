@@ -727,6 +727,7 @@ class GameState {
         // tah nikdy nezdržuje – jen odloží, co mu zbylo, a shodí příznak.
         this._teardownShadow();
         this.turnId = (this.turnId || 0) + 1;   // monotonní ID tahu (zelené karty: „nelze aktivovat ve stejném tahu")
+        this._gtrBlazeIdx = null;   // Velká vlaková loupež – nespotřebovaná volba Sgt. Blaze propadá
         // High Noon – Zlatá horečka: hraje se proti směru hodinových ručiček. Krok musí
         // použít i cyklus přeskakující mrtvé, jinak by se směr u mrtvého souseda obrátil.
         const step = this._turnStep();
@@ -801,7 +802,10 @@ class GameState {
         this.storeCards = [];
         // Hokynářství rozdává kartu každému hráči VE HŘE – při Městě duchů (High Noon)
         // tedy i duchovi, který si zrovna odbývá svůj tah.
-        const aliveCount = this.players.filter(p => isInPlay(p)).length;
+        // Velká vlaková loupež – Sgt. Blaze: „otočte o 1 kartu méně, než kolik je hráčů.
+        // Vybraný hráč žádnou kartu nedostane" (`_storeSkipIdx`, výběr ho přeskočí).
+        this._storeSkipIdx = this._blazeTake ? this._blazeTake() : null;
+        const aliveCount = this.players.filter((p, i) => isInPlay(p) && i !== this._storeSkipIdx).length;
         const origCount = this.deck._drawPile.length;
         // Rozdávají se jen karty, které doopravdy existují. Když balíček i odhoz dojdou
         // (všechny karty drží hráči v rukou), `draw()` vrací null – a null v řadě dřív
@@ -834,6 +838,7 @@ class GameState {
         this.deck._reshuffleCount = 0;
         this.deck._reshuffleWasProactive = false;
         this.storePickerIndex = this.currentPlayerIndex;
+        if (this.storePickerIndex === this._storeSkipIdx) this._storeNextPicker();
         // Nebylo co rozdat → Hokynářství vyšumí a tah pokračuje (bez cinematiky – ta se
         // spouští jen ve fázi STORE).
         if (!this.storeCards.length) {
@@ -849,14 +854,23 @@ class GameState {
         this.storeCards[cardIdx] = null;
         this.players[this.storePickerIndex].hand.push(card);
 
-        do {
-            this.storePickerIndex = (this.storePickerIndex + 1) % this.players.length;
-        } while (!isInPlay(this.players[this.storePickerIndex]));
+        this._storeNextPicker();
 
         if (this.storeCards.every(c => c === null)) {
             this.storeCards = [];
             this.storeAnim = null;
+            this._storeSkipIdx = null;
             this._storeDone();
+        }
+    }
+
+    // Další, kdo v Hokynářství vybírá: hráč ve hře, kterého Sgt. Blaze nevyjmul.
+    _storeNextPicker() {
+        const n = this.players.length;
+        for (let k = 0; k < n; k++) {
+            this.storePickerIndex = (this.storePickerIndex + 1) % n;
+            const i = this.storePickerIndex;
+            if (isInPlay(this.players[i]) && i !== this._storeSkipIdx) return;
         }
     }
 

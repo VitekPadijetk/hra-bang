@@ -90,9 +90,11 @@ const PlayMixin = {
             [CardType.SALOON]: () => {
                 // Léčí každého VE HŘE – při Městě duchů (High Noon) tedy i ducha, který si
                 // zrovna odbývá svůj tah (isInPlay, ne health > 0).
+                // Velká vlaková loupež – Sgt. Blaze smí jednoho vyjmout (_blazeTake).
                 const anyDamaged = this.players.some(p => canHeal(p));
                 if (!anyDamaged) return false;
-                this.players.forEach(p => { this._heal(p, 1); });
+                const ex = this._blazeTake();
+                this.players.forEach((p, i) => { if (i !== ex) this._heal(p, 1); });
                 return true;
             },
             // Divoký západ (Wild West Show): jediný spouštěč nové události toho balíčku
@@ -132,8 +134,8 @@ const PlayMixin = {
             [CardType.EQUIPMENT]: () => this.playBoardCard(player, cardIndex),
             [CardType.BARREL]: () => this.playBoardCard(player, cardIndex),
             [CardType.DYNAMITE]: () => this.playBoardCard(player, cardIndex),
-            [CardType.INDIANS]: () => { this._massAttackSuit = this._effSuit(card); this._massAttackName = card.name; this._advanceMassAttack(this.currentPlayerIndex, this.currentPlayerIndex, CardType.INDIANS); return true; },
-            [CardType.GATLING]: () => { this._massAttackCardId = card.id; this._massAttackSuit = this._effSuit(card); this._massAttackName = card.name; this._advanceMassAttack(this.currentPlayerIndex, this.currentPlayerIndex, CardType.GATLING); return true; },
+            [CardType.INDIANS]: () => { this._massAttackSuit = this._effSuit(card); this._massAttackName = card.name; this._advanceMassAttack(this.currentPlayerIndex, this.currentPlayerIndex, CardType.INDIANS, true); return true; },
+            [CardType.GATLING]: () => { this._massAttackCardId = card.id; this._massAttackSuit = this._effSuit(card); this._massAttackName = card.name; this._advanceMassAttack(this.currentPlayerIndex, this.currentPlayerIndex, CardType.GATLING, true); return true; },
             [CardType.STORE]: () => { this.openStore(); return true; },
             // Ozbrojení a nebezpeční – hnědé karty bez cíle (logic/armed.js). Vylepšení se
             // platí až tady, kdy je jisté, že karta projde (Doušek na plném životě ne).
@@ -802,9 +804,12 @@ const PlayMixin = {
         }
     },
 
-    _advanceMassAttack(currentPlayerIdx, originatorIdx, sourceCard) {
+    // `start` = první volání útoku (zahrání karty): Sgt. Blaze si tu bere volbu, koho
+    // vyjmout (`_massAttackSkip`, platí do konce útoku).
+    _advanceMassAttack(currentPlayerIdx, originatorIdx, sourceCard, start = false) {
         // Ozbrojení a nebezpeční – Šíp jede po cestě Indiánů, jen se svým seznamem cílů.
         if (sourceCard === CardType.INDIANS && this._adArrow) { this._adArrowNext(originatorIdx); return; }
+        if (start) this._massAttackSkip = this._blazeTake();
         let nextTarget = (currentPlayerIdx + 1) % this.players.length;
         let loopCount = 0;
 
@@ -813,6 +818,7 @@ const PlayMixin = {
         while (
             nextTarget !== originatorIdx &&
             (!isInPlay(this.players[nextTarget]) || isVosGhost(this.players[nextTarget]) ||
+             nextTarget === this._massAttackSkip ||
              this._apacheImmune(nextTarget, this._massAttackSuit, originatorIdx) ||
              // Velká vlaková loupež – Vězeňský vagon: Indiáni zahraní jiným ho míjí.
              (sourceCard === CardType.INDIANS && gtrPrisonerShield(this, nextTarget, originatorIdx))) &&
@@ -824,6 +830,7 @@ const PlayMixin = {
 
         if (nextTarget === originatorIdx || loopCount >= this.players.length) {
             this._massAttackCardId = null;   // K zemi! (Velká vlaková loupež): Kulomet doběhl
+            this._massAttackSkip = null;     // Sgt. Blaze: vyjmutí platilo jen pro tenhle útok
             this._chronShotDone();
             this.pendingResponse.active = false;
             this.phase = "PLAY";

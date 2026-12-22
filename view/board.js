@@ -4365,6 +4365,32 @@ function drawMyArea(ctx) {
             if (_abTxt.width > 320) _abTxt.setScale(320 / _abTxt.width);
             if (App.blockInput) { _abBtn.setAlpha(0.45); _abBtn.disableInteractive(); }
         }
+        // ── Velká vlaková loupež – Sgt. Blaze: koho vyjme z příštího hromadného efektu ──
+        // Klik prochází hráče ve hře (nikoho → první → … → nikoho); volbu přibalí ke
+        // zahrání obal socket.emit (view/train.js) a po odeslání propadá.
+        if (!_adAbil && gtrBlazePickOk(state, myIndex, myIndex) && state.phase === 'PLAY') {
+            const _blOk = state.players.map((p, i) => i).filter(i => gtrBlazePickOk(state, myIndex, i));
+            if (App.gtrBlazeExempt != null && !_blOk.includes(App.gtrBlazeExempt)) App.gtrBlazeExempt = null;
+            const _blCur = App.gtrBlazeExempt;
+            const _blName = _blCur == null ? 'nikoho' : (_blCur === myIndex ? 'sebe' : (state.players[_blCur].name || `#${_blCur}`));
+            const _blSlot = (gtrZippyOk(state, myIndex) || selectedState.cardIndex != null) ? abilExtraSlot(L, _abilX)
+                : { x: _abilX, y: L.btnAbilY, w: 340, h: L.btnH };
+            const { bg: _blBtn, txt: _blTxt } = themeButton(gameScene, _blSlot.x, _blSlot.y, _blSlot.w, _blSlot.h,
+                `🎖 BLAZE vyjme: ${_blName}`, {
+                ...themeToggleStyle(_blCur != null), fontSize: '20px',
+                onClick: () => {
+                    if (App.blockInput) return;
+                    const k = _blCur == null ? 0 : _blOk.indexOf(_blCur) + 1;
+                    App.gtrBlazeExempt = k < _blOk.length ? _blOk[k] : null;
+                    renderUI();
+                },
+            });
+            if (_blTxt.width > _blSlot.w - 20) _blTxt.setScale((_blSlot.w - 20) / _blTxt.width);
+            if (App.blockInput) { _blBtn.setAlpha(0.45); _blBtn.disableInteractive(); }
+        } else if (App.gtrBlazeExempt != null && !gtrBlazePickOk(state, myIndex, myIndex)) {
+            App.gtrBlazeExempt = null;
+        }
+
         // ── Velká vlaková loupež – Zippy Roy: posun vlaku o 1 stanici (1× za tah) ──
         if (!_adAbil && gtrZippyOk(state, myIndex) && selectedState.cardIndex == null) {
             const { bg: _zpBtn } = themeButton(gameScene, _abilX, L.btnAbilY, 340, L.btnH,

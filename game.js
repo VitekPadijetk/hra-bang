@@ -3432,6 +3432,8 @@ function renderUI() {
     else App.gtrShadePick = null;
     // …Evan Babbit: odklon BANG! (okno otevřené tlačítkem v obraně, drží App.gtrEvan).
     if (App.gtrEvan) renderGtrEvanOverlay();
+    // …Sgt. Blaze: koho vyjme z efektu lokomotivy (fáze GTR_BLAZE).
+    if (state.phase === 'GTR_BLAZE') renderGtrBlazeOverlay();
     // …a Vlaková loupež: cíl rozhoduje kartu po kartě (fáze GTR_ROBBERY).
     if (state.phase === 'GTR_ROBBERY') renderGtrRobberyOverlay();
     else App.gtrRobPick = null;

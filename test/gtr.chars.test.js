@@ -42,9 +42,9 @@ function gtrGame(n, { chars = [], costs, pos = 2, loco = 'IRONHORSE',
 const bang = (g, i) => g.players[i].hand[give(g, i, CardType.BANG, { suit: Suits.CLUBS })];
 
 // ── Ostrá hra ────────────────────────────────────────────────────────────────
-test('GTR_READY: V6a–V6c pouští do ostré hry sedm postav', () => {
-    const { GTR_READY } = require('../logic/entities.js');
-    ['Benny Brawler', 'Jimmy Texas', 'Manuelita', 'Sancho', 'Zippy Roy', "Shade O'Connor", 'Evan Babbit'].forEach(n => assert.ok(GTR_READY.includes(n), n));
+test('GTR_READY: po V6 jdou do výběru všech osm postav', () => {
+    const { GTR_READY, TRAIN_CHARACTERS } = require('../logic/entities.js');
+    assert.deepEqual([...GTR_READY].sort(), [...TRAIN_CHARACTERS].sort());
 });
 
 // ── Benny Brawler ────────────────────────────────────────────────────────────
@@ -287,4 +287,64 @@ test('Evan Babbit: bang-efekt ani Ironhorse neodkloní; bez schopnosti nic', () 
     assert.equal(T.gtrEvanOk(k, 1, null), true);
     k.missesPlayed = 1;
     assert.equal(T.gtrEvanOk(k, 1, null), false);
+});
+
+// ── Sgt. Blaze ───────────────────────────────────────────────────────────────
+test('Sgt. Blaze: každý vstup hromadného efektu se ptá _blazeTake (strukturální)', () => {
+    const { GameState } = require('../logic.js');
+    const P = GameState.prototype;
+    ['_advanceMassAttack', '_adArrowStart', '_startBrawl', 'openStore', '_startVosRound',
+     '_gtrWantedStart', '_gtrCircusStart', '_gtrLocoEffect', 'playCard'].forEach(fn => {
+        assert.equal(typeof P[fn], 'function', fn);
+        assert.ok(P[fn].toString().includes('_blazeTake'), `${fn} se neptá _blazeTake`);
+    });
+});
+
+test('Sgt. Blaze: Kulomet mine vyjmutého hráče; bez volby (a bez schopnosti) nikoho', () => {
+    const g = gtrGame(4, { chars: ['Sgt. Blaze'] });
+    const k = g.players[0].hand[give(g, 0, CardType.GATLING, { suit: Suits.HEARTS })];
+    g.gtrBlazePick(2);
+    g.playCard(g.players[0].hand.indexOf(k));
+    const hit = [];
+    for (let s = 0; s < 6 && g.phase === 'RESPOND'; s++) { hit.push(g.pendingResponse.targetIdx); g.handleResponse(g.pendingResponse.targetIdx, null); }
+    assert.deepEqual(hit, [1, 3]);
+    assert.equal(g.players[2].health, g.players[2].maxHealth);
+    assert.equal(g._gtrBlazeIdx, null, 'volba se spotřebovala');
+    // Bez schopnosti se volba neuloží.
+    const h = gtrGame(4);
+    h.gtrBlazePick(2);
+    assert.equal(h._gtrBlazeIdx, null);
+});
+
+test('Sgt. Blaze: Salon vyjmutého neléčí, Hokynářství o kartu míň a vyjmutý nevybírá', () => {
+    const g = gtrGame(4, { chars: ['Sgt. Blaze'] });
+    g.players.forEach(p => { p.health = p.maxHealth - 1; });
+    const s = g.players[0].hand[give(g, 0, CardType.SALOON, { suit: Suits.HEARTS })];
+    g.gtrBlazePick(3);
+    g.playCard(g.players[0].hand.indexOf(s));
+    assert.deepEqual(g.players.map(p => p.maxHealth - p.health), [0, 0, 0, 1]);
+    const st = g.players[0].hand[give(g, 0, CardType.STORE, { suit: Suits.HEARTS })];
+    g.gtrBlazePick(1);
+    g.playCard(g.players[0].hand.indexOf(st));
+    assert.equal(g.phase, 'STORE');
+    assert.equal(g.storeCards.length, 3);
+    const picks = [];
+    while (g.phase === 'STORE') { picks.push(g.storePickerIndex); g.pickFromStore(g.storeCards.findIndex(c => c)); }
+    assert.deepEqual(picks, [0, 2, 3]);
+});
+
+test('Sgt. Blaze: na konečné ve svém tahu vybírá, koho Ironhorse mine (bot sebe)', () => {
+    const g = gtrGame(3, { chars: ['Sgt. Blaze'], costs: ['BANG', 'SPADES', 'BEER'] });
+    g.gtrTrain.pos = 2;
+    g._beginTurnStep = 0;
+    if (!g._beginTurn()) g.handleStartOfTurnChecks();
+    assert.equal(g.phase, 'GTR_BLAZE');
+    assert.deepEqual(pendingActor(g), { idx: 0, kind: 'GTR_BLAZE' });
+    const a = decideBotAction(g, 0);
+    assert.deepEqual(a, { event: 'gtr_blaze', payload: { exempt: 0 } });
+    assert.equal(g.gtrBlaze(0, 0), true);
+    const hit = [];
+    for (let s = 0; s < 6 && g.phase === 'RESPOND'; s++) { hit.push(g.pendingResponse.targetIdx); g.handleResponse(g.pendingResponse.targetIdx, null); }
+    assert.deepEqual(hit, [1, 2], 'Blaze sám vyjmutý');
+    assert.equal(g.players[0].health, g.players[0].maxHealth);
 });
