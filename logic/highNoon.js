@@ -334,6 +334,13 @@ const HighNoonMixin = {
         const g = this.players[idx];
         if (!g || !g._ghost) return false;
         g._ghost = false;
+        // Velká vlaková loupež – duch si během tahu vyložil Vagon duchů: ve hře zůstává
+        // natrvalo jako Duch (isVosGhost) – karty mu zůstanou, mezi vyřazené se nevrací.
+        if (hasDuchCard(g) && !this._boardDead()) {
+            g.health = 0;
+            g._vosWasGhost = true;
+            return false;
+        }
         // Co si duch během tahu naléčil, tu končí. Normálně to shodí už tryEndTurn (ještě
         // před limitem karet), tady je to pojistka pro každou jinou cestu ke konci tahu –
         // vyřazený hráč musí mít nulu, jinak by ho `health > 0` počítalo za živého.
@@ -456,7 +463,8 @@ const HighNoonMixin = {
         if (_save !== 'SAVED') {
             this.handleDamage(playerIdx, null);
             if (this.winner) return;
-            if (this.players[playerIdx].health <= 0) return;   // smrt → tah posune server
+            // Smrt → tah posune server. (Vagon duchů: zůstal ve hře jako Duch, tah jde dál.)
+            if (!isInPlay(this.players[playerIdx])) return;
         }
 
         // Zranění mohlo do fronty přidat odloženou akci (Bart Cassidy si líže za zásah).

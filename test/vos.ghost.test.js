@@ -419,7 +419,6 @@ const LIFE_OK = {
         ['this.players.filter(p => p.health > 0)', 'Doktor léčí – Duchovi nepomůže (dV 2341453)'],
         ['if (i === idx || p.health <= 0) return;', 'odchod ducha Města duchů – Greg Digger / Herb Hunter (jako u smrti)'],
         ['if (!p || p.health <= 0) return false;', 'Pravé poledne bere život'],
-        ['this.players[playerIdx].health <= 0) return;', 'Pravé poledne: smrt'],
     ],
     'logic/setup.js': [
         ['pl.health > 0 ? pl.health', 'startovní karty = životy při rozdání'],

@@ -47,7 +47,10 @@ function checkTrain(gs, tag) {
     gs.players.forEach(p => (p.board || []).forEach(c => { if (c && c.railcar) onBoards.push(c); }));
     // (Salonní vůz: dva líznuté vagony čekají na rozhodnutí v pendingGtrLounge.)
     const lounge = (gs.pendingGtrLounge && gs.pendingGtrLounge.cars) || [];
-    const ids = t.cars.concat(gs.deck.railcars, onBoards, lounge).map(c => c.id);
+    // (Vagon duchů, který šerif získal, čeká na předání ve frontě / v pendingGtrGhost.)
+    const ghost = (gs.specialActionQueue || []).filter(a => a && a.type === 'GTR_GHOST_GIVE').map(a => a.card)
+        .concat(gs.pendingGtrGhost ? [gs.pendingGtrGhost.card] : []);
+    const ids = t.cars.concat(gs.deck.railcars, onBoards, lounge, ghost).map(c => c.id);
     const total = (gs.gtrData && gs.gtrData.railcars.length) || 16;
     assert.equal(ids.length, total, `${tag}: vagonů je ${ids.length}`);
     assert.equal(new Set(ids).size, total, `${tag}: vagonů je ${ids.length} (${new Set(ids).size} různých)`);
@@ -71,6 +74,8 @@ test('Velká vlaková loupež (V2–V3): hra jen botů doběhne 3–8 hráčů, 
     let eotlTakes = 0, eotlPass = 0, water = 0;
     // V3: použité vagony „odhoď" / Spací vůz (podle jména) a obrana vagonem.
     const used = {}; let reacts = 0;
+    // V4: Vagon duchů – kolikrát někoho zachránil / vrátil do hry a kolikrát ho šerif předal.
+    let ghostSaves = 0, ghostGives = 0;
     try {
         COMBOS.forEach(({ n, all }, ci) => {
             const gs = new GameState();
@@ -99,6 +104,12 @@ test('Velká vlaková loupež (V2–V3): hra jen botů doběhne 3–8 hráčů, 
                 if (e.act === 'eotl_pass') eotlPass++;
                 if (e.act === 'use') used[e.card] = (used[e.card] || 0) + 1;
                 if (e.act === 'react') reacts++;
+                if (e.act === 'ghost_give') ghostGives++;
+            };
+            const origLog = gs.logEvent.bind(gs);
+            gs.logEvent = (type, d) => {
+                if (type === 'event' && d && d.card === 'Vagon duchů') ghostSaves++;
+                return origLog(type, d);
             };
             gs.setupGame(n, Array.from({ length: n }, (_, i) => 'B' + i), opts);
             gs.players.forEach(p => ctx.createBot(room, p.name));
@@ -117,7 +128,7 @@ test('Velká vlaková loupež (V2–V3): hra jen botů doběhne 3–8 hráčů, 
     // V2: konečná s oběma efekty lokomotivy a karty, které hýbou vlakem.
     assert.ok(loco.IRONHORSE > 0 && loco.LELAND > 0, `efekty lokomotivy: ${JSON.stringify(loco)}`);
     assert.ok(eotlTakes + eotlPass > 0, 'na konečné se nikdy nenabídla šance vzít vagon');
-    if (process.env.GTR_DEBUG) process.stderr.write(JSON.stringify({ used, reacts }) + '\n');
+    if (process.env.GTR_DEBUG) process.stderr.write(JSON.stringify({ used, reacts, ghostSaves, ghostGives }) + '\n');
     assert.ok(Object.keys(used).length >= 3, `boti skoro nepoužívají vagony: ${JSON.stringify(used)}`);
     // Karty s vlakem (Příští stanice, Plnou parou vpřed) vlak posouvají. Konečnou
     // vyvolají jen někdy (Příští stanice jen z předposlední stanice), takže se počítá
@@ -170,4 +181,56 @@ test('Velká vlaková loupež (V3): vlak jen z vagonů „odhoď" a reakčních 
     assert.equal(stalls, 0, 'policy nikdy nepotřebovala nouzovou akci');
     assert.ok(Object.keys(used).length >= 5, `použité vagony: ${JSON.stringify(used)}`);
     assert.ok(reacts > 0, 'boti se nikdy nebránili vagonem');
+});
+
+// V4: Vagon duchů leží od začátku před náhodným nešerifem a vlak je jen z vagonů, které
+// kradou (Osobní, Zavazadlový vůz) – ať se protočí záchrana, odchod Ducha, krádež
+// šerifem i předání (GTR_GHOST_GIVE).
+test('Velká vlaková loupež (V4): Vagon duchů ve hře od začátku – hry botů doběhnou', () => {
+    const ctx = buildCtx();
+    let stalls = 0;
+    const origSystem = ctx.glog.system;
+    ctx.glog.system = (...a) => { if (String(a[0]).includes('stall')) stalls++; };
+    const keep = ['GTR_GHOST_CAR', 'GTR_PASSENGER', 'GTR_BAGGAGE', 'GTR_CATTLE', 'GTR_MAIL'];
+    const data = { ...gtrData, railcars: gtrData.railcars.filter(c => keep.includes(c.props.effect)) };
+    let saves = 0, gives = 0;
+    try {
+        for (let ci = 0; ci < 18; ci++) {
+            const n = 3 + (ci % 6);
+            const all = ci >= 12;
+            const gs = new GameState();
+            gs.cardData = cardData;
+            Object.assign(gs, { dodgeCityCardData, highNoonCardData, fistfulCardData, wwsCardData,
+                                gearCardData, vosCardData, adCardData });
+            gs.gtrData = data;
+            const opts = { expansions: { dodge_city: all, high_noon: all, fistful: all, divoky_zapad: all,
+                                         zlata_horecka: all, udoli_stinu: all, ozbrojeni: all,
+                                         vlakova_loupez: true } };
+            const tag = `V4 ${all ? 'vše' : 'jen vlak'} (${n}p)`;
+            const room = { id: `gtr4_${ci}`, players: [], gameState: gs, maxPlayers: n, options: opts };
+            ctx.rooms.set(room.id, room);
+            gs._onEvent = (e) => { if (e && e.ev === 'gtr' && e.act === 'ghost_give') gives++; };
+            const origLog = gs.logEvent.bind(gs);
+            gs.logEvent = (type, d) => {
+                if (type === 'event' && d && d.card === 'Vagon duchů') saves++;
+                return origLog(type, d);
+            };
+            gs.setupGame(n, Array.from({ length: n }, (_, i) => 'B' + i), opts);
+            // Vagon duchů z vlaku / balíčku před prvního nešerifa (vlak se doplní).
+            const t = gs.gtrTrain;
+            let ghost = t.cars.find(c => c.effect === 'GTR_GHOST_CAR');
+            if (ghost) { t.cars.splice(t.cars.indexOf(ghost), 1); gs._gtrRefill(); }
+            else { ghost = gs.deck.railcars.find(c => c.effect === 'GTR_GHOST_CAR');
+                   gs.deck.railcars.splice(gs.deck.railcars.indexOf(ghost), 1); }
+            const holder = gs.players.findIndex(p => p.role !== 'Sheriff');
+            gs.players[holder].board.push(ghost);
+            gs.players.forEach(p => ctx.createBot(room, p.name));
+            const guard = pumpToWinner(ctx, room, (st) => checkTrain(st, tag));
+            assert.ok(gs.winner, `${tag} doběhla (guard=${guard}, phase=${gs.phase})`);
+            assert.ok(guard < 8000, `${tag} nebyla patologicky dlouhá (guard=${guard})`);
+        }
+    } finally { ctx.glog.system = origSystem; }
+    if (process.env.GTR_DEBUG) process.stderr.write(JSON.stringify({ saves, gives }) + '\n');
+    assert.equal(stalls, 0, 'policy nikdy nepotřebovala nouzovou akci');
+    assert.ok(saves > 0, 'Vagon duchů v zátěži nikoho nezachránil');
 });

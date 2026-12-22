@@ -76,6 +76,8 @@ module.exports = function installActionGuard(ctx) {
         'gtr_take', 'gtr_eotl_pass',
         // V3 – fáze vagonů (aktér = pendingGtrCattle / pendingGtrMail / pendingGtrLounge).
         'gtr_cattle', 'gtr_mail', 'gtr_lounge',
+        // V4 – šerif vykládá získaný Vagon duchů před jiného hráče (aktér = pendingGtrGhost).
+        'gtr_ghost_give',
     ]);
 
     // Akce mimo pořadí (Sid Ketchum léčí kdykoli, i v cizím tahu) – tady nelze

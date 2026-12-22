@@ -1757,6 +1757,17 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
         });
     });
 
+    // Vagon duchů u šerifa: komu ho vyloží (pomoc = přátelské chování v ledgeru).
+    on('gtr_ghost_give', (d) => {
+        withRoom((room, p, gs) => {
+            const idx = gs.pendingGtrGhost?.playerIdx;
+            if (idx == null) return;
+            const to = d && Number.isInteger(d.toIdx) ? d.toIdx : null;
+            if (gs.gtrGhostGive(idx, to)) ctx.recordBehavior?.(room, { actorIdx: idx, targetIdx: to, kind: 'support' });
+            handleReshuffleAndBroadcast(room, gs);
+        });
+    });
+
     // Bedna: obránce zaplatí 2 žetony z Bedny a výstřel ruší jako Vedle! (v RESPOND
     // i ještě před snímáním na Barel). Vyčerpaná Bedna odletí do odhozu.
     on('ad_crate', () => {

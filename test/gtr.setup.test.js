@@ -97,6 +97,7 @@ test('data: art – dodané soubory existují, chybějící jsou `art: null` (š
         if (s.art) assert.ok(exists(T.GTR_ART_DIR.locomotive, s.art), s.name);
     });
     assert.ok(fs.existsSync(path.join(ROOT, 'assets/card_marks/velka_vlakova_loupez.webp')));
+    Object.values(T.GTR_BACK_ART).forEach(a => assert.ok(exists(T.GTR_ART_DIR.backs, a), `rub ${a}`));
 });
 
 test('postavy: id 63–70, portréty existují, Sancho 3 životy, Sgt. Blaze a Zippy Roy 5', () => {

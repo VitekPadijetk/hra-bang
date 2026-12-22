@@ -56,6 +56,7 @@ const TrainRobberyMixin = {
         this.pendingGtrCattle = null;
         this.pendingGtrMail = null;
         this.pendingGtrLounge = null;
+        this.pendingGtrGhost = null;
         this._gtrCircus = null;
         this._gtrExpressIdx = null;
         this._gtrExpressDone = false;
@@ -213,7 +214,7 @@ const TrainRobberyMixin = {
         const refill = t.cars.filter(c => !before.has(c.id)).map(c => c.id);
         // 4. Vyložení a započtení do limitu (Vodojem se nepočítá).
         const target = this.players[placeOn];
-        target.board.push(car);
+        this._gtrPlaceCar(placeOn, car);
         if (!water) {
             const prev = gtrTakesThisTurn(this, p);
             p._gtrTakes = { turn: this.turnId, n: prev + 1 };
@@ -279,15 +280,81 @@ const TrainRobberyMixin = {
     // ── „Vagon nikdy do ruky" (§2.5) ────────────────────────────────────────────
     // Každá cesta, kudy karta ze stolu jde k jinému hráči (Panika, Pat Brennan, Vulture
     // Sam), volá tohle místo `hand.push`: vagon se vyloží před nového majitele, ostatní
-    // karty jdou do ruky. Vagon duchů šerif dostat nesmí – ve V1 jde pod balíček vagonů
-    // (předání jinému hráči, fáze GTR_GHOST_GIVE, přijde s Vagonem duchů ve V4).
-    // Vrací, kam karta skončila: 'hand' | 'board' | 'deck'.
+    // karty jdou do ruky. Vagon duchů šerif mít nesmí: „musíte ho vyložit před jiného
+    // hráče" (podklad §11) – počká ve frontě odložených akcí (GTR_GHOST_GIVE), ať
+    // nejdřív doběhne efekt, kterým ho šerif získal. Vrací, kam karta skončila:
+    // 'hand' | 'board' | 'give'.
     _gtrTake(p, card) {
         if (!card || !p) return null;
         if (!card.railcar) { p.hand.push(card); return 'hand'; }
-        if (card.notSheriff && p.role === 'Sheriff') { this.deck.discard(card); return 'deck'; }
-        p.board.push(card);
+        if (card.notSheriff && p.role === 'Sheriff') {
+            this.specialActionQueue.push({ type: 'GTR_GHOST_GIVE', playerIdx: this.players.indexOf(p), card });
+            return 'give';
+        }
+        this._gtrPlaceCar(this.players.indexOf(p), card);
         return 'board';
+    },
+
+    // Vyložení vagonu před hráče `i` – jediná cesta pro braní, Salonní vůz, předání
+    // Vagonu duchů i krádež. Vagon duchů před VYŘAZENÉHO ho vrací do hry s nulou životů
+    // (podklad §11: „zůstává ve hře (nebo se do ní vrací)"): odvozený stav (isVosGhost)
+    // platí hned, příznak `_vosWasGhost` je jen pro úklid po odchodu (_vosGhostSettle).
+    _gtrPlaceCar(i, car) {
+        const q = this.players[i];
+        if (!q || !car) return;
+        q.board.push(car);
+        if (car.effect !== 'GTR_GHOST_CAR' || !isVosGhost(q) || q._vosWasGhost) return;
+        q._vosWasGhost = true;
+        this.logEvent('event', { card: car.name, who: q.name, msg: 'vrací se do hry s nulou životů' });
+    },
+
+    // ── Vagon duchů (V4, plán §2.11) ────────────────────────────────────────────
+    // „Pokud máš být vyřazen, zůstáváš místo toho ve hře, ale nemůžeš získat ani
+    // ztratit žádné životy." Pravidlo je Duch z Údolí stínů (hasDuchCard bere i Vagon
+    // duchů), tady je jen chvíle, kdy se z živého držitele Duch stane: volá to
+    // handlePlayerDeath hned za Teren Killem. Vyřazení se neděje vůbec – žádná odměna,
+    // Vulture Sam, odhalení role ani pokuta šerifovi. Laso (Fistful) a Belle Star v jejím
+    // tahu vagonu efekt berou (karty ve hře nemají efekt) → hráč vypadá normálně.
+    _gtrGhostCarSave(idx) {
+        const p = this.players[idx];
+        if (!p || !(p.board || []).some(c => c && c.effect === 'GTR_GHOST_CAR')) return false;
+        if (this._boardDead()) return false;
+        const cur = this.players[this.currentPlayerIndex];
+        if (idx !== this.currentPlayerIndex && cur && hasAbility(cur, 'Belle Star')) return false;
+        p.health = 0;
+        p._vosWasGhost = true;
+        this.logEvent('event', { card: 'Vagon duchů', who: p.name, msg: 'místo vyřazení zůstává ve hře s nulou životů' });
+        return true;
+    },
+
+    // Z fronty odložených akcí: šerif vybírá, komu Vagon duchů vyloží. Jediná možnost
+    // → bez otázky; žádná (nemělo by nastat – vyřazený hráč bere taky) → pod balíček
+    // vagonů. Vrací true, když se čeká na volbu.
+    _gtrGhostGiveStart(action) {
+        const card = action.card;
+        this.pendingGtrGhost = { playerIdx: action.playerIdx, card };
+        this.phase = 'GTR_GHOST_GIVE';
+        const ok = this.players.map((q, i) => i).filter(i => gtrGhostGiveOk(this, action.playerIdx, i));
+        if (ok.length === 1) { this.gtrGhostGive(action.playerIdx, ok[0]); return true; }
+        if (ok.length) return true;
+        this.pendingGtrGhost = null;
+        this.phase = this.interruptedPhase || 'PLAY';
+        this.deck.discard(card);
+        return false;
+    },
+
+    // Akce gtr_ghost_give { toIdx }.
+    gtrGhostGive(playerIdx, toIdx) {
+        if (!gtrGhostGiveOk(this, playerIdx, toIdx)) return false;
+        const { card } = this.pendingGtrGhost;
+        this.pendingGtrGhost = null;
+        const q = this.players[toIdx];
+        this._gtrPlaceCar(toIdx, card);
+        this._gtrAnimPush({ type: 'gtr_deal', carId: card.id, toIdx, fromIdx: playerIdx, boardIdx: q.board.length });
+        this.logEvent('gtr', { act: 'ghost_give', who: this.players[playerIdx].name, wi: playerIdx,
+                               card: card.name, to: q.name, ti: toIdx });
+        this._resumeAfterSpecial();
+        return true;
     },
 
     // Pojistka před broadcastem (vzor _vosGhostSettle): vagon, který přesto skončil
@@ -761,7 +828,7 @@ const TrainRobberyMixin = {
         const p = this.players[playerIdx];
         const place = (car, i) => {
             const q = this.players[i];
-            q.board.push(car);
+            this._gtrPlaceCar(i, car);
             this._gtrAnimPush({ type: 'gtr_deal', carId: car.id, toIdx: i, boardIdx: q.board.length });
         };
         const keep = cars.find(c => c.id === keepId) || null;

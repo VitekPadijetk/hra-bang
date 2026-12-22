@@ -3418,7 +3418,7 @@ function renderUI() {
     // Velká vlaková loupež: okno „Vlak" (braní vagonu) drží `App.gtrTrain`.
     if (App.gtrTrain) renderGtrTrainOverlay();
     // …a okno vagonů s volbou (Dobytčák / Poštovní / Salonní vůz) – drží ho fáze.
-    if (['GTR_CATTLE', 'GTR_MAIL', 'GTR_LOUNGE'].includes(state.phase)) renderGtrPickOverlay();
+    if (['GTR_CATTLE', 'GTR_MAIL', 'GTR_LOUNGE', 'GTR_GHOST_GIVE'].includes(state.phase)) renderGtrPickOverlay();
     else App.gtrPick = null;
     // board.js právě zapsal přesné pozice rezervovaných slotů → zaměř na ně letící líznutí.
     retargetDrawAnims();

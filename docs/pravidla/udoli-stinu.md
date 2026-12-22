@@ -155,6 +155,11 @@ zahrnuje, `canHeal` ne. **`staysInPlay` = „ve hře natrvalo" (živý nebo Duch
 ducha Města duchů a stínu, kteří jsou ve hře jen na svůj tah; ptá se jím pořadí tahů,
 výhra, kdo odkrývá události, Daltonové, Mrtvý muž, Hřbitov a dedukce rolí.
 
+**Vagon duchů** (Velká vlaková loupež) je totéž pravidlo: `hasDuchCard` bere i kartu
+s `effect === 'GTR_GHOST_CAR'`. Leží ale i před živým – Duchem je jeho držitel až na nule
+(`isVosGhost`), kam ho místo vyřazení pošle `_gtrGhostCarSave` (logic/trainRobbery.js,
+z `handlePlayerDeath`). Podrobnosti v [docs/vlakova-loupez-plan.md](../vlakova-loupez-plan.md) §8 (V4).
+
 **Na Ducha se nestřílí** (`computeCanHit` vrací false, playBang, Duel, hromadné útoky,
 Evelyn i fronta výstřelů ho míjejí) a nic, co bere život, na něj nedopadá (dynamit
 vybuchne bez zásahu, Chřestýš se nesnímá); krást, odhazovat, Vězení i Daltonové na něj

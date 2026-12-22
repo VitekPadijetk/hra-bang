@@ -69,7 +69,10 @@ const GTR_ART_DIR = {
     railcars: 'assets/velka_vlakova_loupez_cards/carriages',
     locomotive: 'assets/velka_vlakova_loupez_cards/trains',
     stations: 'assets/velka_vlakova_loupez_cards/stations',
+    backs: 'assets/other_cards/velka_vlakova_loupez',
 };
+// Ruby balíčku vagonů a balíčku stanic (soubory v GTR_ART_DIR.backs).
+const GTR_BACK_ART = { carBack: 'carriage_back', stBack: 'station_back' };
 
 // Krátký nápis ceny na ceduli stanice (pás na stole, §2.13 B). Ořez artu stanice by
 // byl na šířku sloupce nečitelný, takže se cena píše textem.
@@ -344,18 +347,38 @@ function gtrFullSteamTimes(choice) {
     return choice === 'cancel' ? 0 : 2;
 }
 
+// Smí vagon `car` ležet před hráčem `i`, když ho tam dává hráč `idx`? Hráč, který dává,
+// je ve hře i jako duch Města duchů (0 životů, hraje svůj tah), ostatní jen natrvalo
+// (živí a Duchové). Vagon duchů jde i na VYŘAZENÉHO – vrací ho do hry s nulou životů
+// (podklad §11: „dokonce i kdyby již byl vyřazen ze hry") –, ale nikdy na šerifa.
+function gtrCarSeatOk(state, idx, i, car) {
+    const p = state && state.players && state.players[i];
+    if (!p) return false;
+    if (car && car.notSheriff && p.role === 'Sheriff') return false;
+    if (i === idx ? isInPlay(p) : staysInPlay(p)) return true;
+    return !!car && car.effect === 'GTR_GHOST_CAR';
+}
+
 // Před koho jde vagon vyložit. Plošinový vůz a Vagon duchů „lze zahrát na kohokoli"
-// (Vagon duchů kromě šerifa), ostatní jen před sebe.
+// (Vagon duchů kromě šerifa, i na vyřazeného), ostatní jen před sebe.
 function gtrPlaceTargets(state, idx, car) {
     if (!car || !car.placeAny) return [idx];
     const out = [];
-    (state.players || []).forEach((p, i) => {
-        // Hráč na tahu je ve hře i jako duch Města duchů (0 životů, hraje svůj tah).
-        if (!(i === idx ? isInPlay(p) : staysInPlay(p))) return;
-        if (car.notSheriff && p.role === 'Sheriff') return;
-        out.push(i);
-    });
+    (state.players || []).forEach((p, i) => { if (gtrCarSeatOk(state, idx, i, car)) out.push(i); });
     return out;
+}
+
+// Šerif, který Vagon duchů získal (Vulture Sam, Panika, Osobní vůz, Pat Brennan), ho
+// musí vyložit před jiného hráče (podklad §11). Fáze GTR_GHOST_GIVE, vagon čeká
+// v `pendingGtrGhost = { playerIdx, card }` (veřejný – leží lícem nahoru).
+function gtrGhostGivePhase(state, idx) {
+    const g = state && state.pendingGtrGhost;
+    return !!g && state.phase === 'GTR_GHOST_GIVE' && g.playerIdx === idx;
+}
+function gtrGhostGiveOk(state, idx, toIdx) {
+    if (!gtrGhostGivePhase(state, idx)) return false;
+    return Number.isInteger(toIdx) && toIdx !== idx &&
+        gtrCarSeatOk(state, idx, toIdx, state.pendingGtrGhost.card);
 }
 
 // ── Použití vagonů (§2.10, fáze V3) ──────────────────────────────────────────
@@ -602,9 +625,7 @@ function gtrLoungeOk(state, idx, keepId, toIdx) {
     const me = state.players[idx];
     // Sám sobě: stačí `isInPlay` – duch Města duchů (0 životů) hraje svůj tah a Salonní
     // vůz použít smí; bez toho by neměl žádnou platnou volbu a hra by se zasekla.
-    const okFor = (car, i) => i != null && !!state.players[i] &&
-        (i === idx ? isInPlay(state.players[i]) : staysInPlay(state.players[i])) &&
-        !(car.notSheriff && state.players[i].role === 'Sheriff');
+    const okFor = (car, i) => i != null && gtrCarSeatOk(state, idx, i, car);
     const otherOk = (car) => Number.isInteger(toIdx) && toIdx !== idx && okFor(car, toIdx);
     if (cars.length === 1) {
         const car = cars[0];
@@ -649,6 +670,22 @@ if ((typeof registerPhase === 'undefined' || typeof phaseActorBy === 'undefined'
             return { event: 'gtr_mail', payload: { cardId: m.cards[0], toIdx: to } };
         },
     });
+    // Šerif a Vagon duchů: komu ho vyloží (nouzově prvnímu, komu smí). Vzniká jen
+    // z fronty odložených akcí (_gtrTake → GTR_GHOST_GIVE).
+    registerPhase('GTR_GHOST_GIVE', {
+        actor: phaseActorBy('pendingGtrGhost'),
+        text: 'Vagon duchů – komu ho vyloží?',
+        queueOwned: true,
+        safeAction: (s) => {
+            const g = s.pendingGtrGhost;
+            const n = s.players.length;
+            for (let k = 1; k < n; k++) {
+                const to = (g.playerIdx + k) % n;
+                if (gtrGhostGiveOk(s, g.playerIdx, to)) return { event: 'gtr_ghost_give', payload: { toIdx: to } };
+            }
+            return { event: 'gtr_ghost_give', payload: { toIdx: null } };
+        },
+    });
     // Salonní vůz: který ze dvou vagonů si nechá a komu dá druhý.
     registerPhase('GTR_LOUNGE', {
         actor: phaseActorBy('pendingGtrLounge'),
@@ -673,12 +710,12 @@ if ((typeof registerPhase === 'undefined' || typeof phaseActorBy === 'undefined'
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         gtrOn, GTR_TRAIN_CARS, GTR_CARDS_READY, gtrReadyCards, gtrDebugCards,
-        GTR_MARK_READY, GTR_ART_DIR, GTR_COST_LABEL,
+        GTR_MARK_READY, GTR_ART_DIR, GTR_BACK_ART, GTR_COST_LABEL,
         gtrCarStation, gtrPairedCar, gtrStationCount, gtrAtEnd, gtrLocoSideFor, gtrOtherSide,
         gtrBoardLive, gtrCarOf, gtrCarOn, gtrPrivateShield, gtrPrisonerShield,
         gtrCardPays, gtrPaySources, gtrLifePayOk, gtrPayCount, gtrPayOk, gtrPayCandidates, gtrCanPay,
         gtrTakesThisTurn, gtrTakeLimitOk, gtrTurnOk, gtrFreeAdvanceOk, gtrTakeStation, gtrTakeOk,
-        gtrTakeOptions, gtrPlaceTargets, gtrEotlTakePhase, gtrEotlChanceOk, gtrWaterOk, gtrFullSteamTimes,
+        gtrTakeOptions, gtrCarSeatOk, gtrPlaceTargets, gtrGhostGivePhase, gtrGhostGiveOk, gtrEotlTakePhase, gtrEotlChanceOk, gtrWaterOk, gtrFullSteamTimes,
         GTR_BAGGAGE_MODES, gtrPlayTurnOk, gtrHasAnyCard, gtrBlueSources, gtrPickedCard, gtrPickOk,
         gtrCoalTargets, gtrUseOk, gtrUseKind, gtrUseDraws, gtrGreenActivate, gtrReactOptions, gtrReactOk,
         gtrCattlePhase, gtrMailPhase, gtrMailOk, gtrLoungePhase, gtrLoungeOk,

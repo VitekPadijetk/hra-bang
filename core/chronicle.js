@@ -329,6 +329,11 @@ const CHRONICLE_TYPES = {
             return { kind: 'play', actor: _pid(c, e.wi, e.who),
                      target: e.ti != null ? _pid(c, e.ti, e.to || e.target) : null, card, note };
         }
+        // Vagon duchů (V4): šerif ho mít nesmí, vyložil ho před jiného hráče.
+        if (e.act === 'ghost_give') {
+            return { kind: 'play', actor: _pid(c, e.wi, e.who), target: e.ti != null ? _pid(c, e.ti, e.to) : null,
+                     card: e.card || 'Vagon duchů', note: 'šerif ho mít nesmí – vyložil ho jinému' };
+        }
         // Plnou parou vpřed (V2): kdo a jak rozhodl o efektu lokomotivy.
         if (e.act === 'full_steam') {
             return { kind: 'play', actor: _pid(c, e.wi, e.who), target: null, card: 'Plnou parou vpřed',

@@ -24,6 +24,8 @@
 function gtrArtKey(kind, art) { return art ? `gtr_${kind}_art_${art}` : null; }
 function gtrLocoTex(side) { return 'gtr_loco_' + side; }
 function gtrStationTex(key) { return 'gtr_st_' + key; }
+// Ruby balíčku vagonů a balíčku stanic (assety `carriage_back` / `station_back`).
+const GTR_CAR_BACK = 'gtr_car_back', GTR_ST_BACK = 'gtr_st_back';
 
 // Data rozšíření z Phaser cache (cards.vlakova_loupez.json).
 function gtrClientData() {
@@ -45,6 +47,10 @@ function gtrQueueArt(scene, data) {
     Object.values((data.locomotive && data.locomotive.sides) || {}).forEach(side => {
         const k = gtrArtKey('loco', side.art);
         if (k && !scene.textures.exists(k)) loadAsset(scene, 'image', k, `${GTR_ART_DIR.locomotive}/${side.art}.webp`);
+    });
+    Object.entries(GTR_BACK_ART).forEach(([kind, art]) => {
+        const k = gtrArtKey(kind, art);
+        if (!scene.textures.exists(k)) loadAsset(scene, 'image', k, `${GTR_ART_DIR.backs}/${art}.webp`);
     });
 }
 
@@ -116,6 +122,8 @@ function buildGtrTextures(scene) {
         _gtrBake(scene, gtrLocoTex(side), gtrArtKey('loco', s.art), s, { train: true, loco: true }));
     (data.stations || []).forEach(s =>
         _gtrBake(scene, gtrStationTex(s.key), gtrArtKey('st', s.art), s, { station: true }));
+    _gtrBake(scene, GTR_CAR_BACK, gtrArtKey('carBack', GTR_BACK_ART.carBack), { name: 'Vagony' }, { train: true });
+    _gtrBake(scene, GTR_ST_BACK, gtrArtKey('stBack', GTR_BACK_ART.stBack), { name: 'Stanice' }, { station: true });
 }
 
 // ── Kreslení na stole ─────────────────────────────────────────────────────────
@@ -188,10 +196,10 @@ function _drawGtrBand(B, n) {
 
     // Balíček vagonů (rub nakreslený jako karta) + počet.
     const deckN = (state.deck && state.deck.railcars ? state.deck.railcars.length : 0);
-    add(gameScene.add.rectangle(B.deckX, B.deckY, B.cardW, B.cardH, 0x7a4a24, 1).setStrokeStyle(2, 0xf0c070).setDepth(2));
-    add(gameScene.add.text(B.deckX, B.deckY - 10, '🚃', { fontSize: '30px' }).setOrigin(0.5).setDepth(3));
-    add(gameScene.add.text(B.deckX, B.deckY + 26, String(deckN), {
-        fontFamily: THEME.fontUI, fontSize: '20px', color: '#ffe9b0', fontStyle: 'bold' }).setOrigin(0.5).setDepth(3));
+    add(gameScene.add.image(B.deckX, B.deckY, GTR_CAR_BACK).setScale(B.scale).setDepth(2).setAlpha(deckN ? 1 : 0.35));
+    add(gameScene.add.text(B.deckX, B.deckY + B.cardH / 2 - 4, String(deckN), {
+        fontFamily: THEME.fontUI, fontSize: '20px', color: '#ffe9b0', fontStyle: 'bold',
+        backgroundColor: 'rgba(0,0,0,0.6)', padding: { x: 6, y: 1 } }).setOrigin(0.5, 1).setDepth(3));
 
     // Stanice: celé karty, projeté (mají vagon v dvojici) plně, ostatní přitlumené.
     (state.gtrStations || []).forEach((st, s) => {
@@ -328,10 +336,11 @@ function _drawGtrStrip(t, n) {
     // Balíček vagonů (rub) vlevo + počet.
     const deckN = (state.deck && state.deck.railcars ? state.deck.railcars.length : 0);
     const dw = 30, dh = 46;
-    const back = gameScene.add.rectangle(t.deckX, t.deckY, dw, dh, 0x7a4a24, 1).setStrokeStyle(2, 0xf0c070).setDepth(2);
+    const back = gameScene.add.image(t.deckX, t.deckY, GTR_CAR_BACK).setScale(dh / CARD_TEX_H).setDepth(2);
     gameScene.cardsSprites.add(back);
     const cnt = gameScene.add.text(t.deckX, t.deckY, String(deckN),
-        { fontFamily: THEME.fontUI, fontSize: '16px', color: '#ffe9b0', fontStyle: 'bold' }).setOrigin(0.5).setDepth(3);
+        { fontFamily: THEME.fontUI, fontSize: '16px', color: '#ffe9b0', fontStyle: 'bold',
+          backgroundColor: 'rgba(0,0,0,0.6)', padding: { x: 3, y: 0 } }).setOrigin(0.5).setDepth(3);
     gameScene.cardsSprites.add(cnt);
 
     // Cedule stanic.
@@ -652,7 +661,9 @@ function _gtrPlaceButtons(sel, car, panelY, D0) {
     const bw = 170, gap = 10, bx0 = 960 - (targets.length - 1) * (bw + gap) / 2;
     targets.forEach((ti, k) => {
         const on = sel.placeOn === ti;
-        const label = ti === myIndex ? 'před sebe' : (state.players[ti].name || `#${ti}`);
+        // ✝ = vyřazený (Vagon duchů ho vrátí do hry s nulou životů).
+        const label = ti === myIndex ? 'před sebe'
+            : (state.players[ti].name || `#${ti}`) + (staysInPlay(state.players[ti]) ? '' : ' ✝');
         const { bg } = themeButton(gameScene, bx0 + k * (bw + gap), panelY + 212, bw, 38, label, {
             ...themeToggleStyle(on), fontSize: '17px',
             onClick: () => { if (!App.blockInput) { App.gtrTrain = { ...sel, placeOn: ti }; renderUI(); } },
@@ -772,13 +783,18 @@ function playGtrRestart(data) {
         (data.stations || []).forEach((key, k) => {
             const x = t.col(3 + k);
             const delay = k * A.restartWaveMs, half = A.restartFlipMs / 2;
+            const q = half / 2;
             const back = gameScene.add.rectangle(x, t.stY, t.cardW + 2, t.cardH + 2, 0x1a0f08, 1).setDepth(5).setAlpha(0);
             const from = gameScene.add.image(x, t.stY, gtrStationTex((old[k] || {}).key || key)).setScale(t.scale).setDepth(6).setAlpha(0);
+            const rub = gameScene.add.image(x, t.stY, GTR_ST_BACK).setScale(0, t.scale).setDepth(6);
             const to = gameScene.add.image(x, t.stY, gtrStationTex(key)).setScale(0, t.scale).setDepth(6);
-            ride.sprites.push(back, from, to);
+            ride.sprites.push(back, from, rub, to);
+            // Stará stanice → rub (karta se vrací do balíčku stanic) → nová stanice.
             gameScene.tweens.add({ targets: [back, from], alpha: 1, delay, duration: 1 });
-            gameScene.tweens.add({ targets: from, scaleX: 0, delay, duration: half, ease: 'Sine.easeIn' });
-            gameScene.tweens.add({ targets: to, scaleX: t.scale, delay: delay + half, duration: half, ease: 'Sine.easeOut' });
+            gameScene.tweens.add({ targets: from, scaleX: 0, delay, duration: q, ease: 'Sine.easeIn' });
+            gameScene.tweens.add({ targets: rub, scaleX: t.scale, delay: delay + q, duration: q, ease: 'Sine.easeOut' });
+            gameScene.tweens.add({ targets: rub, scaleX: 0, delay: delay + half, duration: q, ease: 'Sine.easeIn' });
+            gameScene.tweens.add({ targets: to, scaleX: t.scale, delay: delay + half + q, duration: q, ease: 'Sine.easeOut' });
         });
     }
     // ③ Lokomotiva (už otočená) vjede zleva na první stanici.
@@ -867,12 +883,23 @@ function playGtrTake(data, h) {
 
 // Salonní vůz (V3): vagon z balíčku vagonů (rub) přeletí na stůl hráče a cestou se
 // překlopí lícem. Startuje ve velikosti rubu balíčku vagonů, dosedá ve velikosti stolu.
+// Vagon duchů od šerifa (V4, `fromIdx`): letí lícem nahoru z jeho stolu (z místa, kam
+// by si ho vyložil) na stůl obdarovaného.
 function playGtrDeal(data, h) {
-    const from = gtrRailDeckPos();
     const to = h.getBoardPos(data.toIdx, data.boardIdx ?? 1);
     App.stealHideIds.add(data.carId);
     renderUI();
-    animateCardFlip(from.x, from.y, to.x, to.y, 'card_back', getCardTex(data.carId), {
+    if (data.fromIdx != null) {
+        const n = (state && state.players[data.fromIdx] && state.players[data.fromIdx].board.length) || 0;
+        const src = h.getBoardPos(data.fromIdx, n + 1);
+        animateCard(src.x, src.y, to.x, to.y, getCardTex(data.carId), GTR_ANIM.takeFlyMs,
+            () => { App.stealHideIds.delete(data.carId); renderUI(); }, {
+            startAngle: h.sideAngle(data.fromIdx), endAngle: h.sideAngle(data.toIdx), exactAngle: true,
+            startScale: h.sideScale(data.fromIdx), endScale: h.sideScale(data.toIdx) });
+        return;
+    }
+    const from = gtrRailDeckPos();
+    animateCardFlip(from.x, from.y, to.x, to.y, GTR_CAR_BACK, getCardTex(data.carId), {
         flip: true, startAngle: 0, endAngle: h.sideAngle(data.toIdx),
         startScale: from.scale, endScale: h.sideScale(data.toIdx), duration: GTR_ANIM.takeFlyMs,
         onComplete: () => { App.stealHideIds.delete(data.carId); renderUI(); },
@@ -887,9 +914,9 @@ function playGtrDeal(data, h) {
 function renderGtrPickOverlay() {
     if (!state || myIndex == null) { App.gtrPick = null; return; }
     const cattle = gtrCattlePhase(state, myIndex), mail = gtrMailPhase(state, myIndex),
-          lounge = gtrLoungePhase(state, myIndex);
-    if (!cattle && !mail && !lounge) { App.gtrPick = null; return; }
-    const kind = cattle ? 'cattle' : mail ? 'mail' : 'lounge';
+          lounge = gtrLoungePhase(state, myIndex), ghost = gtrGhostGivePhase(state, myIndex);
+    if (!cattle && !mail && !lounge && !ghost) { App.gtrPick = null; return; }
+    const kind = cattle ? 'cattle' : mail ? 'mail' : lounge ? 'lounge' : 'ghost';
     if (!App.gtrPick || App.gtrPick.kind !== kind) App.gtrPick = { kind, cardId: null, toIdx: null };
     const sel = App.gtrPick;
     const D0 = TRAIN_DEPTH;
@@ -898,6 +925,7 @@ function renderGtrPickOverlay() {
         .setInteractive().setDepth(D0));
     const titleTxt = cattle ? '🐄 Dobytčák – vezmi si 1 ze 3 karet z odhozu'
         : mail ? '✉️ Poštovní vůz – 1 z líznutých karet dej jinému hráči'
+        : ghost ? '👻 Vagon duchů – šerif ho mít nesmí, vylož ho jinému hráči'
         : '🛋️ Salonní vůz – jeden vagon si nech, druhý dej jinému hráči';
     const title = themeTitle(gameScene, 960, stageTop() + 90, titleTxt, { fontSize: '32px' });
     title.bg.setDepth(D0 + 2);
@@ -905,6 +933,7 @@ function renderGtrPickOverlay() {
 
     const ids = cattle ? (state.pendingGtrCattle.cards || [])
         : mail ? (state.pendingGtrMail.cards || []).filter(id => id != null)
+        : ghost ? [state.pendingGtrGhost.card.id]
         : (state.pendingGtrLounge.cars || []).map(c => c.id);
     const cars = lounge ? (state.pendingGtrLounge.cars || []) : null;
     const sc = 0.42, cw = CARD_TEX_W * sc, gap = 40;
@@ -917,6 +946,7 @@ function renderGtrPickOverlay() {
             gtrLoungeOk(state, myIndex, id, gtrPickOtherTarget(cars.find(c => c.id !== id)));
         const img = add(gameScene.add.image(x0 + k * (cw + gap), cy, getCardTex(id)).setScale(sc).setDepth(D0 + 4));
         if (on) img.setTint(0xffff66);
+        if (ghost) return;   // jediný vagon, vybírá se jen komu
         if (!keepOk) { img.setAlpha(0.45); return; }
         img.setInteractive({ useHandCursor: true });
         img.on('pointerover', () => img.setScale(sc * 1.05));
@@ -939,19 +969,21 @@ function renderGtrPickOverlay() {
     const by = cy + CARD_TEX_H * sc / 2 + 50;
     const loneKeep = lounge && ids.length === 1 && gtrLoungeOk(state, myIndex, ids[0], null);
     const targets = loneKeep ? [] : state.players.map((p, i) => i).filter(i => i !== myIndex && (
-        mail ? isInPlay(state.players[i])
+        ghost ? gtrGhostGiveOk(state, myIndex, i)
+        : mail ? isInPlay(state.players[i])
         : ids.length === 1 ? gtrLoungeOk(state, myIndex, null, i)
         : sel.cardId != null ? gtrLoungeOk(state, myIndex, sel.cardId, i)
         : staysInPlay(state.players[i])));
     if (sel.toIdx != null && !targets.includes(sel.toIdx)) sel.toIdx = null;
     add(gameScene.add.text(960, by, loneKeep ? 'Líznul se jen jeden vagon – patří tobě.'
         : lounge && ids.length === 1 ? 'Líznul se jen jeden vagon a šerif si ho nechat nesmí – komu ho dáš?'
-        : mail ? 'Komu kartu dáš?' : 'Komu dáš druhý vagon?',
+        : mail ? 'Komu kartu dáš?' : ghost ? 'Komu ho vyložíš? (I vyřazenému – vrátí se do hry s nulou životů.)'
+        : 'Komu dáš druhý vagon?',
         { fontFamily: THEME.fontUI, fontSize: '22px', color: THEME.color.textMuted }).setOrigin(0.5).setDepth(D0 + 3));
     const bw = 190, bgap = 12, bx0 = 960 - (targets.length - 1) * (bw + bgap) / 2;
     targets.forEach((ti, k) => {
         const { bg } = themeButton(gameScene, bx0 + k * (bw + bgap), by + 50, bw, 44,
-            state.players[ti].name || `#${ti}`, {
+            (state.players[ti].name || `#${ti}`) + (staysInPlay(state.players[ti]) ? '' : ' ✝'), {
             ...themeToggleStyle(sel.toIdx === ti), fontSize: '18px',
             onClick: () => { if (!App.blockInput) { App.gtrPick = { ...sel, toIdx: ti }; renderUI(); } },
         });
@@ -959,12 +991,15 @@ function renderGtrPickOverlay() {
     });
     const keepId = lounge && ids.length === 1 ? (loneKeep ? ids[0] : null) : sel.cardId;
     const ready = mail ? gtrMailOk(state, myIndex, sel.cardId, sel.toIdx)
+        : ghost ? gtrGhostGiveOk(state, myIndex, sel.toIdx)
         : gtrLoungeOk(state, myIndex, keepId, loneKeep ? null : sel.toIdx);
-    const { bg: ok } = themeButton(gameScene, 960, by + 120, 300, 52, mail ? '✉️ DÁT KARTU' : '🛋️ VYLOŽIT VAGONY', {
+    const okLabel = mail ? '✉️ DÁT KARTU' : ghost ? '👻 VYLOŽIT VAGON' : '🛋️ VYLOŽIT VAGONY';
+    const { bg: ok } = themeButton(gameScene, 960, by + 120, 300, 52, okLabel, {
         ...themeToggleStyle(ready), fontSize: '21px',
         onClick: () => {
             if (!ready || App.blockInput) return;
             if (mail) socket.emit('gtr_mail', { cardId: sel.cardId, toIdx: sel.toIdx });
+            else if (ghost) socket.emit('gtr_ghost_give', { toIdx: sel.toIdx });
             else socket.emit('gtr_lounge', { keepId, toIdx: loneKeep ? null : sel.toIdx });
             App.blockInput = true;
             App.gtrPick = null;
@@ -980,8 +1015,7 @@ function gtrPickOtherTarget(otherCar) {
     if (!otherCar) return null;
     for (let i = 0; i < state.players.length; i++) {
         if (i === myIndex) continue;
-        const p = state.players[i];
-        if (p && staysInPlay(p) && !(otherCar.notSheriff && p.role === 'Sheriff')) return i;
+        if (gtrCarSeatOk(state, myIndex, i, otherCar)) return i;
     }
     return null;
 }

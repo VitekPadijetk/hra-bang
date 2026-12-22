@@ -391,6 +391,9 @@ const CharactersMixin = {
                 adJulie: { attackerIdx: action.attackerIdx },
             };
             this.phase = "CHECK_DRAW";
+        } else if (action.type === 'GTR_GHOST_GIVE') {
+            // Velká vlaková loupež – šerif získal Vagon duchů, vyloží ho před jiného hráče.
+            if (!this._gtrGhostGiveStart(action)) return this._processSpecialQueue();
         } else if (action.type === 'VULTURE_SPLIT') {
             this._nextVultureSplitPick();
         } else if (action.type === 'KILL_REWARD') {

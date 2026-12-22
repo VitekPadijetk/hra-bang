@@ -4,7 +4,7 @@ Podklad: [`docs/vlakova-loupez.md`](vlakova-loupez.md) (texty všech 16 vagonů,
 lokomotivy, 16 hracích karet a 8 postav, česká a mezinárodní upřesnění, rozdíly vydání,
 co pravidla neřeší).
 
-**Stav (2026-12-22): hotové fáze V0 (kostra), V1 (braní), V2 (konečná) a V3 (vagony).** Rozšíření jde
+**Stav (2026-12-22): hotové fáze V0 (kostra), V1 (braní), V2 (konečná), V3 (vagony) a V4 (Vagon duchů).** Rozšíření jde
 zapnout v běžné hře (`MENU_EXPANSIONS`, klíč `vlakova_loupez`, nápověda „Rozpracované…"):
 vlak se postaví, šerif ho na začátku tahu posouvá a na konečné hráč na tahu dostane šanci
 vzít vagon, pak proběhne efekt lokomotivy (Ironhorse = BANG! na všechny bez útočníka,
@@ -13,7 +13,8 @@ tahu bere vagony (`gtr_take`: platba stanice, posun zdarma, limit 1×/tah, dopl�
 v okně „Vlak", které otevře klik na pás (desktop) / jízdní řád (mobil); trvalé vagony
 (Plošinový, Vyhlídkový, Vězeňský, Soukromý, Jídelní) mají efekt a bot vagony bere.
 Všech 8 vagonů „odhoď" a obranné vagony (Služební, Spací, Zavazadlový) mají efekt a bot je
-používá. Hratelné karty: Příští stanice, Plnou parou vpřed, Vodojem. Na PC
+používá. Vagon duchů je Duch z Údolí stínů (záchrana před vyřazením, i na vyřazeného,
+šerif ho předá jinému). Hratelné karty: Příští stanice, Plnou parou vpřed, Vodojem. Na PC
 je výchozí **režim A „celý stůl"** (S0 pro vlak): stanice a vlak leží celými kartami
 uprostřed stolu, horní soupeři se posunou a scéna se oddálí; přepíná se v herním menu
 ☰ → Nastavení i v hlavním menu. Co se ve V0–V2 odchýlilo od plánu, je v §8 pod tabulkou. Rozhodnutí z §10 čekají na
@@ -1185,6 +1186,30 @@ a push, a po renderu prosba o ověření v prohlížeči.
   a `gtr_mail` (let Ragtimu), `discard_to_hand` pro Dobytčák.
 - **Kronika:** `gtr` s `act` `use`/`react`/`cattle`/`express`/`lounge`/`mail` → druh `play`.
 
+**Co se ve V4 odchýlilo od tabulky:**
+
+- **Záchrana** je `_gtrGhostCarSave` v `handlePlayerDeath` hned za Teren Killem (ten má
+  přednost – nechá hráče na 1 životě): hráč zůstane s nulou a `_vosWasGhost`, žádná
+  odměna, Vulture Sam ani odhalení role. Volající se ptají `isVosGhost`: `handleDamage`
+  pak pokračuje jako u přežitého zásahu (Bart Cassidy, El Gringo), klikaný zásah
+  (dynamit, Bomba…) zahodí zbylé zásahy a jde cestou přežití, Pravé poledne se ptá
+  `isInPlay` místo `health <= 0`. Pod Lasem a v tahu Belle Star vagon nezachrání.
+- **Vyložení vagonu** jde jedinou cestou `_gtrPlaceCar` (braní, Salonní vůz, krádež,
+  předání); Vagon duchů před vyřazeného ho vrací do hry. Kdo smí co dostat, říká
+  `gtrCarSeatOk` (core/trainRobbery.js) – ptá se `gtrPlaceTargets`, Salonní vůz i klient.
+- **Šerif a Vagon duchů:** `_gtrTake` dá vagon do fronty odložených akcí
+  (`GTR_GHOST_GIVE` s kartou), fáze `GTR_GHOST_GIVE` (`queueOwned`, `pendingGtrGhost`,
+  akce `gtr_ghost_give { toIdx }`) se zeptá komu; jediný příjemce = bez otázky. Animace
+  `gtr_deal` s `fromIdx` (let lícem ze šerifova stolu). Okno je `renderGtrPickOverlay`.
+- **Duch Města duchů**, který si Vagon duchů vyložil ve svém tahu, zůstává po tahu ve hře
+  natrvalo (`_teardownGhost`).
+- Bot si Vagon duchů vykládá sám, šerif ho dává spojenci s nejmíň životy (`gtrGhostTarget`).
+  Zátěž `test/gtr.load.test.js` má běh s Vagonem duchů ve hře od začátku; testy
+  pravidel jsou v `test/gtr.ghost.test.js`.
+- **Ruby** balíčku vagonů a stanic (`carriage_back`, `station_back`) jsou dodané:
+  `GTR_CAR_BACK` / `GTR_ST_BACK` (view/train.js) kreslí balíček vagonů v pásu, start letu
+  Salonního vozu a otočení stanic při restartu (stará → rub → nová).
+
 ---
 
 ## 9. Co plán vědomě nedělá
@@ -1278,7 +1303,8 @@ lokomotiva v pravém horním rohu hracích karet).
 **Stav dodávky (V3, 2026-12-22):** hotové všechny hrací karty, značka, lokomotiva (obě
 strany), 8 portrétů, všech 16 vagonů (Poštovní vůz leží jako `postovni_vagon`) a všech
 13 stanic. Dodaná je i prázdná stanice `stations/empty_station.webp` (cedule bez nápisu)
-– zatím se nikde nepoužívá. **Chybí** rub vagonu. Co chybí, má v `cards.vlakova_loupez.json` `art: null` a peče se jako štítek
+– zatím se nikde nepoužívá. Ve V4 přibyly ruby `other_cards/velka_vlakova_loupez/carriage_back`
+a `station_back` (jména souborů zvolil uživatel). Chybí jen portréty se schopnostmi (V6). Co chybí, má v `cards.vlakova_loupez.json` `art: null` a peče se jako štítek
 (`buildGtrTextures`, view/train.js); po dodání souboru se jen doplní `art`. PNG se
 převádí `node tools/webp.js --quality=70 --replace`.
 

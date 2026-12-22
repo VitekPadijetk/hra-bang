@@ -47,7 +47,9 @@ const CombatMixin = {
                 const killer = opts && opts.killerIdx != null ? opts.killerIdx
                     : (attackerIdx === null && this._gtrIronhorse) ? null : undefined;
                 this.handlePlayerDeath(targetIdx, killer);
-                return;
+                // Vagon duchů: hráč zůstal ve hře (Duch) – život přišel, takže schopnosti
+                // za zásah (Bart Cassidy, El Gringo) běží dál jako u přežitého zásahu.
+                if (!isVosGhost(target)) return;
             }
         }
 
@@ -89,6 +91,9 @@ const CombatMixin = {
         // Vyřazení se tím POZASTAVÍ (hráč se drží na 1 životě a rozjede se sejmutí);
         // sem se vrátí, jen když padl pik. Viz _terenKillCheck (logic/wildWest.js).
         if (this._terenKillCheck(deadIdx, explicitKillerIdx)) return;
+        // Velká vlaková loupež – Vagon duchů: místo vyřazení zůstává ve hře s nulou
+        // životů (stane se Duchem, isVosGhost). Volající to poznají podle isVosGhost.
+        if (this._gtrGhostCarSave(deadIdx)) return;
         const deadPlayer = this.players[deadIdx];
         const killerIdx = explicitKillerIdx === undefined ? this.currentPlayerIndex : explicitKillerIdx;
         const killer = killerIdx !== null ? this.players[killerIdx] : null;
@@ -349,55 +354,63 @@ const CombatMixin = {
             this.pendingDynamiteDamage = null;
             this.handlePlayerDeath(playerIdx, null);
             if (this.winner) return;
-            // Smrt na dynamit může do fronty přidat odložené akce (Herb Hunter: lízni 2 za
-            // vyřazení). Ty se MUSÍ dobrat DŘÍV, než se posune tah – jinak by začal hrát další
-            // hráč (a líznul si na svůj dynamit) s Herbovou odměnou pořád ve frontě a hra by
-            // uvázla. Tah proto posuneme až po vyprázdnění fronty (viz _continueAfterQueue('NEXT_TURN')).
-            // Frontu je nutné nejdřív pročistit: _pruneSuzyQueue z ní vyhodí líznutí, které
-            // už neplatí (Suzy Lafayette mezitím karty dostala / je mimo hru). Bez toho by
-            // `length > 0` prošlo, _processSpecialQueue by nic nerozeběhlo a hra by uvázla
-            // ve fázi, ve které zrovna je – u dynamitu s prázdným pendingDynamiteDamage,
-            // takže by na ni ani nešlo kliknout (pendingActor = null).
-            // Fistful – Ruská ruleta: zásahy mohly vyřadit KOHOKOLI u stolu (kolečko běží
-            // na začátku tahu hráče na tahu). Když hráč na tahu žije dál, jeho start tahu
-            // musí pokračovat – posunout tah by ho o něj připravilo.
-            const _rouletteResume = resume === 'BEGIN_TURN' && isInPlay(this.getCurrentPlayer());
-            // Divoký západ – Roubík: pokuta přerušila cizí fázi, takže se po smrti
-            // pokutovaného posouvat tah NESMÍ – vrací se tam, odkud pokuta přerušila.
-            // (Umřel-li hráč na tahu, ukončí tah `_autoEndTurnPending` jako vždy.)
-            const _gagResume = resume === 'GAG';
-            this._pruneSuzyQueue();
-            // Divoký západ – Teren Kill: vyřazení se pozastavilo na sejmutí, hráč je
-            // pořád ve hře. Zbytek zásahů propadá (FAQ Q12: snímá se JEDNOU – pending
-            // je vynulovaný o pár řádků výš), ale tah pokračuje tam, kam by ho poslaly
-            // dobrané zásahy, ne posunem na dalšího hráče.
-            if (this.pendingTerenKill) {
-                this._afterDamageClicks(resume, true);
-                this._processSpecialQueue();
-                return;
-            }
-            // Ozbrojení a nebezpeční – výbuch Bomby uprostřed tahu (Rez, Frankie Canton):
-            // tah se neposouvá, vrací se do PLAY. Umřel-li hráč na tahu (Frankie si vzal
-            // poslední žeton z vlastní Bomby), tah dorovná _turnOwnerGone.
-            if (resume === 'QUEUE') {
-                this._afterDamageClicks(resume, true);
-                if (this._turnOwnerGone()) return;
-                this._resumeAfterSpecial();
-                return;
-            }
-            if (this.specialActionQueue.length > 0) {
-                if (_rouletteResume) this._continueAfterQueue('BEGIN_TURN');
-                else if (_gagResume) this._continueAfterQueue('GAG');
-                else this._continueAfterQueue('NEXT_TURN');
-                this._processSpecialQueue();
-            } else if (_rouletteResume) {
-                this._resumeBeginTurn();
-            } else if (_gagResume) {
-                this._gagResume();
+            // Velká vlaková loupež – Vagon duchů: hráč zůstal ve hře jako Duch. Zbylé
+            // zásahy propadají (život ztratit nemůže) a pokračuje se jako po přežitých
+            // zásazích níž (Bart Cassidy si lízne, hitsLeft → 0, kontroly / start tahu).
+            if (isVosGhost(p)) {
+                this.pendingDynamiteDamage = pdd;
+                pdd.hitsLeft = 1;
             } else {
-                this.nextTurn();
+                // Smrt na dynamit může do fronty přidat odložené akce (Herb Hunter: lízni 2 za
+                // vyřazení). Ty se MUSÍ dobrat DŘÍV, než se posune tah – jinak by začal hrát další
+                // hráč (a líznul si na svůj dynamit) s Herbovou odměnou pořád ve frontě a hra by
+                // uvázla. Tah proto posuneme až po vyprázdnění fronty (viz _continueAfterQueue('NEXT_TURN')).
+                // Frontu je nutné nejdřív pročistit: _pruneSuzyQueue z ní vyhodí líznutí, které
+                // už neplatí (Suzy Lafayette mezitím karty dostala / je mimo hru). Bez toho by
+                // `length > 0` prošlo, _processSpecialQueue by nic nerozeběhlo a hra by uvázla
+                // ve fázi, ve které zrovna je – u dynamitu s prázdným pendingDynamiteDamage,
+                // takže by na ni ani nešlo kliknout (pendingActor = null).
+                // Fistful – Ruská ruleta: zásahy mohly vyřadit KOHOKOLI u stolu (kolečko běží
+                // na začátku tahu hráče na tahu). Když hráč na tahu žije dál, jeho start tahu
+                // musí pokračovat – posunout tah by ho o něj připravilo.
+                const _rouletteResume = resume === 'BEGIN_TURN' && isInPlay(this.getCurrentPlayer());
+                // Divoký západ – Roubík: pokuta přerušila cizí fázi, takže se po smrti
+                // pokutovaného posouvat tah NESMÍ – vrací se tam, odkud pokuta přerušila.
+                // (Umřel-li hráč na tahu, ukončí tah `_autoEndTurnPending` jako vždy.)
+                const _gagResume = resume === 'GAG';
+                this._pruneSuzyQueue();
+                // Divoký západ – Teren Kill: vyřazení se pozastavilo na sejmutí, hráč je
+                // pořád ve hře. Zbytek zásahů propadá (FAQ Q12: snímá se JEDNOU – pending
+                // je vynulovaný o pár řádků výš), ale tah pokračuje tam, kam by ho poslaly
+                // dobrané zásahy, ne posunem na dalšího hráče.
+                if (this.pendingTerenKill) {
+                    this._afterDamageClicks(resume, true);
+                    this._processSpecialQueue();
+                    return;
+                }
+                // Ozbrojení a nebezpeční – výbuch Bomby uprostřed tahu (Rez, Frankie Canton):
+                // tah se neposouvá, vrací se do PLAY. Umřel-li hráč na tahu (Frankie si vzal
+                // poslední žeton z vlastní Bomby), tah dorovná _turnOwnerGone.
+                if (resume === 'QUEUE') {
+                    this._afterDamageClicks(resume, true);
+                    if (this._turnOwnerGone()) return;
+                    this._resumeAfterSpecial();
+                    return;
+                }
+                if (this.specialActionQueue.length > 0) {
+                    if (_rouletteResume) this._continueAfterQueue('BEGIN_TURN');
+                    else if (_gagResume) this._continueAfterQueue('GAG');
+                    else this._continueAfterQueue('NEXT_TURN');
+                    this._processSpecialQueue();
+                } else if (_rouletteResume) {
+                    this._resumeBeginTurn();
+                } else if (_gagResume) {
+                    this._gagResume();
+                } else {
+                    this.nextTurn();
+                }
+                return;
             }
-            return;
         }
 
         pdd.hitsLeft--;

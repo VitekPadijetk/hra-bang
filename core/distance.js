@@ -81,9 +81,12 @@ function isInPlay(player) {
     return !!player && (player.health > 0 || !!player._ghost || !!player._shadow || isVosGhost(player));
 }
 
-// Leží před hráčem karta Duch (Údolí stínů)?
+// Leží před hráčem karta Duch (Údolí stínů) nebo Vagon duchů (Velká vlaková loupež)?
+// Vagon duchů je totéž pravidlo („zůstáváš ve hře, ale nemůžeš získat ani ztratit žádné
+// životy"), jen leží i před živým – Duchem se jeho držitel stane až na nule životů
+// (`_gtrGhostCarSave` v handlePlayerDeath), proto se ptá isVosGhost, ne tohle.
 function hasDuchCard(player) {
-    return !!player && (player.board || []).some(c => c && c.type === 'Duch');
+    return !!player && (player.board || []).some(c => c && (c.type === 'Duch' || c.effect === 'GTR_GHOST_CAR'));
 }
 
 // Je hráč Duch – vyřazený (0 životů) s kartou Duch před sebou? Kartu Duch jde vyložit

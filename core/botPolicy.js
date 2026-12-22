@@ -350,9 +350,11 @@ function gtrCarValue(state, idx, car, beliefs) {
             return e ? { value: 5, placeOn: e.idx } : { value: 0, placeOn: null };
         }
         case 'GTR_GHOST_CAR': {
-            // Vagon duchů (efekt ve V4): sobě, šerif ho mít nesmí.
-            const ok = gtrPlaceTargets(state, idx, car);
-            return ok.includes(idx) ? { value: 3, placeOn: idx } : { value: 0, placeOn: null };
+            // Vagon duchů: sobě (pojistka proti vyřazení), šerif ho mít nesmí – ten ho dá
+            // spojenci, kterému hrozí smrt nejvíc (gtrGhostTarget).
+            const to = gtrGhostTarget(state, idx, car, beliefs);
+            if (to === idx) return { value: me.health <= 2 ? 7 : 5, placeOn: idx };
+            return to != null ? { value: 3, placeOn: to } : { value: 0, placeOn: null };
         }
         default: return { value: 2, placeOn: idx };
     }
@@ -504,9 +506,34 @@ function gtrBotReact(state, idx) {
                                                   ...(best.o.via !== best.o.payId ? { gtrVia: best.o.via } : {}) } };
 }
 
-// Bot ve fázích vagonů (Dobytčák, Poštovní, Salonní vůz).
+// Komu bot vyloží Vagon duchů: sobě (není-li šerif), jinak spojenci – živému s nejmíň
+// životy, pak vyřazenému (vrátí se do hry). Nepříteli nikdy; null = nikomu.
+function gtrGhostTarget(state, idx, car, beliefs) {
+    const ok = gtrPlaceTargets(state, idx, car);
+    if (ok.includes(idx)) return idx;
+    const allies = ok.filter(i => i !== idx && hostilityOf(state, idx, i, beliefs) < -ENEMY_EPS);
+    allies.sort((a, b) => {
+        const pa = state.players[a], pb = state.players[b];
+        const la = staysInPlay(pa) ? pa.health : 99, lb = staysInPlay(pb) ? pb.health : 99;
+        return la - lb;
+    });
+    return allies.length ? allies[0] : null;
+}
+
+// Bot ve fázích vagonů (Dobytčák, Poštovní, Salonní vůz, předání Vagonu duchů šerifem).
 function gtrBotPhase(state, idx, kind, beliefs) {
     const me = state.players[idx];
+    if (kind === 'GTR_GHOST_GIVE') {
+        // Musí ho dát někomu: spojenci (gtrGhostTarget), jinak tomu nejméně nepřátelskému.
+        const card = state.pendingGtrGhost.card;
+        let to = gtrGhostTarget(state, idx, card, beliefs);
+        if (to == null) {
+            const ok = state.players.map((p, i) => i).filter(i => gtrGhostGiveOk(state, idx, i));
+            ok.sort((a, b) => hostilityOf(state, idx, a, beliefs) - hostilityOf(state, idx, b, beliefs));
+            to = ok.length ? ok[0] : null;
+        }
+        return { event: 'gtr_ghost_give', payload: { toIdx: to } };
+    }
     if (kind === 'GTR_CATTLE') {
         const ids = state.pendingGtrCattle.cards;
         const pile = state.deck.discardPile || [];
@@ -2741,6 +2768,7 @@ function _decideBotActionRun(state, myIndex, beliefs) {
         case 'GTR_CATTLE':
         case 'GTR_MAIL':
         case 'GTR_LOUNGE':
+        case 'GTR_GHOST_GIVE':
             return gtrBotPhase(state, myIndex, pa.kind, beliefs);
 
         case 'GTR_EOTL_TAKE': {
