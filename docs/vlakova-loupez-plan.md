@@ -4,7 +4,7 @@ Podklad: [`docs/vlakova-loupez.md`](vlakova-loupez.md) (texty všech 16 vagonů,
 lokomotivy, 16 hracích karet a 8 postav, česká a mezinárodní upřesnění, rozdíly vydání,
 co pravidla neřeší).
 
-**Stav (2026-12-22): hotové fáze V0 (kostra), V1 (braní), V2 (konečná), V3 (vagony) , V4 (Vagon duchů) a V5 (všech 15 druhů hracích karet, `GTR_KINDS`); z V6 (postavy) hotová V6a (Benny Brawler, Jimmy Texas, Manuelita, Sancho, Zippy Roy), na řadě Shade O'Connor, Evan Babbit a Sgt. Blaze.** Rozšíření jde
+**Stav (2026-12-22): hotové fáze V0 (kostra), V1 (braní), V2 (konečná), V3 (vagony) , V4 (Vagon duchů) a V5 (všech 15 druhů hracích karet, `GTR_KINDS`); z V6 (postavy) hotové V6a (Benny Brawler, Jimmy Texas, Manuelita, Sancho, Zippy Roy) a V6b (Shade O'Connor), na řadě Evan Babbit a Sgt. Blaze.** Rozšíření jde
 zapnout v běžné hře (`MENU_EXPANSIONS`, klíč `vlakova_loupez`, nápověda „Rozpracované…"):
 vlak se postaví, šerif ho na začátku tahu posouvá a na konečné hráč na tahu dostane šanci
 vzít vagon, pak proběhne efekt lokomotivy (Ironhorse = BANG! na všechny bez útočníka,
@@ -1304,6 +1304,14 @@ a push, a po renderu prosba o ověření v prohlížeči.
 - **Zippy Roy** je akce `gtr_zippy` (`gtrZippyOk`, `gtrZippy` → `_gtrAdvance(1, { cause:
   'zippy', ret: 'PLAY' })`), tlačítko ve slotu schopnosti (view/board.js). Bot posouvá,
   jen když tím vlak dojede na konečnou a Ironhorse se vyplatí (vzor Příští stanice).
+- **V6b – Shade O'Connor** reaguje frontou odložených akcí (`GTR_SHADE`, fáze `GTR_SHADE`
+  s `queueOwned`, `pendingGtrShade`, akce `gtr_shade { cardId | null }`): `_gtrAdvance`
+  ho zařadí po každém posunu, který nekončí na konečné (`_gtrShadeQueue` – jen mimo jeho
+  tah a s kartou v ruce, R4 Údolí stínů; pročištění `_gtrShadeValid`), takže reaguje, až
+  doběhne efekt, který vlak posunul (braní s posunem zdarma, Zippy, Příští stanice).
+  Šerifův posun na začátku tahu pokračuje po frontě (`BEGIN_TURN`). Na konečné jde
+  v kroku `arrive` hned za Manuelitou. Odhoz → `UHYB_DRAW` s `label` na začátek fronty
+  (jednotné líznutí). Okno `renderGtrShadeOverlay` (view/train.js).
 
 ---
 

@@ -231,6 +231,11 @@ const CharactersMixin = {
                 if (!this._gtrCheckValid(a)) this.specialActionQueue.splice(i, 1);
                 continue;
             }
+            // …a Shade O'Connor: reagovat jde jen s kartou v ruce a mimo svůj tah.
+            if (a.type === 'GTR_SHADE') {
+                if (!this._gtrShadeValid(a)) this.specialActionQueue.splice(i, 1);
+                continue;
+            }
             if (a.type === 'AD_BOMB_BLAST') {
                 const t = this.players[a.playerIdx];
                 if (!isInPlay(t) || isVosGhost(t)) this.specialActionQueue.splice(i, 1);
@@ -408,6 +413,9 @@ const CharactersMixin = {
         } else if (action.type === 'GTR_GHOST_GIVE') {
             // Velká vlaková loupež – šerif získal Vagon duchů, vyloží ho před jiného hráče.
             if (!this._gtrGhostGiveStart(action)) return this._processSpecialQueue();
+        } else if (action.type === 'GTR_SHADE') {
+            // Velká vlaková loupež – Shade O'Connor: vlak se posunul mimo jeho tah.
+            this._gtrShadeStart(action);
         } else if (action.type === 'GTR_CACTUS' || action.type === 'GTR_KNIFE') {
             // Velká vlaková loupež – sejmutí Kaktusu / Revolveru s nožem (vzor TEREN_CHECK;
             // že má smysl, zaručilo pročištění fronty výš).

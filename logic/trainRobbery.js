@@ -150,7 +150,59 @@ const TrainRobberyMixin = {
             if (ctx.deferEotl) { this._gtrEotlDeferred = { cause: ctx.cause || null }; return false; }
             return this._gtrStartEotl(ctx);
         }
+        // Shade O'Connor reaguje na posun mimo svůj tah – frontou, až doběhne efekt, který
+        // vlak posunul (na konečné až v kroku `arrive` krokovače konečné).
+        this._gtrShadeQueue();
         return false;
+    },
+
+    // Shade O'Connor (V6b): „Kdykoli se vlak posune vpřed mimo tvůj tah, můžeš odhodit
+    // 1 kartu z ruky a dobrat si 1 kartu." Do fronty odložených akcí (GTR_SHADE) jde jen,
+    // kdo reagovat může (je ve hře a má kartu v ruce – vzor R4 Údolí stínů); hráč na tahu
+    // ne. Vrací true, když někoho zařadil.
+    _gtrShadeQueue() {
+        const n = this.players.length;
+        let any = false;
+        for (let k = 1; k < n; k++) {
+            const i = (this.currentPlayerIndex + k) % n;
+            const a = { type: 'GTR_SHADE', playerIdx: i };
+            if (!this._gtrShadeValid(a)) continue;
+            this.specialActionQueue.push(a);
+            any = true;
+        }
+        return any;
+    },
+
+    // Má položka GTR_SHADE pořád smysl? (Pročištění fronty, _pruneSuzyQueue.)
+    _gtrShadeValid(a) {
+        const q = this.players[a.playerIdx];
+        return !!q && isInPlay(q) && a.playerIdx !== this.currentPlayerIndex &&
+               hasAbility(q, "Shade O'Connor") && (q.hand || []).length > 0;
+    },
+
+    // Z fronty: Shade se rozhoduje (fáze GTR_SHADE, akce gtr_shade { cardId | null }).
+    _gtrShadeStart(action) {
+        this.pendingGtrShade = { playerIdx: action.playerIdx };
+        this.phase = 'GTR_SHADE';
+        return true;
+    },
+
+    // Akce gtr_shade: odhodí kartu z ruky a lízne si 1 (jednotně – UHYB_DRAW s štítkem
+    // na začátek fronty), nebo nechá být (cardId null).
+    gtrShade(playerIdx, cardId) {
+        if (!gtrShadeOk(this, playerIdx, cardId)) return false;
+        const p = this.players[playerIdx];
+        this.pendingGtrShade = null;
+        if (cardId != null) {
+            const hi = p.hand.findIndex(c => c && c.id === cardId);
+            const card = p.hand.splice(hi, 1)[0];
+            this.deck.discard(card);
+            this._gtrAnimPush({ type: 'hand_to_discard', fromPlayerIdx: playerIdx, cardId: card.id });
+            this.specialActionQueue.unshift({ type: 'UHYB_DRAW', playerIdx, label: "Shade O'Connor" });
+            this.logEvent('special', { who: p.name, card: "Shade O'Connor", msg: `vlak se posunul – odhazuje ${card.name} a líže si kartu` });
+        }
+        this._resumeAfterSpecial();
+        return true;
     },
 
     // Animace zapisují pravidla, posílá je hák před broadcastem (flushGtrAnim,
@@ -171,7 +223,14 @@ const TrainRobberyMixin = {
         if (!this.gtrTrain) return false;
         if (this.currentPlayerIndex !== this._eventFlipperIdx()) return false;
         if (this._extraTurn) return false;
-        return this._gtrAdvance(1, { cause: 'sheriff', ret: 'BEGIN_TURN' });
+        if (this._gtrAdvance(1, { cause: 'sheriff', ret: 'BEGIN_TURN' })) return true;
+        // Shade O'Connor reaguje hned (fronta), start tahu pokračuje po ní.
+        this._pruneSuzyQueue();
+        if (!this.specialActionQueue.some(a => a.type === 'GTR_SHADE')) return false;
+        this._continueAfterQueue('BEGIN_TURN');
+        if (this._processSpecialQueue()) return true;
+        this._cancelAfterQueue('BEGIN_TURN');
+        return false;
     },
 
     // ── Braní vagonu (§2.8) ─────────────────────────────────────────────────────
@@ -406,8 +465,8 @@ const TrainRobberyMixin = {
     },
 
     // ── Konečná (§2.9) ──────────────────────────────────────────────────────────
-    // Krokovač (R14): příjezd → Manuelita → šance vzít vagon → efekt lokomotivy × times
-    // → restart → návrat. (Shade O'Connor a Sgt. Blaze přibudou ve V6b/V6d.)
+    // Krokovač (R14): příjezd → Manuelita → Shade O'Connor → šance vzít vagon → efekt
+    // lokomotivy × times → restart → návrat. (Sgt. Blaze přibude ve V6d.)
     // `ctx.ret` = kam se po konečné vrátit: 'BEGIN_TURN' (krokovač startu tahu – šerifův
     // posun) nebo 'PLAY' (karta / braní ve fázi 2). `ctx.times` = kolikrát proběhne efekt
     // lokomotivy (Plnou parou vpřed: 0 nebo 2). Vrací true, když se čeká na hráče.
@@ -432,7 +491,7 @@ const TrainRobberyMixin = {
         while (e && this.pendingGtrEotl === e) {
             if (e.step === 'arrive') {
                 e.step = 'chance';
-                if (this._gtrManuelita()) return true;
+                if (this._gtrArrive()) return true;
             } else if (e.step === 'chance') {
                 e.step = 'effect';
                 if (e.chance && gtrEotlChanceOk(this, e.playerIdx)) {
@@ -460,11 +519,12 @@ const TrainRobberyMixin = {
         return false;
     },
 
-    // Krok konečné b (V6): Manuelita – „Pokaždé, když vlak dorazí na konečnou, dober si
-    // 2 karty", ještě před efektem lokomotivy (podklad §10). Kdykoli, i mimo svůj tah
-    // a i dvakrát v jednom tahu. Líže se jednotně (fronta UHYB_DRAW → klik na balíček)
-    // a krokovač pokračuje po frontě (`GTR_EOTL`). Vrací true, když se čeká.
-    _gtrManuelita() {
+    // Kroky konečné b a c (V6): Manuelita – „Pokaždé, když vlak dorazí na konečnou, dober
+    // si 2 karty", ještě před efektem lokomotivy (podklad §10). Kdykoli, i mimo svůj tah
+    // a i dvakrát v jednom tahu. Pak Shade O'Connor („odhoďte a doberte si 1 kartu, než
+    // dojde k vyhodnocení efektu lokomotivy"). Líže se jednotně (fronta UHYB_DRAW → klik
+    // na balíček) a krokovač pokračuje po frontě (`GTR_EOTL`). Vrací true, když se čeká.
+    _gtrArrive() {
         const n = this.players.length;
         let any = false;
         for (let k = 0; k < n; k++) {
@@ -475,6 +535,7 @@ const TrainRobberyMixin = {
             this.logEvent('special', { who: q.name, card: 'Manuelita', msg: 'vlak dorazil na konečnou – líže si 2 karty' });
             any = true;
         }
+        if (this._gtrShadeQueue()) any = true;
         if (!any) return false;
         this.phase = 'PLAY';
         this._continueAfterQueue('GTR_EOTL');

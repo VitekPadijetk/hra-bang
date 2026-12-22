@@ -3427,6 +3427,9 @@ function renderUI() {
     // …Mapa: majitel kouká na vrchní karty balíčku (fáze GTR_MAP).
     if (state.phase === 'GTR_MAP') renderGtrMapOverlay();
     else App.gtrMapPick = null;
+    // …Shade O'Connor: po posunu vlaku vymění kartu z ruky (fáze GTR_SHADE).
+    if (state.phase === 'GTR_SHADE') renderGtrShadeOverlay();
+    else App.gtrShadePick = null;
     // …a Vlaková loupež: cíl rozhoduje kartu po kartě (fáze GTR_ROBBERY).
     if (state.phase === 'GTR_ROBBERY') renderGtrRobberyOverlay();
     else App.gtrRobPick = null;

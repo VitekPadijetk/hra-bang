@@ -195,6 +195,7 @@ const TRAIN_CHARACTERS = [
 // se do té doby dá vybrat jen v debug hře.
 const GTR_READY = [
     "Benny Brawler", "Jimmy Texas", "Manuelita", "Sancho", "Zippy Roy",   // V6a
+    "Shade O'Connor",                                                      // V6b
 ];
 
 class Card {

@@ -42,9 +42,9 @@ function gtrGame(n, { chars = [], costs, pos = 2, loco = 'IRONHORSE',
 const bang = (g, i) => g.players[i].hand[give(g, i, CardType.BANG, { suit: Suits.CLUBS })];
 
 // ── Ostrá hra ────────────────────────────────────────────────────────────────
-test('GTR_READY: V6a pouští do ostré hry pět postav', () => {
+test('GTR_READY: V6a–V6b pouští do ostré hry šest postav', () => {
     const { GTR_READY } = require('../logic/entities.js');
-    ['Benny Brawler', 'Jimmy Texas', 'Manuelita', 'Sancho', 'Zippy Roy'].forEach(n => assert.ok(GTR_READY.includes(n), n));
+    ['Benny Brawler', 'Jimmy Texas', 'Manuelita', 'Sancho', 'Zippy Roy', "Shade O'Connor"].forEach(n => assert.ok(GTR_READY.includes(n), n));
 });
 
 // ── Benny Brawler ────────────────────────────────────────────────────────────
@@ -179,4 +179,62 @@ test('Zippy Roy: 1× za tah posune vlak (bez vagonu), na konečnou i se šancí 
     // Kdo Zippyho nemá, nesmí.
     const h = gtrGame(3, { costs: ['BANG', 'SPADES', 'BEER'], pos: 1 });
     assert.equal(T.gtrZippyOk(h, 0), false);
+});
+
+// ── Shade O'Connor ───────────────────────────────────────────────────────────
+test("Shade O'Connor: posun mimo jeho tah → smí odhodit 1 kartu a líznout si 1", () => {
+    const g = gtrGame(4, { chars: [null, "Shade O'Connor"], pos: 1 });
+    const c = bang(g, 1);
+    // Šerifův posun na začátku tahu.
+    g._beginTurnStep = 0;
+    if (!g._beginTurn()) g.handleStartOfTurnChecks();
+    assert.equal(g.gtrTrain.pos, 2);
+    assert.equal(g.phase, 'GTR_SHADE');
+    assert.deepEqual(pendingActor(g), { idx: 1, kind: 'GTR_SHADE' });
+    assert.equal(decideBotAction(g, 1).event, 'gtr_shade');
+    assert.equal(g.gtrShade(1, c.id), true);
+    assert.ok(g.deck.discardPile.includes(c), 'odhozená karta');
+    assert.equal(g.phase, 'UHYB_DRAW');
+    assert.equal(g.pendingUhybDraw.label, "Shade O'Connor");
+    g.uhybDraw(1);
+    assert.equal(g.players[1].hand.length, 1, 'líznutá karta');
+    // Start tahu pokračuje (šerif líže fázi 1).
+    assert.equal(g.phase, 'DRAW');
+    assert.equal(g.drawPhaseState.playerIdx, 0);
+});
+
+test("Shade O'Connor: ve svém tahu ani s prázdnou rukou se nečeká; nechat být jde", () => {
+    // Prázdná ruka → žádná pauza.
+    const g = gtrGame(4, { chars: [null, "Shade O'Connor"], pos: 1 });
+    g._gtrAdvance(1, { cause: 'test', ret: 'PLAY' });
+    assert.ok(!g.specialActionQueue.some(a => a.type === 'GTR_SHADE'));
+    // Ve vlastním tahu (Zippy Roy by byl Shade sám) → žádná reakce.
+    const h = gtrGame(4, { chars: ["Shade O'Connor"], pos: 1 });
+    bang(h, 0);
+    h._gtrAdvance(1, { cause: 'test', ret: 'PLAY' });
+    assert.ok(!h.specialActionQueue.some(a => a.type === 'GTR_SHADE'));
+    // Nechat být: karta zůstane, hra pokračuje.
+    const k = gtrGame(4, { chars: ['Zippy Roy', "Shade O'Connor"], pos: 1 });
+    bang(k, 1);
+    k.gtrZippy(0);
+    assert.equal(k.phase, 'GTR_SHADE');
+    k.gtrShade(1, null);
+    assert.equal(k.players[1].hand.length, 1);
+    assert.equal(k.phase, 'PLAY');
+});
+
+test("Shade O'Connor: na konečné vymění kartu až po Manuelitě, před šancí vzít vagon", () => {
+    const g = gtrGame(3, { chars: [null, 'Manuelita', "Shade O'Connor"], costs: ['BANG', 'SPADES', 'BEER'] });
+    const c = bang(g, 2);
+    give(g, 0, CardType.BEER, { suit: Suits.HEARTS });
+    g.gtrTrain.pos = 2;
+    g._beginTurnStep = 0;
+    if (!g._beginTurn()) g.handleStartOfTurnChecks();
+    assert.equal(g.phase, 'DRAW');
+    assert.equal(g.drawPhaseState.playerIdx, 1, 'Manuelita první');
+    g.drawCard('deck'); g.drawCard('deck');
+    assert.equal(g.phase, 'GTR_SHADE');
+    g.gtrShade(2, c.id);
+    g.uhybDraw(2);
+    assert.equal(g.phase, 'GTR_EOTL_TAKE', 'teprve teď šance vzít vagon');
 });

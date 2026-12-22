@@ -1161,6 +1161,55 @@ function renderGtrMapOverlay() {
             : 'V balíčku byla jen jedna karta.';
     }
 }
+// Shade O'Connor: vlak se posunul mimo jeho tah – vybere kartu z ruky (odhodí ji a lízne
+// si), nebo nechá být. Okno drží fáze GTR_SHADE (jen pro Shada); ruka je jeho vlastní,
+// takže se kreslí lícem. Vybraná karta žije v `App.gtrShadePick`.
+function renderGtrShadeOverlay() {
+    if (!state || myIndex == null || !gtrShadePhase(state, myIndex)) { App.gtrShadePick = null; return; }
+    const hand = (state.players[myIndex].hand || []).filter(Boolean);
+    if (App.gtrShadePick != null && !hand.some(c => c.id === App.gtrShadePick)) App.gtrShadePick = null;
+    const D0 = TRAIN_DEPTH;
+    const add = (o) => { gameScene.cardsSprites.add(o); return o; };
+    add(gameScene.add.rectangle(stageCX(), stageCY(), stageW(), stageH(), 0x000000, 0.8)
+        .setInteractive().setDepth(D0));
+    const title = themeTitle(gameScene, 960, stageTop() + 90,
+        "🚂 Shade O'Connor – vlak se posunul: odhoď 1 kartu a lízni si 1?", { fontSize: '32px' });
+    title.bg.setDepth(D0 + 2);
+    title.txt.setDepth(D0 + 3);
+    const sc = 0.34, cw = CARD_TEX_W * sc;
+    const step = Math.min(cw + 24, 1600 / Math.max(1, hand.length));
+    const cy = stageTop() + 160 + CARD_TEX_H * sc / 2;
+    const x0 = 960 - (hand.length - 1) * step / 2;
+    hand.forEach((c, k) => {
+        const picked = App.gtrShadePick === c.id;
+        const img = add(gameScene.add.image(x0 + k * step, cy - (picked ? 18 : 0), getCardTex(c.id)).setScale(sc).setDepth(D0 + 4));
+        if (picked) img.setTint(0xff8866);
+        img.setInteractive({ useHandCursor: true });
+        img.on('pointerover', () => startCardZoom(getCardTex(c.id), 'gtrshade:' + c.id));
+        img.on('pointerout', scheduleZoomFade);
+        img.on('pointerdown', () => {
+            if (App.blockInput) return;
+            App.gtrShadePick = picked ? null : c.id;
+            renderUI();
+        });
+    });
+    const by = cy + CARD_TEX_H * sc / 2 + 60;
+    const send = (id) => {
+        if (App.blockInput) return;
+        socket.emit('gtr_shade', { cardId: id });
+        App.blockInput = true;
+        App.gtrShadePick = null;
+        renderUI();
+    };
+    const picked = App.gtrShadePick != null;
+    const { bg: b1 } = themeButton(gameScene, 960 - 170, by, 300, 52, '🔁 ODHODIT A LÍZNOUT',
+        { ...themeToggleStyle(picked), fontSize: '21px', onClick: () => { if (picked) send(App.gtrShadePick); } });
+    b1.setDepth(D0 + 6);
+    if (!picked) b1.setAlpha(0.5);
+    const { bg: b2 } = themeButton(gameScene, 960 + 170, by, 300, 52, '✋ NECHAT BÝT',
+        { ...themeToggleStyle(true), fontSize: '21px', onClick: () => send(null) });
+    b2.setDepth(D0 + 6);
+}
 // Vlaková loupež: cíl za každou svou kartu ve hře rozhodne – odhodit, nebo BANG!.
 // Okno drží fáze GTR_ROBBERY (jen pro cíl); vybraná karta žije v `App.gtrRobPick`.
 function renderGtrRobberyOverlay() {

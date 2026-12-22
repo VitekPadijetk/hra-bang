@@ -362,6 +362,19 @@ function gtrSanchoOptions(state, idx) {
     return out;
 }
 
+// Shade O'Connor: čeká fáze GTR_SHADE na hráče `idx`? A smí odhodit kartu `cardId`
+// (null = nechat být)?
+function gtrShadePhase(state, idx) {
+    const s = state && state.pendingGtrShade;
+    return !!s && state.phase === 'GTR_SHADE' && s.playerIdx === idx;
+}
+function gtrShadeOk(state, idx, cardId) {
+    if (!gtrShadePhase(state, idx)) return false;
+    if (cardId == null) return true;
+    const p = state.players[idx];
+    return (p.hand || []).some(c => c && c.id === cardId);
+}
+
 // Zippy Roy: „Jednou za svůj tah můžeš posunout vlak o 1 stanici" – jen posun, vagon tím
 // nezíská. Ve fázi 2 (jako karty, které hýbou vlakem), ne když lokomotiva stojí na
 // konečné (to se nestává mimo krokovač konečné, ale pojistka nic nestojí).
@@ -947,6 +960,14 @@ if ((typeof registerPhase === 'undefined' || typeof phaseActorBy === 'undefined'
             return { event: 'gtr_ghost_give', payload: { toIdx: null } };
         },
     });
+    // Shade O'Connor: vlak se posunul mimo jeho tah – odhodí 1 kartu a lízne 1, nebo
+    // nechá být (nouzově). Vzniká jen z fronty odložených akcí (GTR_SHADE).
+    registerPhase('GTR_SHADE', {
+        actor: phaseActorBy('pendingGtrShade'),
+        text: "Shade O'Connor – vymění kartu?",
+        queueOwned: true,
+        safeAction: () => ({ event: 'gtr_shade', payload: { cardId: null } }),
+    });
     // Mapa: majitel kouká na vrchní karty balíčku (nouzově nic neodhodí).
     registerPhase('GTR_MAP', {
         actor: phaseActorBy('pendingGtrMap'),
@@ -997,7 +1018,7 @@ if (typeof module !== 'undefined' && module.exports) {
         gtrCoalTargets, gtrUseOk, gtrUseKind, gtrUseDraws, gtrGreenActivate, gtrReactOptions, gtrReactOk,
         gtrCattlePhase, gtrMailPhase, gtrMailOk, gtrLoungePhase, gtrLoungeOk,
         gtrDragoonExtra, gtrEndDrawSources, gtrEndDrawCount,
-        gtrSanchoOk, gtrSanchoOptions, gtrZippyOk, gtrKnifeBack, gtrCactusHeals, gtrKnifeTargetOk,
+        gtrSanchoOk, gtrSanchoOptions, gtrZippyOk, gtrShadePhase, gtrShadeOk, gtrKnifeBack, gtrCactusHeals, gtrKnifeTargetOk,
         gtrRobberyTargetOk, gtrRobberyCards, gtrRobberyPhase, gtrRobberyOk,
         gtrMapOn, gtrMapPhase, gtrMapOk, gtrRefundOn,
         gtrSwitchCards, gtrSwitchOk, gtrSwitchPairs,

@@ -610,6 +610,11 @@ function gtrBotPhase(state, idx, kind, beliefs) {
         }
         return { event: 'gtr_ghost_give', payload: { toIdx: to } };
     }
+    if (kind === 'GTR_SHADE') {
+        // Shade O'Connor: nejhorší kartu z ruky vymění, když za moc nestojí.
+        const worst = (me.hand || []).filter(Boolean).slice().sort((a, b) => keepScore(a) - keepScore(b))[0];
+        return { event: 'gtr_shade', payload: { cardId: worst && keepScore(worst) < 3 ? worst.id : null } };
+    }
     if (kind === 'GTR_MAP') {
         // Mapa: horší z vrchních karet odhodí, když za moc nestojí (jinak nechá obě).
         const cards = (state.pendingGtrMap.cards || []).filter(Boolean);
@@ -2943,6 +2948,7 @@ function _decideBotActionRun(state, myIndex, beliefs) {
         case 'GTR_GHOST_GIVE':
         case 'GTR_ROBBERY':
         case 'GTR_MAP':
+        case 'GTR_SHADE':
             return gtrBotPhase(state, myIndex, pa.kind, beliefs);
 
         case 'GTR_EOTL_TAKE': {

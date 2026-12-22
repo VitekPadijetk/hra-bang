@@ -80,6 +80,8 @@ module.exports = function installActionGuard(ctx) {
         'gtr_ghost_give',
         // V6 – Zippy Roy posouvá vlak (hráč na tahu, fáze PLAY).
         'gtr_zippy',
+        // V6b – Shade O'Connor po posunu vlaku (aktér = pendingGtrShade, i mimo tah).
+        'gtr_shade',
     ]);
 
     // Akce mimo pořadí (Sid Ketchum léčí kdykoli, i v cizím tahu) – tady nelze

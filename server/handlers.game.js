@@ -1707,6 +1707,16 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
             handleReshuffleAndBroadcast(room, gs);
         });
     });
+    // Shade O'Connor (V6b): odhodí kartu z ruky a lízne si (nebo nechá být). Animaci
+    // odhozu zapíšou pravidla do `_gtrAnim`.
+    on('gtr_shade', (d) => {
+        withRoom((room, p, gs) => {
+            const s = gs.pendingGtrShade;
+            if (!s) return;
+            gs.gtrShade(s.playerIdx, d && d.cardId != null ? d.cardId : null);
+            handleReshuffleAndBroadcast(room, gs);
+        });
+    });
     // Zippy Roy (V6): posun vlaku o stanici, 1× za tah. Dojede-li na konečnou, krokovač
     // konečné běží hned (šance vzít vagon, Ironhorse, Leland – Hokynářství).
     on('gtr_zippy', () => {

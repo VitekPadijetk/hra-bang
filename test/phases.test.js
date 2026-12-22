@@ -50,7 +50,7 @@ test('každý descriptor má actor a štítek', () => {
 test('fáze fronty (queueOwned) jsou právě tyhle', () => {
     const owned = registeredPhases().filter(p => phaseDescriptor(p).queueOwned).sort();
     assert.deepEqual(owned, ['AD_AL_OFFER', 'AD_PLACE', 'BART_DRAW', 'BOOTS_DRAW', 'EL_GRINGO_STEAL',
-                             'GTR_GHOST_GIVE', 'LEMONADE_OFFER', 'SHOTGUN_DISCARD', 'SUZY_DRAW', 'UHYB_DRAW', 'YTO_DRAW']);
+                             'GTR_GHOST_GIVE', 'GTR_SHADE', 'LEMONADE_OFFER', 'SHOTGUN_DISCARD', 'SUZY_DRAW', 'UHYB_DRAW', 'YTO_DRAW']);
 });
 
 test('stejnou fázi nejde zaregistrovat dvakrát', () => {
