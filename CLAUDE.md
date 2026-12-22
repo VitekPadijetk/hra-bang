@@ -38,6 +38,7 @@ něj se chyba zopakuje.
 | [udoli-stinu.md](docs/pravidla/udoli-stinu.md) | Údolí stínů: fronta výstřelů, kolečko voleb (Tornádo/Poker/Divoká banda), Duch (ve hře s nulou životů), okno úniku (Útěk, Mick), Henry Block (pozastavená akce), Obětavý skok, bot, zátěž a rozložení (řada Pokeru, přepínač Dvojité rány) |
 | [ozbrojeni.md](docs/pravidla/ozbrojeni.md) | Ozbrojení a nebezpeční: žetony nabití (zásoba, tři cesty, `AD_PLACE`, platba s akcí), zbraně a kontext výstřelu, Šíp/Paklíč/Bič/Squaw, Bomba, Stepní běžec, Julie Cutter, Al Preacher, Ms. Abigail, Doroty/LVK (`AD_KINDS`), zátěž a mobil |
 | [kronika.md](docs/pravidla/kronika.md) | Kronika (veřejný herní log ve hře): `core/chronicle.js` (whitelist událostí, redakce), sběr a přírůstky `server/chronicle.js`, panel `chronicle.js` (vedle chatu, filtry, tečka) |
+| [vlakova-loupez.md](docs/pravidla/vlakova-loupez.md) | Velká vlaková loupež: vlak (posun `_gtrAdvance`, krok 4 startu tahu), vagon nikdy do odhozu ani do ruky (`Deck.discard`, `_gtrTake`, `_gtrPlaceCar`), braní a platba (`gtr_take`, `gtrPayOk`), krokovač konečné (Ironhorse, Leland, odložená výhra), vagony, Vagon duchů = Duch, hrací karty (`GTR_KINDS`), 8 postav, celý stůl / kompaktní, bot |
 
 **Nová sekce patří do `docs/pravidla/`, ne sem** — sem jen řádek do téhle tabulky.
 Výjimka: pravidlo, na které musí člověk narazit, i když ho nehledá (jako redakce stavu
@@ -68,7 +69,7 @@ přečti si tam jeho řádek.
 | `logic/shadow.js` | Varianta Stínoví pistolníci. |
 | `logic/valley.js` | Údolí stínů. Viz [udoli-stinu.md](docs/pravidla/udoli-stinu.md). |
 | `logic/armed.js` | Ozbrojení a nebezpeční: žetony nabití, Nebezpečné karty, postavy. Viz [ozbrojeni.md](docs/pravidla/ozbrojeni.md). |
-| `logic/trainRobbery.js` | Velká vlaková loupež (rozpracované, hotové V0–V7 – vlak, vagony, Vagon duchů, všechny hrací karty i 8 postav, spolupráce s rozšířeními v test/gtr.compat.test.js, zátěž se vším, celý stůl i na mobilu, ladění bota; chybí V8 dokončení): stanice, vlak, posun na začátku šerifova tahu, braní vagonů (`takeRailcar`, platba, `_gtrTake` = vagon nikdy do ruky), Jídelní vůz, krokovač konečné (`pendingGtrEotl`: šance vzít vagon, Ironhorse/Leland, odložená výhra `_gtrDeferWin`, restart), Příští stanice / Plnou parou vpřed / Vodojem, vagony „odhoď" (`gtrUseCar` přes `activate_green_card`) a obranné vagony (`respond_to_card` + `gtrVia`), Vagon duchů = Duch z Údolí stínů (`_gtrGhostCarSave` v `handlePlayerDeath`, vyložení jen přes `_gtrPlaceCar`, šerif ho předá ve fázi `GTR_GHOST_GIVE`). Plán [vlakova-loupez-plan.md](docs/vlakova-loupez-plan.md). |
+| `logic/trainRobbery.js` | Velká vlaková loupež: stanice, vlak, braní vagonů, krokovač konečné, vagony, Vagon duchů, hrací karty, postavy. Viz [vlakova-loupez.md](docs/pravidla/vlakova-loupez.md). |
 | `server.js` | Socket.IO bootstrap; logika v `server/*`. |
 | `server/rooms.js` | Místnosti, `broadcastRoom`, **`redactState`**, `closeRoom`/`roomAlive` (nikdy holé `rooms.delete`), `leaveSpectate`, `swapRoomSeats`, `emitChat`. |
 | `server/intro.js` | Serverová intro sekvence (timeouty). |
@@ -234,6 +235,8 @@ počítá `_afterQueueClash`, který zátěž botů hlídá na nule (výjimka by
 | `GAG` | fáze, kterou pokuta Roubíku přerušila (`_gagResume`) | zásah za promluvení probudil Barta Cassidyho |
 | `CHECKS` | kontroly Dynamit/Vězení | výbuch dynamitu (Bart Cassidy si líže za každý život) |
 | `GTR_EOTL` | krokovač konečné (`_gtrResumeEotl`) | zásah Ironhorse probudil Barta Cassidyho / Suzy (Velká vlaková loupež) |
+| `GTR_WANTED` | sejme další hráč (`_gtrWantedResume`) | zásah za ♠ u Nejhledanějšího probudil Barta Cassidyho |
+| `GTR_ROBBERY` | cíl rozhoduje o další kartě (`_gtrRobberyResume`) | výstřel Vlakové loupeže doběhl |
 
 **Klikané zásahy mluví stejným slovníkem**: `pendingDynamiteDamage.resume` je jeden z
 druhů výš (navíc `QUEUE` a `RESPOND_TAIL`, které patří jen jim) a `_afterDamageClicks`
@@ -355,3 +358,26 @@ Pojistky, na které se narazí i bez hledání:
   v `_enterTargetSelection`, třetí parametr `_startDuel`, `_adAbbyVos`), jinak ji Ms. Abigail
   ignorovat nepůjde.
 - **Co smí Doroty poručit a LVK zopakovat, říká jen tabulka `AD_KINDS`** (core/armed.js).
+
+## Rozšíření Velká vlaková loupež (The Great Train Robbery) — hotové
+
+**Hotové je celé rozšíření (fáze V0–V8)**: vlak, 13 stanic, lokomotiva, 16 vagonů, 16 hracích
+karet i 8 postav má efekt, bot je umí hrát a rozšíření jde zapnout v menu. Podrobný popis
+(vlak, hromádky, braní a platba, konečná, vagony, Vagon duchů, karty, postavy, dva vzhledy
+stolu, bot, zátěž) je v [docs/pravidla/vlakova-loupez.md](docs/pravidla/vlakova-loupez.md) –
+**přečti si ho, než na cokoli z rozšíření sáhneš**. Plán [docs/vlakova-loupez-plan.md](docs/vlakova-loupez-plan.md),
+pravidla [docs/vlakova-loupez.md](docs/vlakova-loupez.md).
+
+Pojistky, na které se narazí i bez hledání:
+
+- **Prefix v kódu `gtr`/`GTR_`**, nikdy `train*` pro pole stavu ani `ghost*`. Hrací karta
+  Nejhledanější se pozná jen přes `effect` (`GTR_MOST_WANTED`), ne jménem.
+- **Vagon nikdy do odhozu ani do ruky**: `Deck.discard` ho sám pošle pod balíček vagonů,
+  krádež bere přes `_gtrTake`, vyložení jde jen `_gtrPlaceCar`. `_gtrNormalize` je jen síť.
+- **Vlakem hýbe jen `_gtrAdvance`**; dvojice stanice–vagon se počítá z `pos`, nepamatuje.
+- **Vagon je modrá karta** (`isBlueCard`), ale kartou z balíčku není (José Delgado, ceník bota).
+- **Během konečné a Nejhledanějšího se výhra nevyhodnocuje** (`_gtrDeferWin`); vyřazení
+  Ironhorsem nemá zabijáka.
+- **Vagon duchů = Duch z Údolí stínů** přes `hasDuchCard` – žádný druhý mechanismus.
+- **Každý hromadný efekt se na Sgt. Blaze ptá přes `_blazeTake()`** (hlídá strukturální test).
+- **Co smí Doroty poručit a LVK zopakovat, říká jen tabulka `GTR_KINDS`** (core/trainRobbery.js).

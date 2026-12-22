@@ -191,8 +191,8 @@ const TRAIN_CHARACTERS = [
     "Sancho", "Sgt. Blaze", "Shade O'Connor", "Zippy Roy"
 ];
 
-// …a podmnožina, která už MÁ schopnost (vzor AD_READY). Roste po fázích V6a–V6d; zbytek
-// se do té doby dá vybrat jen v debug hře.
+// …a podmnožina, která už MÁ schopnost (vzor AD_READY). Od fáze V6d jsou to všechny;
+// seznam zůstává jako pojistka (postava bez schopnosti by šla vybrat jen v debug hře).
 const GTR_READY = [
     "Benny Brawler", "Jimmy Texas", "Manuelita", "Sancho", "Zippy Roy",   // V6a
     "Shade O'Connor",                                                      // V6b

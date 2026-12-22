@@ -95,10 +95,10 @@ test('MENU_EXPANSIONS_SOON: Nejhledanější zatím bez kostry, vlaková loupež
         assert.ok(e, k);
         assert.ok(!e.debug, `${k} nemá kostru, debug hra ho nesmí nabízet`);
     }
-    // Velká vlaková loupež je od fáze V2 hratelná (docs/vlakova-loupez-plan.md §8), dokud
-    // nejsou hotové všechny karty a postavy, s nápovědou „rozpracované".
+    // Velká vlaková loupež je od fáze V2 hratelná a od V8 hotová (docs/vlakova-loupez-plan.md
+    // §8) – nápověda už „rozpracované" neříká (podrobně test/gtr.setup.test.js).
     assert.ok(!M.MENU_EXPANSIONS_SOON.some(x => x.key === 'vlakova_loupez'));
-    assert.match(M.MENU_EXPANSIONS.find(x => x.key === 'vlakova_loupez').hint, /^Rozpracované/);
+    assert.doesNotMatch(M.MENU_EXPANSIONS.find(x => x.key === 'vlakova_loupez').hint, /rozpracovan/i);
 });
 
 test('přibalené karty: jen High Noon bez Fistfulu', () => {

@@ -4,21 +4,14 @@ Podklad: [`docs/vlakova-loupez.md`](vlakova-loupez.md) (texty všech 16 vagonů,
 lokomotivy, 16 hracích karet a 8 postav, česká a mezinárodní upřesnění, rozdíly vydání,
 co pravidla neřeší).
 
-**Stav (2026-12-22): hotové fáze V0 (kostra), V1 (braní), V2 (konečná), V3 (vagony) , V4 (Vagon duchů), V5 (všech 15 druhů hracích karet, `GTR_KINDS`), V6 (všech 8 postav), V7a (tabulka spolupráce §2.17 jako testy), V7b (zátěž se vším), V7c (celý stůl i na mobilu) a V7d (ladění bota); na řadě V8 (dokončení).** Rozšíření jde
-zapnout v běžné hře (`MENU_EXPANSIONS`, klíč `vlakova_loupez`, nápověda „Rozpracované…"):
-vlak se postaví, šerif ho na začátku tahu posouvá a na konečné hráč na tahu dostane šanci
-vzít vagon, pak proběhne efekt lokomotivy (Ironhorse = BANG! na všechny bez útočníka,
-Leland = Hokynářství), výhra se vyhodnotí až po celém efektu a vlak se restartuje. Hráč na
-tahu bere vagony (`gtr_take`: platba stanice, posun zdarma, limit 1×/tah, doplňování)
-v okně „Vlak", které otevře klik na pás (desktop) / jízdní řád (mobil); trvalé vagony
-(Plošinový, Vyhlídkový, Vězeňský, Soukromý, Jídelní) mají efekt a bot vagony bere.
-Všech 8 vagonů „odhoď" a obranné vagony (Služební, Spací, Zavazadlový) mají efekt a bot je
-používá. Vagon duchů je Duch z Údolí stínů (záchrana před vyřazením, i na vyřazeného,
-šerif ho předá jinému). Hratelné karty: Příští stanice, Plnou parou vpřed, Vodojem. Na PC
-je výchozí **režim A „celý stůl"** (S0 pro vlak): stanice a vlak leží celými kartami
-uprostřed stolu, horní soupeři se posunou a scéna se oddálí; přepíná se v herním menu
-☰ → Nastavení i v hlavním menu. Co se ve V0–V2 odchýlilo od plánu, je v §8 pod tabulkou. Rozhodnutí z §10 čekají na
-schválení. Assety dodává uživatel průběžně (§11).
+**Stav (2026-12-22): rozšíření je HOTOVÉ – fáze V0–V8.** Vlak, 13 stanic, lokomotiva,
+16 vagonů, 16 hracích karet (14 druhů) i 8 postav mají efekt, bot je umí hrát a rozšíření
+jde zapnout v menu (`MENU_EXPANSIONS`, klíč `vlakova_loupez`, nápověda už bez
+„rozpracované"). **Popis toho, co v kódu skutečně je (háky, pasti, odchylky od tohoto
+plánu), je v [docs/pravidla/vlakova-loupez.md](pravidla/vlakova-loupez.md)** – tenhle
+plán zůstává jako historie návrhu: §2–§7 popisují záměr, co se v které fázi odchýlilo, je
+v §8 pod tabulkou, a kde se to liší, platí §8 a docs/pravidla. Rozhodnutí z §10 jsou
+implementovaná tak, jak jsou navržená (odchylky uvádí §8). Assety jsou dodané všechny (§11).
 
 ---
 
@@ -1054,7 +1047,7 @@ Hru stavět ručně (`mkGame`/`mkCard`). Pro deterministický vlak nastavit `gtr
 | **V5 hrací karty** | 11 zbývajících druhů, `GTR_KINDS` (Doroty/LVK/Pytel peněz) | |
 | **V6 postavy** | 8 postav (portréty od uživatele) | |
 | **V7 spolupráce** | tabulka §2.17 jako testy, zátěž se vším, mobil, ladění bota | |
-| **V8 dokončení** | nápověda v menu bez „rozpracované", `docs/pravidla/vlakova-loupez.md`, řádek do tabulky v CLAUDE.md, mapa-souboru, úklid plánu | hotovo |
+| **V8 dokončení** ✔ | nápověda v menu bez „rozpracované", `docs/pravidla/vlakova-loupez.md`, řádek do tabulky v CLAUDE.md, mapa-souboru, úklid plánu | hotovo |
 
 Každá fáze: `node --check`, `npm test`, boot serveru, HTTP 200 na změněné soubory, commit
 a push, a po renderu prosba o ověření v prohlížeči.
@@ -1337,7 +1330,7 @@ a push, a po renderu prosba o ověření v prohlížeči.
   k akcím přibalí obal `socket.emit` (view/train.js) – nemusí se sahat na každé místo,
   odkud se hraje. Okno konečné `renderGtrBlazeOverlay`. Bot (`gtrBotBlazeWrap`): ze
   škodlivého efektu vyjme sebe / spojence s nejmíň životy, z prospěšného nepřítele.
-  Nápověda v menu (core/menuModel.js) už nelže „bez postav", „rozpracované" drží do V8.
+  Nápověda v menu (core/menuModel.js) už nelže „bez postav", „rozpracované" drželo do V8.
 
 
 **Co se ve V7 odchýlilo od tabulky (průběžně):**
@@ -1384,6 +1377,19 @@ a push, a po renderu prosba o ověření v prohlížeči.
   Soak po V7d: ~9800 her, jediná se zacyklila (8 hráčů se vším, stall guard na fázi PLAY,
   ~1 z 10 000); hra míchá přes `Math.random`, takže se zopakovat nepodařila – stall guard
   ji drží, ale příčina zůstává otevřená.
+
+**V8 – dokončení:**
+
+- Nápověda v menu je „16 karet, 16 vagonů a 8 postav; vlak jede po stanicích a vagony se
+  kupují" – test „V8" v `test/gtr.setup.test.js` hlídá, že čísla sedí s daty a že
+  `GTR_CARDS_READY` / `GTR_READY` jsou celé (vzor A7 Ozbrojení).
+- Popis hotového rozšíření: [docs/pravidla/vlakova-loupez.md](pravidla/vlakova-loupez.md),
+  řádek v tabulce CLAUDE.md, sekce „Rozšíření Velká vlaková loupež — hotové" s pojistkami
+  a druhy `GTR_WANTED` / `GTR_ROBBERY` v tabulce pokračování po frontě. Mapa souborů
+  (`logic/trainRobbery.js`, `core/trainRobbery.js`, `core/trainAnim.js`, `view/train.js`)
+  popisuje stav po V8.
+- Zůstává otevřené: zacyklení ~1 z 10 000 her (V7d) a obchod Zlaté horečky v pásu
+  „celého stolu" (S1) – obchod je dál oknem.
 
 ---
 
@@ -1479,7 +1485,7 @@ lokomotiva v pravém horním rohu hracích karet).
 strany), 8 portrétů, všech 16 vagonů (Poštovní vůz leží jako `postovni_vagon`) a všech
 13 stanic. Dodaná je i prázdná stanice `stations/empty_station.webp` (cedule bez nápisu)
 – zatím se nikde nepoužívá. Ve V4 přibyly ruby `other_cards/velka_vlakova_loupez/carriage_back`
-a `station_back` (jména souborů zvolil uživatel). Chybí jen portréty se schopnostmi (V6). Co chybí, má v `cards.vlakova_loupez.json` `art: null` a peče se jako štítek
+a `station_back` (jména souborů zvolil uživatel). Od V6 je dodávka celá. Co by chybělo, má v `cards.vlakova_loupez.json` `art: null` a peče se jako štítek
 (`buildGtrTextures`, view/train.js); po dodání souboru se jen doplní `art`. PNG se
 převádí `node tools/webp.js --quality=70 --replace`.
 

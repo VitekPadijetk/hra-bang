@@ -40,7 +40,7 @@ const SetupMixin = {
             const pool = options.debugPool ? ARMED_CHARACTERS : AD_READY;
             if (typeof pool !== 'undefined') base.push(...pool);
         }
-        // Velká vlaková loupež: totéž (GTR_READY roste od fáze V6, debug hra bere všech osm).
+        // Velká vlaková loupež: totéž (GTR_READY = od V6d všech osm, debug hra bere všech osm vždy).
         if (exps.vlakova_loupez) {
             const pool = options.debugPool ? TRAIN_CHARACTERS : GTR_READY;
             if (typeof pool !== 'undefined') base.push(...pool);

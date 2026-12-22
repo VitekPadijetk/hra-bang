@@ -45,7 +45,8 @@ function gtrOn(state) {
 const GTR_TRAIN_CARS = 3;
 
 // Které DRUHY hracích karet (jméno karty) už mají hotový efekt, a tedy smí do balíčku
-// (vzor AD_CARDS_READY). Fáze V2 přidala karty, které hýbou vlakem; zbytek přijde ve V5.
+// (vzor AD_CARDS_READY). Od fáze V5 jsou hotové všechny – seznam zůstává jako pojistka,
+// že nová karta bez efektu do balíčku nepůjde (test „celé rozšíření ve hře").
 const GTR_CARDS_READY = ['Příští stanice', 'Plnou parou vpřed', 'Vodojem',
     'Dragoon', 'Pokladna', 'Kaktus', 'K zemi!', 'Revolver s nožem',
     'Nejhledanější', 'Vlaková loupež', 'Mapa', 'Odškodnění', 'Výhybka', 'Pytel peněz'];

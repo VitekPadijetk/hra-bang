@@ -344,3 +344,17 @@ test('redakce: balíček vagonů a balíček stanic jen jako počet, trať a vla
     // Stav na serveru zůstal nedotčený.
     assert.equal(live.deck.railcars[0].name !== undefined, true);
 });
+
+// ── Celé rozšíření ve hře (V8) ───────────────────────────────────────────────
+test('V8: do balíčku jdou všechny druhy, do výběru všech 8 postav, menu nic neslibuje navíc', () => {
+    const { MENU_EXPANSIONS, MENU_EXPANSIONS_SOON } = require('../core/menuModel.js');
+    const kinds = [...new Set(DATA.cards.map(c => c.name))];
+    assert.deepEqual(kinds.filter(n => !T.GTR_CARDS_READY.includes(n)), [], 'každý druh je hotový');
+    assert.equal(T.gtrReadyCards(DATA).length, DATA.cards.length);
+    assert.deepEqual([...GTR_READY].sort(), [...TRAIN_CHARACTERS].sort());
+    const row = MENU_EXPANSIONS.find(e => e.key === 'vlakova_loupez');
+    assert.ok(row, 'rozšíření jde zapnout');
+    assert.match(row.hint, new RegExp(`${DATA.cards.length} karet, ${DATA.railcars.length} vagonů a ${TRAIN_CHARACTERS.length} postav`));
+    assert.doesNotMatch(row.hint, /rozpracovan/i);
+    assert.equal(MENU_EXPANSIONS_SOON.some(e => e.key === 'vlakova_loupez'), false);
+});
