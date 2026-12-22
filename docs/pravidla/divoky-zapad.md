@@ -174,7 +174,13 @@ Co už platí (fáze 0):
   plošně**, jen když by se jí hráč vyvlékl z povinnosti (vzdálenosti se přesednutím
   mění) – ověřuje se to na kopii stavu s prohozenými sedadly, viz `roseSwapOffer`.
   **Bot** se vymění jen s pravděpodobným nepřítelem; „nejvýš jednou za tah" je rovnou
-  pravidlo, takže vlastní brzdu nepotřebuje.
+  pravidlo, takže vlastní brzdu nepotřebuje – až na **Město duchů** (High Noon): tam
+  **nepřesedá přes vyřazeného**. Soused „po pravici" vyřazené přeskakuje, ale vyřazený se
+  na svůj tah vrátí jako duch a tah pokračuje od nového sedadla právě k němu. Dva duchové
+  vedle sebe se tak přeskakovali dozadu donekonečna – živí ani šerif (takže ani nová
+  událost) už na tah nepřišli; obě pojistky pravidla to nechytí, protože oběť je pokaždé
+  jiná. Pravidlově je výměna legální, smyčku si volí boti – proto brzda jen v botovi
+  (soak V8, seed 6072; test v test/wws.seats.test.js).
 
 - **Zuřivá Doroty** (fáze 12) je hotová: „Hráč na tahu může jmenovat kartu a vybrat hráče,
   který ji musí zahrát (pokud ji má)." Pravidlově nejdivočejší karta balíčku, protože na dobu

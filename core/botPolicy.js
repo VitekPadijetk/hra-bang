@@ -2377,10 +2377,25 @@ function decidePlay(state, myIndex, beliefs) {
     // Nejvýš jedna výměna za tah je rovnou PRAVIDLO (`_roseUsedThisTurn`, viz
     // roseSwapOffer) – bot žádnou vlastní brzdu navíc nepotřebuje.
     //
+    // Až na jednu: pod Městem duchů (High Noon) NEPŘESEDÁ PŘES VYŘAZENÉHO. Soused „po
+    // pravici" vyřazené přeskakuje, jenže ten se na svůj tah vrátí jako duch – a tah
+    // pokračuje od nového sedadla, tedy právě k němu. Dva duchové vedle sebe se tak
+    // přeskakovali dozadu donekonečna: živí (i šerif, takže se neotočila ani událost)
+    // už na tah nepřišli. Soak V8, seed 6072 (8 hráčů se vším, ~1 hra z 12 000).
+    //
     // Skóre je nízké – přesednutí je pořád jen příprava, ne akce,
     // a nesmí přebít výstřel ani líznutí karet navíc.
     const _roseIdx = roseSwapOffer(state, myIndex);
-    if (_roseIdx != null) {
+    let _roseOverGhost = false;
+    if (_roseIdx != null && eventActive(state, 'MESTO_DUCHU')) {
+        const n = state.players.length;
+        for (let k = 1; k < n; k++) {
+            const j = ((myIndex - k) % n + n) % n;
+            if (j === _roseIdx) break;
+            if (!isInPlay(state.players[j])) { _roseOverGhost = true; break; }
+        }
+    }
+    if (_roseIdx != null && !_roseOverGhost) {
         const _roseEp = enemyProbability(teamRole(me), beliefs[_roseIdx], hostOpts(state, beliefs, myIndex));
         if (_roseEp >= 0.5) consider(14, { event: 'lady_rose', payload: {} });
     }

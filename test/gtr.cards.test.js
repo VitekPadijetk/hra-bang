@@ -593,3 +593,52 @@ test('GTR_KINDS: Doroty nesmí poručit Výhybku, Plnou parou ani Vodojem; Vlako
     // Každý druh hrací karty rozšíření má v tabulce řádek.
     DATA.cards.forEach(c => assert.ok(T.GTR_KINDS[c.name], c.name));
 });
+
+// Soak to našel (seed 2501, 8 hráčů se vším): Právo západu vynutilo Revolver s nožem,
+// nikdo jiný nebyl v dostřelu → pravidlo nutí střelit sám na sebe (lawSelfShootOnly),
+// jenže cesta Revolveru (gtrKnifeTargetOk) cíl = útočník odmítala. Bot posílal odmítaný
+// play_bang, end_turn zamykalo Právo západu → hra jen botů se zasekla.
+const ffCard = (key) => JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'cards.fistful.json'), 'utf8')).find(c => c.key === key);
+test('Revolver s nožem pod Zúčtováním: bez cíle v dostřelu není hratelný, Právo západu tah nezamkne', () => {
+    const { lawForcedCard, altBangOk } = require('../core/playability.js');
+    const wws = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'cards.divoky_zapad.json'), 'utf8'));
+    const g = gtrGame(4);
+    g.activeFistful = ffCard('PRAVO_ZAPADU');
+    g.activeWws = wws.find(c => c.key === 'ZUCTOVANI');
+    [1, 2, 3].forEach(i => board(g, i, CardType.EQUIPMENT, { effect: 'mustang' }));
+    const knife = gtrCard(g, 'GTR_KNIFE_REVOLVER');
+    g.players[0]._lawCardId = knife.id;
+    assert.equal(altBangOk(g, g.players[0], 0, knife), false, 'Revolver se „jako BANG!" nehraje – míří se sám');
+    assert.equal(cardPlayability(g, g.players[0], 0, knife), false, 'nikdo v dostřelu');
+    assert.equal(lawForcedCard(g, g.players[0], 0), null, 'nic se nevynucuje');
+    assert.equal(decideBotAction(g, 0).event, 'end_turn');
+    g.tryEndTurn();
+    assert.notEqual(g.currentPlayerIndex, 0, 'tah přešel dál');
+    // S cílem v dostřelu je vynucený a bot ho pošle na něj.
+    const h = gtrGame(4);
+    h.activeFistful = ffCard('PRAVO_ZAPADU');
+    h.activeWws = wws.find(c => c.key === 'ZUCTOVANI');
+    const k2 = gtrCard(h, 'GTR_KNIFE_REVOLVER');
+    h.players[0]._lawCardId = k2.id;
+    assert.ok(lawForcedCard(h, h.players[0], 0));
+    const act = decideBotAction(h, 0);
+    assert.equal(act.event, 'play_bang');
+    assert.notEqual(act.payload.targetIdx, 0);
+    h.playBang(0, act.payload.targetIdx, act.payload.cardIdx);
+    assert.equal(h.phase, 'RESPOND', 'server výstřel přijal');
+});
+
+test('Revolver s nožem + Právo západu: Soukromý vůz ho nezastaví, takže na sebe střílet nemusí', () => {
+    const { lawSelfShootOnly } = require('../core/playability.js');
+    const g = gtrGame(2, [{ role: 'Sheriff' }, { role: 'Outlaw' }]);
+    g.activeFistful = ffCard('PRAVO_ZAPADU');
+    g.players[1].board.push(g._gtrMakeRailcar(DATA.railcars.find(c => c.props.effect === 'GTR_PRIVATE')));
+    g.players[1].hand = [];
+    const knife = gtrCard(g, 'GTR_KNIFE_REVOLVER');
+    assert.equal(lawSelfShootOnly(g, g.players[0], 0, knife), false, 'Revolver kartou BANG! není (R13)');
+    g.players[0]._lawCardId = knife.id;
+    const act = decideBotAction(g, 0);
+    assert.equal(act.payload.targetIdx, 1);
+    g.playBang(0, 1, handIdx(g, 0, knife));
+    assert.equal(g.phase, 'RESPOND');
+});

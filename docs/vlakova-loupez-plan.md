@@ -1388,8 +1388,11 @@ a push, a po renderu prosba o ověření v prohlížeči.
   a druhy `GTR_WANTED` / `GTR_ROBBERY` v tabulce pokračování po frontě. Mapa souborů
   (`logic/trainRobbery.js`, `core/trainRobbery.js`, `core/trainAnim.js`, `view/train.js`)
   popisuje stav po V8.
-- Zůstává otevřené: zacyklení ~1 z 10 000 her (V7d) a obchod Zlaté horečky v pásu
-  „celého stolu" (S1) – obchod je dál oknem.
+- **Zacyklení z V7d vyřešené**: soak se semínkem (Math.random seedovaný per hra) ho
+  zopakoval – Revolver s nožem pod Zúčtováním a Právem západu (seed 2501, 3719) a mimo
+  vlak smyčka duchů Města duchů s Lady Růží (seed 6072). Po opravě 12 000 her bez
+  problému; podrobně docs/pravidla/vlakova-loupez.md, „Testy a zátěž".
+- Zůstává otevřené: obchod Zlaté horečky v pásu „celého stolu" (S1) – obchod je dál oknem.
 
 ---
 

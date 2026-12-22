@@ -294,3 +294,27 @@ test('strukturální: každý indexový klíč v logic/* je v tabulkách _swapSe
         'nové indexové pole: zařaď ho do SEAT_KEYS / SEAT_LIST_KEYS / NOT_SEAT_KEYS ' +
         'v logic/wildWest.js (jinak ho výměna míst Lady Růže přemapovat neumí)');
 });
+
+// Soak V8 (seed 6072, 8 hráčů se vším): pod Městem duchů se dva duchové vedle sebe
+// přeskakovali Lady Růží dozadu donekonečna – soused „po pravici" vyřazeného přeskočí,
+// ale tah pokračuje od nového sedadla právě k němu (vrátí se jako duch). Živí ani šerif
+// už na tah nepřišli, takže se neotočila ani událost. Bot proto přes vyřazeného pod
+// Městem duchů nepřesedá.
+test('bot: pod Městem duchů nepřesedá Lady Růží přes vyřazeného (smyčka duchů)', () => {
+    const { decideBotAction } = require('../core/botPolicy.js');
+    const mk = () => {
+        const g = mkGame([{ role: 'Sheriff' }, { role: 'Outlaw' }, { role: 'Outlaw' }, { role: 'Renegade' }, { role: 'Outlaw' }], { current: 2 });
+        g.activeWws = wws('LADY_RUZE_Z_TEXASU');
+        g.phase = 'PLAY';
+        g.players[1].health = 0;           // vyřazený mezi botem a šerifem
+        g.players[2].hand = [];
+        return g;
+    };
+    const g = mk();
+    assert.equal(roseSwapOffer(g, 2), 0, 'soused po pravici je šerif (vyřazený se přeskočí)');
+    assert.equal(decideBotAction(g, 2).event, 'lady_rose', 'bez Města duchů se se šerifem vymění');
+    const h = mk();
+    h.activeEvent = hn('MESTO_DUCHU');
+    assert.equal(roseSwapOffer(h, 2), 0, 'pravidlo výměnu dovoluje');
+    assert.notEqual(decideBotAction(h, 2).event, 'lady_rose', 'bot ale přes ducha nepřesedne');
+});

@@ -255,6 +255,13 @@ Nastavení **„Stůl"** je čistě zobrazovací a osobní (`bangTableMode` v lo
   ostatních rozšíření, 3–8 hráčů) s invarianty vlaku po každé akci (vagon nikdy v ruce
   ani v odhozu, ≤ 3 vagony, `pos ≤ N` mimo rozjetou konečnou). Vlastní soubor kvůli
   paralelnímu běhu.
-- **Otevřené:** soak ~9800 her po V7d našel jedno zacyklení (8 hráčů se vším, stall guard
-  na fázi PLAY, ~1 z 10 000); hra míchá přes `Math.random`, zopakovat se nepodařilo.
-  Stall guard hru drží, příčina zůstává neznámá.
+- **Soak se semínkem** (po V8): `Math.random` přepsaný na seedovaný generátor zvlášť pro
+  každou hru, takže se nalezená hra dá zopakovat. 12 000 her (8 hráčů se vším) našlo tři
+  a po opravě 0:
+  - **Revolver s nožem pod Zúčtováním** (seed 2501, 3719): „jako BANG!" (`showdownBangOk`
+    / `lematBangOk`) ho pouštěl i bez cíle v dostřelu, Právo západu ho pak vynutilo jako
+    výstřel na sebe a `gtrKnifeTargetOk` ho odmítl → bot posílal odmítaný `play_bang`,
+    `end_turn` zamykalo Právo západu. Revolver se míří sám, „jako BANG!" pro něj neplatí
+    (stejně jako u Bandalíru); `lawSelfShootOnly` u něj nepočítá se Soukromým vagonem.
+  - **Smyčka duchů s Lady Růží** (seed 6072) – mimo vlak, viz
+    [divoky-zapad.md](divoky-zapad.md).

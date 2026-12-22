@@ -221,6 +221,11 @@ function showdownBangOk(state, me, myIndex, card) {
     if (card.type === "Bang!") return false;                                  // řeší větev pro pravý Bang!
     if (hasAbility(me, "Calamity Janet") && isMissedCard(card)) return false;
     if (card.bangEffect && !card.green) return false;                         // Úder a spol. míří samy
+    // Velká vlaková loupež – Revolver s nožem se míří sám a playBang ho vždy předá vlastní
+    // cestě (_gtrPlayKnife, cíl gtrKnifeTargetOk). „Jako BANG!" by ho pustil i bez cíle
+    // v dostřelu – Právo západu ho pak vynutilo jako výstřel na sebe, který server
+    // odmítá, a hra se zasekla (soak V8, seed 2501). Stejně ho vyřazuje _adBandCardOk.
+    if (card.effect === 'GTR_KNIFE_REVOLVER') return false;
     if (preacherBlocks(state, me, myIndex, card)) return false;               // Kazatel (High Noon)
     // Fistful – Právo západu: obyčejný výstřel čerpá limit karet Bang!, takže jím jde
     // vynucenou kartu „vypnout" (s Přestřelkou dvěma cizími kartami zahranými jako Bang!
@@ -244,6 +249,7 @@ function lematBangOk(state, me, myIndex, card) {
     if (!isPlayTurn(state, myIndex)) return false;
     if (card.type === "Bang!" || isMissedCard(card)) return false;
     if (card.bangEffect && !card.green) return false;                         // Úder a spol. míří samy
+    if (card.effect === 'GTR_KNIFE_REVOLVER') return false;                   // míří se sám (viz showdownBangOk)
     if (preacherBlocks(state, me, myIndex, null)) return false;               // Kazatel – každá karta BANG!
     return bangLimitFree(state, me) &&
         !lawLocksOther(state, me, myIndex, card, { asBang: true });
@@ -639,7 +645,7 @@ function lawSelfShootOnly(state, me, myIndex, card) {
     // (server ji v playBang odmítne), takže se mezi dosažitelné cíle nepočítá.
     return !state.players.some((p, i) =>
         i !== myIndex && p.health > 0 && computeCanHit(state, myIndex, i, reach) &&
-        (card.bangEffect || !gtrPrivateShield(state, myIndex, i)));
+        (card.bangEffect || card.effect === 'GTR_KNIFE_REVOLVER' || !gtrPrivateShield(state, myIndex, i)));
 }
 
 // Kolik karet hráči za zahrání karty PŘIBUDE do ruky. Modeluje se jen to, co si vezme
