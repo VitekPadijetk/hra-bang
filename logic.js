@@ -273,6 +273,9 @@ if (typeof bangCardFromHand === 'undefined' && typeof require === 'function') {
     // Divoký západ – Lee Van Kliff: „je co opakovat, je čím zaplatit a je na koho".
     // Deskriptor `_lastBrown` staví server, ale ptá se na něj i klient a bot.
     globalThis.lvkRepeat = __pl.lvkRepeat;
+    // Velká vlaková loupež – Pytel peněz: kopie vrchní hnědé karty odhozu.
+    globalThis.gtrBagOk = __pl.gtrBagOk;
+    globalThis.gtrBagTargetOk = __pl.gtrBagTargetOk;
     globalThis.lvkPayOk = __pl.lvkPayOk;
     globalThis.lvkTargetOk = __pl.lvkTargetOk;
     globalThis.lvkOffer = __pl.lvkOffer;

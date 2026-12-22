@@ -304,6 +304,12 @@ if (typeof require === 'function') {
         const __gtr = require('./trainRobbery.js');
         Object.keys(__gtr).forEach(k => { if (typeof globalThis[k] === 'undefined') globalThis[k] = __gtr[k]; });
     }
+    // …a Pytel peněz (kopie vrchní hnědé karty odhozu, core/playability.js).
+    if (typeof gtrBagTargetOk === 'undefined') {
+        const __plG = require('./playability.js');
+        globalThis.gtrBagOk = __plG.gtrBagOk;
+        globalThis.gtrBagTargetOk = __plG.gtrBagTargetOk;
+    }
     if (typeof computeBeliefs === 'undefined') {
         const __b = require('./beliefs.js');
         globalThis.ROLES = __b.ROLES;
@@ -412,6 +418,44 @@ function gtrBotTake(state, idx, beliefs) {
                                    ...(car.placeAny ? { placeOn: cv.placeOn } : {}) } };
     });
     return best;
+}
+
+// ── Velká vlaková loupež – Pytel peněz (V5) ─────────────────────────────────────
+// Co kopie vrchní hnědé karty odhozu dá: { score, aim, targetIdx } nebo null. Útoky na
+// nepřítele (rankEnemies), léčení jen zraněného, plošné efekty jen s převahou nepřátel,
+// líznutí vždycky. `any` = vynucené zahrání (Právo západu) – vezme první platný cíl.
+function gtrBotBag(state, idx, beliefs, any) {
+    const me = state.players[idx];
+    if (!gtrBagOk(state, me, idx)) return null;
+    const spec = gtrBagSpec(state);
+    const ok = (i) => gtrBagTargetOk(state, me, idx, i);
+    if (spec.aim) {
+        if (spec.aim === 'heal') {
+            const t = canHeal(me) && me.health < me.maxHealth ? idx : -1;
+            if (t !== -1 && ok(t)) return { score: 24, aim: true, targetIdx: t };
+        } else {
+            const e = rankEnemies(state, idx, beliefs, false).find(x => ok(x.idx));
+            if (e) return { score: spec.aim === 'shoot' ? 40 : 28, aim: true, targetIdx: e.idx };
+        }
+        if (!any) return null;
+        const t = (state.players || []).findIndex((p, i) => ok(i));
+        return t === -1 ? null : { score: 1, aim: true, targetIdx: t };
+    }
+    const DRAW = ['STAGECOACH', 'WELLS_FARGO', 'AD_CARAVAN', 'GTR_NEXT_STOP', 'STORE'];
+    const HEAL = ['BEER', 'LAST_CALL', 'SALOON', 'heal_self_2', 'AD_NIP'];
+    const AOE = ['INDIANS', 'GATLING', 'BANDIDOS', 'TORNADO', 'POKER', 'GTR_WANTED', 'brawl'];
+    if (DRAW.includes(spec.effect)) return { score: 30, aim: false };
+    if (HEAL.includes(spec.effect) && canHeal(me) && me.health < me.maxHealth) return { score: 26, aim: false };
+    if (AOE.includes(spec.effect)) {
+        let pos = 0, neg = 0;
+        state.players.forEach((p, i) => {
+            if (i === idx || !isInPlay(p)) return;
+            const h = hostilityOf(state, idx, i, beliefs);
+            if (h > ENEMY_EPS) pos++; else if (h < -ENEMY_EPS) neg++;
+        });
+        if (pos >= 1 && pos > neg) return { score: 27, aim: false };
+    }
+    return any ? { score: 1, aim: false } : null;
 }
 
 // ── Velká vlaková loupež – Výhybka (V5) ─────────────────────────────────────────
@@ -1234,6 +1278,7 @@ function keepScore(card) {
         case 'Vlaková loupež': return 4;
         case 'Mapa': return 3;
         case 'Výhybka': return 3;
+        case 'Pytel peněz': return 3;
         case 'Odškodnění': return 3;
         case 'Nejhledanější': return 2;
         default: return 1;
@@ -1532,6 +1577,12 @@ function forcedLawIntent(state, myIndex, beliefs, card, cardIdx) {
             return { event: 'play_card', payload: { index: cardIdx, gtrCar: ci,
                 ...(cars[ci].placeAny ? { placeOn: tg.includes(myIndex) ? myIndex : tg[0] } : {}) } };
         }
+        // Velká vlaková loupež – Pytel peněz: vynucený → na kohokoli platného.
+        case 'GTR_BAG': {
+            const pk = gtrBotBag(state, myIndex, beliefs, true);
+            if (!pk) return null;
+            return pk.aim ? special(pk.targetIdx) : { event: 'play_card', payload: cardIdx };
+        }
         // Velká vlaková loupež – Výhybka: vynucená → nejlepší dostupná výměna (i ztrátová).
         case 'GTR_SWITCH': {
             const best = gtrBotSwitch(state, myIndex, beliefs, true);
@@ -1737,6 +1788,14 @@ function decidePlay(state, myIndex, beliefs) {
             return;
         }
 
+        // Velká vlaková loupež – Pytel peněz: kopie vrchní hnědé karty odhozu.
+        if (action === 'GTR_BAG') {
+            const pick = gtrBotBag(state, myIndex, beliefs, false);
+            if (pick) consider(pick.score, pick.aim
+                ? { event: 'play_special', payload: { attackerIdx: myIndex, targetIdx: pick.targetIdx, cardIdx: i } }
+                : { event: 'play_card', payload: i });
+            return;
+        }
         // Velká vlaková loupež – Výhybka: nejhorší vlastní kartu ve hře (Vězení, Dynamit)
         // za nejlepší kartu nepřítele. Hraje se jen se znatelným ziskem.
         if (action === 'GTR_SWITCH') {

@@ -883,13 +883,18 @@ const TrainRobberyMixin = {
         this.deck.discard(card);
         this._trackCard(idx, card.type);
         this._markBrownPlayed(idx, card);
+        this.logEvent('special', { who: p.name, card: card.name, msg: 'každý hráč sejme – ♠ = ztrácí 1 život' });
+        this.checkSuzyLafayette(p);
+        this._gtrWantedStart(idx);
+        return false;
+    },
+
+    // Efekt Nejhledanějšího bez karty (i opakování Lee Van Kliffem a kopie Pytlem peněz).
+    _gtrWantedStart(idx) {
         const n = this.players.length;
         this._gtrWanted = { byIdx: idx, queue: Array.from({ length: n }, (_, k) => (idx + k) % n) };
         this._gtrDeferWin = true;
-        this.logEvent('special', { who: p.name, card: card.name, msg: 'každý hráč sejme – ♠ = ztrácí 1 život' });
-        this.checkSuzyLafayette(p);
         this._gtrWantedNext();
-        return false;
     },
 
     // Další hráč, který sejme (nebo konec efektu). Vrací true, když se čeká na sejmutí.
@@ -959,10 +964,45 @@ const TrainRobberyMixin = {
         const t = this.players[tarIdx];
         this.logEvent('special', { who: a.name, card: card.name, target: t.name });
         this.checkSuzyLafayette(a);
-        if (this._apacheImmune(tarIdx, this._effSuit(card), attIdx)) { this._processSpecialQueue(); return; }
-        this._gtrRobbery = { byIdx: attIdx, targetIdx: tarIdx, cardId: card.id, done: [], shooting: false };
-        if (this._vosEvadeGate(attIdx, tarIdx, card.name, { kind: 'GTR_ROBBERY' }, card)) return;
+        this._gtrRobberyStart(attIdx, tarIdx, card);
+    },
+
+    // Efekt Vlakové loupeže (i opakování / kopie: `src` = { suit, name, value } původní
+    // karty, `id` jen u skutečně zahrané). Apache Kid, okno úniku, pak rozhodování cíle.
+    _gtrRobberyStart(attIdx, tarIdx, src) {
+        if (!gtrRobberyTargetOk(this, attIdx, tarIdx)) { this.phase = 'PLAY'; this._processSpecialQueue(); return; }
+        if (this._apacheImmune(tarIdx, this._effSuit(src), attIdx)) { this.phase = 'PLAY'; this._processSpecialQueue(); return; }
+        this._gtrRobbery = { byIdx: attIdx, targetIdx: tarIdx, cardId: src.id != null ? src.id : null, done: [], shooting: false };
+        if (this._vosEvadeGate(attIdx, tarIdx, src.name || 'Vlaková loupež', { kind: 'GTR_ROBBERY' }, src)) return;
         this._gtrRobberyNext();
+    },
+
+    // Pytel peněz (play_card bez cíle / play_special s cílem): zkopíruje efekt vrchní
+    // hnědé karty odhozu (gtrBagSpec). Deskriptor se čte PŘED odhozem Pytle (jinak by
+    // navrchu ležel on sám). Kopie výstřelu / Vlakové loupeže čerpá limit karet BANG!.
+    // Apache Kid a Ms. Abigail se řídí Pytlem (Q♣) – to je zahraná karta.
+    _gtrPlayBag(cardIdx, targetIdx) {
+        const idx = this.currentPlayerIndex;
+        const p = this.players[idx];
+        const card = p && p.hand[cardIdx];
+        if (this.phase !== 'PLAY' || !card || card.type !== CardType.GTR_MONEY_BAG) return false;
+        if (!gtrBagOk(this, p, idx)) return false;
+        const spec = gtrBagSpec(this);
+        if (spec.aim && !gtrBagTargetOk(this, p, idx, targetIdx)) return false;
+        p.hand.splice(cardIdx, 1);
+        this.deck.discard(card);
+        this._trackCard(idx, card.type);
+        this._markBrownPlayed(idx, card);
+        if (gtrBagCountsBang(spec)) p.bangsPlayedThisTurn++;
+        if (spec.effect === 'BANG' || spec.effect === 'BANG_EFFECT') p.stats.bangsFired++;
+        this.logEvent('special', { who: p.name, card: card.name, msg: 'kopíruje ' + spec.name,
+                                   target: spec.aim && targetIdx != null ? this.players[targetIdx]?.name : null });
+        // Suzy: jako u Lee Van Kliffa – fáze lízání / hokynářství si karty rozdají samy.
+        if (!['STORE', 'STAGECOACH', 'WELLS_FARGO', 'AD_CARAVAN'].includes(spec.effect)) this.checkSuzyLafayette(p);
+        this.currentAttacker = idx;
+        this._repeatBrownEffect(idx, { ...spec, suit: card.suit, value: card.value, name: card.name },
+                                spec.aim ? targetIdx : null);
+        return false;
     },
 
     // Další rozhodnutí cíle – nebo konec loupeže (cíl odešel ze hry / nemá o čem

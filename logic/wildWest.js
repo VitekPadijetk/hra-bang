@@ -1130,7 +1130,12 @@ const WildWestMixin = {
         if (!vosRepeatOk(card)) return null;
         // Ozbrojení a nebezpeční: totéž říká tabulka AD_KINDS (core/armed.js, R13).
         if (!adRepeatOk(card)) return null;
+        // Velká vlaková loupež: totéž říká tabulka GTR_KINDS (core/trainRobbery.js, R13).
+        if (!gtrRepeatOk(card)) return null;
         switch (card.type) {
+            case CardType.GTR_TRAIN_ROBBERY: return { effect: 'GTR_ROBBERY', aim: 'robbery' };
+            case CardType.GTR_MOST_WANTED:   return { effect: 'GTR_WANTED',  aim: null };
+            case CardType.GTR_NEXT_STOP:     return { effect: 'GTR_NEXT_STOP', aim: null };
             case CardType.AD_CARAVAN:  return { effect: 'AD_CARAVAN',  aim: null };
             case CardType.AD_RELOAD:   return { effect: 'AD_RELOAD',   aim: null };
             case CardType.AD_NIP:      return { effect: 'AD_NIP',      aim: null };
@@ -1343,6 +1348,20 @@ const WildWestMixin = {
             case 'TORNADO':
             case 'POKER': {
                 this._startVosRound(lb.effect, playerIdx, this._effSuit(src));
+                return;
+            }
+            // Velká vlaková loupež (logic/trainRobbery.js): efekt bez karty v ruce.
+            case 'GTR_ROBBERY': {
+                this._gtrRobberyStart(playerIdx, targetIdx, { suit: lb.suit, name: lb.name, value: lb.value });
+                return;
+            }
+            case 'GTR_WANTED': {
+                this._gtrWantedStart(playerIdx);
+                return;
+            }
+            case 'GTR_NEXT_STOP': {
+                this._gtrPlayNextStop();
+                this._processSpecialQueue();
                 return;
             }
             default:

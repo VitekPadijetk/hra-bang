@@ -351,6 +351,8 @@ function nativePlayInTurn(state, me, myIndex, card) {
     if (card.type === "Kaktus" || card.type === "K zemi!") return false;
     // Revolver s nožem: do limitu karet BANG! se počítá, kartou BANG! ale není (R13) –
     // Kazatel ho nezakazuje. Cíl v dostřelu (gtrKnifeTargetOk – tentýž dotaz má server).
+    // Pytel peněz: na vrchu odhozu kopírovatelná hnědá karta (gtrBagOk).
+    if (card.type === "Pytel peněz") return gtrBagOk(state, me, myIndex);
     // Výhybka: hratelná, když existuje aspoň jedna platná výměna.
     if (card.type === "Výhybka") return gtrSwitchPairs(state, myIndex).length > 0;
     // Vlaková loupež: totéž (limit, kartou BANG! není), cíl kdokoli jiný ve hře.
@@ -1021,6 +1023,27 @@ function lvkHasCard(state, myIndex, i) {
 function lvkTargetOk(state, me, myIndex, targetIdx) {
     const lb = lvkRepeat(state, me, myIndex);
     if (!lb || !lb.aim) return false;
+    return repeatAimOk(state, myIndex, lb, targetIdx);
+}
+
+// Velká vlaková loupež – Pytel peněz: kopíruje efekt vrchní hnědé karty odhozu (gtrBagSpec).
+// Kopie výstřelu / Vlakové loupeže se počítá do limitu karet BANG!; cíl jako u originálu.
+function gtrBagOk(state, me, myIndex) {
+    if (!isPlayTurn(state, myIndex)) return false;
+    const spec = gtrBagSpec(state);
+    if (!spec) return false;
+    if (gtrBagCountsBang(spec) && !bangLimitFree(state, me)) return false;
+    if (spec.aim && !(state.players || []).some((p, i) => repeatAimOk(state, myIndex, spec, i))) return false;
+    return true;
+}
+function gtrBagTargetOk(state, me, myIndex, targetIdx) {
+    const spec = gtrBagSpec(state);
+    return !!spec && !!spec.aim && gtrBagOk(state, me, myIndex) && repeatAimOk(state, myIndex, spec, targetIdx);
+}
+
+// Cíl opakovaného / kopírovaného efektu hnědé karty (deskriptor `lb` s `aim`). Sdílí
+// ho Lee Van Kliff i Pytel peněz.
+function repeatAimOk(state, myIndex, lb, targetIdx) {
     const t = state.players[targetIdx];
     if (!t || !isInPlay(t)) return false;
     switch (lb.aim) {
@@ -1043,6 +1066,9 @@ function lvkTargetOk(state, me, myIndex, targetIdx) {
             return adArrowTargets(state, myIndex).includes(targetIdx);
         case 'squaw':    // Squaw: karta ve hře kohokoli, i vlastní
             return adBoardTargets(state, myIndex).includes(targetIdx);
+        // Velká vlaková loupež – Vlaková loupež: kdokoli jiný ve hře, bez vzdálenosti.
+        case 'robbery':
+            return gtrRobberyTargetOk(state, myIndex, targetIdx);
         default:
             return false;
     }
@@ -1123,7 +1149,8 @@ function roseSwapOffer(state, myIndex) {
 // Údolí stínů má vlastní tabulku (VOS_KINDS v core/valley.js): Roztříštěná kulka (dva cíle),
 // Dvojitá rána (jen s kartou BANG!) a reakce (Útěk, Obětavý skok, Opětovná palba) ne.
 function dorothyCommandable(card) {
-    return !!card && !card._placeholder && !card.discardExtra && vosDorothyOk(card) && adDorothyOk(card);
+    return !!card && !card._placeholder && !card.discardExtra && vosDorothyOk(card) && adDorothyOk(card) &&
+        gtrDorothyOk(card);
 }
 
 // Kolik poručení ještě zbývá. Strop je JEDNO ZA TAH – stejně jako u Lady Růže z Texasu.
@@ -1173,7 +1200,7 @@ function dorothyAsIf(state, commandedIdx) {
 // Ozbrojení a nebezpeční: Šíp (jeden cíl bez vzdálenosti, bez vylepšení), Squaw (karta ve hře
 // kohokoli, i poručeného) a Bomba (před kohokoli, i poručeného).
 const DOROTHY_AIMED = ['SHOOT', 'Panika!', 'Cat Balou', 'Duel', 'Vězení', 'Chřestýš', 'Odměna', 'Duch',
-                       'Šíp', 'Squaw', 'Bomba'];
+                       'Šíp', 'Squaw', 'Bomba', 'Vlaková loupež'];
 // Akce, jejichž cílem smí být i sám poručený (jeho vlastní stůl / on sám).
 const DOROTHY_SELF_OK = ['Squaw', 'Bomba'];
 
@@ -1232,6 +1259,10 @@ function dorothyTargets(state, commandedIdx, card) {
                 break;
             case 'Bomba':
                 if (adBombTargets(sim, commandedIdx).includes(i)) out.push(i);
+                break;
+            // Velká vlaková loupež – kdokoli jiný ve hře (bez vzdálenosti).
+            case 'Vlaková loupež':
+                if (gtrRobberyTargetOk(sim, commandedIdx, i)) out.push(i);
                 break;
             default:
                 break;
@@ -1293,7 +1324,7 @@ if (typeof module !== 'undefined' && module.exports) {
                        bangCardFromHand, bangLimitFree, bangAtPlayerOk,
                        adBandWith, adBandCards, adBandArmOk,
                        ricochetOffer, ricochetTargetOk, ricochetAvailable, sniperOffer,
-                       lvkRepeat, lvkPayOk, lvkReach, lvkTargetOk, lvkOffer,
+                       lvkRepeat, lvkPayOk, lvkReach, lvkTargetOk, lvkOffer, repeatAimOk, gtrBagOk, gtrBagTargetOk,
                        roseRightNeighbor, roseSwapOffer,
                        dorothyCommandable, dorothyBudget, dorothyDone, dorothyReady,
                        dorothyAsIf, dorothyAction, dorothyNeedsTarget, dorothyTargets,

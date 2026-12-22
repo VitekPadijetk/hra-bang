@@ -500,3 +500,96 @@ test('Výhybka: bot vymění svůj Dynamit za nepřítelův Barel', () => {
     assert.equal(a.payload.targetIdx, 1);
     assert.ok(g.gtrPlaySwitch(0, a.payload.cardIdx, a.payload.mineId, a.payload.targetIdx, a.payload.theirsId));
 });
+
+// ── Pytel peněz, GTR_KINDS (Doroty / Lee Van Kliff) ─────────────────────────────
+const { Deck } = require('../logic.js');
+function allKinds() {
+    const files = ['cards.json', 'cards.dodge_city.json', 'cards.udoli_stinu.json', 'cards.ozbrojeni.json'];
+    const data = files.flatMap(f => JSON.parse(fs.readFileSync(path.join(__dirname, '..', f), 'utf8')))
+        .concat(DATA.cards);
+    const d = new Deck();
+    d.shuffleArray = () => {};
+    d.initializeStandardDeck(data);
+    const seen = new Map();
+    d.cards.forEach(c => { if (!seen.has(c.name)) seen.set(c.name, c); });
+    return [...seen.values()];
+}
+
+test('Pytel peněz: deskriptor kopie = paměť Lee Van Kliffa pro každý druh hnědé karty', () => {
+    const g = gtrGame(4);
+    let n = 0;
+    allKinds().forEach(c => {
+        const opts = c.discardExtra ? { deEffect: c.discardExtra }
+            : (c.type === CardType.BANG || c.bangEffect) ? { asBang: true } : {};
+        const brown = require('../core/cardRules.js').isBrownCard(c);
+        const lvk = brown ? g._brownRepeatSpec(c, opts) : null;
+        const bag = T.gtrCardSpec(c);
+        const pick = (s) => s ? { effect: s.effect, aim: s.aim || null, range: s.range != null ? s.range : null } : null;
+        assert.deepEqual(pick(bag), pick(lvk), c.name);
+        if (bag) n++;
+    });
+    assert.ok(n > 20, `kopírovatelných druhů: ${n}`);
+});
+
+test('Pytel peněz: zkopíruje Pivo navrchu odhozu; sám sebe ani modrou kartu ne', () => {
+    const g = gtrGame(4);
+    const bag = gtrCard(g, 'GTR_MONEY_BAG');
+    g.players[0].health = 2;
+    g.deck.discard(mkCard(CardType.BEER, { name: 'Pivo' }));
+    assert.equal(cardPlayability(g, g.players[0], 0, bag), true);
+    g.playCard(handIdx(g, 0, bag));
+    assert.equal(g.players[0].health, 3);
+    assert.equal(g.deck.discardTop().id, bag.id);
+    const bag2 = gtrCard(g, 'GTR_MONEY_BAG');
+    assert.equal(cardPlayability(g, g.players[0], 0, bag2), false, 'navrchu je Pytel');
+    g.deck.discard(mkCard(CardType.BARREL, { name: 'Barel' }));
+    assert.equal(cardPlayability(g, g.players[0], 0, bag2), false, 'modrá karta ne');
+});
+
+test('Pytel peněz: kopie karty BANG! střílí a počítá se do limitu', () => {
+    const g = gtrGame(4);
+    const bag = gtrCard(g, 'GTR_MONEY_BAG');
+    g.deck.discard(mkCard(CardType.BANG, { name: 'Bang!' }));
+    assert.equal(T.gtrBagSpec(g).effect, 'BANG');
+    g.playSpecialCard(0, 1, handIdx(g, 0, bag));
+    assert.equal(g.phase, 'RESPOND');
+    assert.equal(g.players[0].bangsPlayedThisTurn, 1);
+    g.handleResponse(1, null);
+    assert.equal(g.players[1].health, g.players[1].maxHealth - 1);
+    // S vyčerpaným limitem kopie BANG! nejde.
+    const bag2 = gtrCard(g, 'GTR_MONEY_BAG');
+    g.deck.discard(mkCard(CardType.BANG, { name: 'Bang!' }));
+    assert.equal(cardPlayability(g, g.players[0], 0, bag2), false);
+});
+
+test('Pytel peněz: bot zkopíruje Dostavník; Lee Van Kliff zopakuje Vlakovou loupež', () => {
+    const g = gtrGame(4);
+    g.players[0].hand = [];
+    gtrCard(g, 'GTR_MONEY_BAG');
+    g.deck.discard(mkCard(CardType.STAGECOACH, { name: 'Dostavník' }));
+    const a = decideBotAction(g, 0);
+    assert.equal(a && a.event, 'play_card');
+
+    const h = gtrGame(4, [{ role: 'Sheriff', character: 'Lee Van Kliff' }, {}, {}, {}]);
+    const rob = gtrCard(h, 'GTR_TRAIN_ROBBERY');
+    board(h, 2, CardType.BARREL);
+    board(h, 3, CardType.BARREL);
+    h.playSpecialCard(0, 2, handIdx(h, 0, rob));
+    h.gtrRobberyChoose(2, h.players[2].board[0].id, false);
+    assert.equal(h.phase, 'PLAY');
+    assert.equal(h._lastBrown.effect, 'GTR_ROBBERY');
+    const pay = h.players[0].hand[give(h, 0, CardType.BANG)];
+    assert.ok(h.useLeeVanKliff(0, pay.id, 3));
+    assert.equal(h.phase, 'GTR_ROBBERY');
+    assert.equal(h.pendingGtrRobbery.playerIdx, 3);
+});
+
+test('GTR_KINDS: Doroty nesmí poručit Výhybku, Plnou parou ani Vodojem; Vlakovou loupež ano', () => {
+    const { dorothyCommandable } = require('../core/playability.js');
+    const kinds = allKinds();
+    const k = (name) => kinds.find(c => c.name === name);
+    ['Výhybka', 'Plnou parou vpřed', 'Vodojem', 'Pytel peněz'].forEach(n => assert.equal(dorothyCommandable(k(n)), false, n));
+    ['Vlaková loupež', 'Příští stanice', 'Nejhledanější', 'Revolver s nožem'].forEach(n => assert.equal(dorothyCommandable(k(n)), true, n));
+    // Každý druh hrací karty rozšíření má v tabulce řádek.
+    DATA.cards.forEach(c => assert.ok(T.GTR_KINDS[c.name], c.name));
+});

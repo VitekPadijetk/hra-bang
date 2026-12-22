@@ -68,6 +68,10 @@ if (typeof require === 'function') {
     if (typeof lematActive === 'undefined') {
         globalThis.lematActive = require('./valley.js').lematActive;
     }
+    // Velká vlaková loupež – Pytel peněz: co je navrchu odhozu ke zkopírování.
+    if (typeof gtrBagSpec === 'undefined') {
+        globalThis.gtrBagSpec = require('./trainRobbery.js').gtrBagSpec;
+    }
     // Divoký západ – Lee Van Kliff: čím se smí zaplatit opakování efektu.
     if (typeof lvkPayOk === 'undefined') {
         globalThis.lvkPayOk = require('./playability.js').lvkPayOk;
@@ -291,6 +295,12 @@ function decideCardClick(ctx) {
     if ((eventActive(state, 'ZUCTOVANI') || lematActive(state, me)) &&
         !nativePlayInTurn(state, me, myIndex, card)) {
         return { type: 'SELECT', index, action: null };
+    }
+    // Velká vlaková loupež – Pytel peněz: bez cíle se hraje jako každá karta bez cíle,
+    // s cílem se míří (cíl podle kopírované karty – gtrBagTargetOk, view/board.js).
+    if (card.type === "Pytel peněz") {
+        const spec = gtrBagSpec(state);
+        return { type: 'SELECT', index, action: spec && spec.aim ? 'GTR_BAG' : 'PLAY_CARD' };
     }
     return { type: 'SELECT', index, action: getActionForCard(card, abilitiesOf(me)) };
 }

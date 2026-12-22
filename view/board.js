@@ -880,6 +880,8 @@ function adAimRole(idx) {
     if (selectedState.action === 'Bomba') return adBombTargetOk(state, myIndex, idx);
     // Velká vlaková loupež – Vlaková loupež: kdokoli jiný ve hře (bez vzdálenosti).
     if (selectedState.action === 'Vlaková loupež') return gtrRobberyTargetOk(state, myIndex, idx);
+    // …a Pytel peněz s cílem: cíl jako u kopírované karty (i sebe – léčení, Ragtime, Squaw).
+    if (selectedState.action === 'GTR_BAG') return gtrBagTargetOk(state, me, myIndex, idx);
     return false;
 }
 // …a co klik udělá. Šíp s vylepšením sbírá 1 + N různých cílů (`selectedState.adTargets`)

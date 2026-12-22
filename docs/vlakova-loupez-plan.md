@@ -4,7 +4,7 @@ Podklad: [`docs/vlakova-loupez.md`](vlakova-loupez.md) (texty všech 16 vagonů,
 lokomotivy, 16 hracích karet a 8 postav, česká a mezinárodní upřesnění, rozdíly vydání,
 co pravidla neřeší).
 
-**Stav (2026-12-22): hotové fáze V0 (kostra), V1 (braní), V2 (konečná), V3 (vagony) a V4 (Vagon duchů); V5 rozpracovaná (Dragoon, Pokladna, Kaktus, K zemi!, Revolver s nožem, Nejhledanější, Vlaková loupež, Mapa, Odškodnění, Výhybka).** Rozšíření jde
+**Stav (2026-12-22): hotové fáze V0 (kostra), V1 (braní), V2 (konečná), V3 (vagony) , V4 (Vagon duchů) a V5 (všech 15 druhů hracích karet, `GTR_KINDS`); na řadě V6 (postavy).** Rozšíření jde
 zapnout v běžné hře (`MENU_EXPANSIONS`, klíč `vlakova_loupez`, nápověda „Rozpracované…"):
 vlak se postaví, šerif ho na začátku tahu posouvá a na konečné hráč na tahu dostane šanci
 vzít vagon, pak proběhne efekt lokomotivy (Ironhorse = BANG! na všechny bez útočníka,
@@ -1267,6 +1267,23 @@ a push, a po renderu prosba o ověření v prohlížeči.
   Vagonu duchů / Ducha od hráče s nulou životů dorovná `_vosGhostSettle`. **Odchylka od
   R13:** Doroty Výhybku zatím poroučet nesmí (volba dvou karet nemá v poručení kanál) –
   řeší `GTR_KINDS`.
+- **`GTR_KINDS`** (core/trainRobbery.js, vzor `AD_KINDS`) říká pro každý druh hrací
+  karty, co smí Doroty poručit (`gtrDorothyOk` v `dorothyCommandable`) a Lee Van Kliff
+  zopakovat (`gtrRepeatOk` v `_brownRepeatSpec`). LVK opakuje Vlakovou loupež (`aim
+  'robbery'`), Nejhledanějšího a Příští stanici; `_repeatBrownEffect` je spouští
+  `_gtrRobberyStart` / `_gtrWantedStart` / `_gtrPlayNextStop`. Doroty poroučí Vlakovou
+  loupež (`DOROTHY_AIMED`), Příští stanici, Nejhledanějšího, Revolver s nožem a modré
+  karty. Strukturální test: každý druh z dat má v tabulce řádek.
+- **Pytel peněz** (`_gtrPlayBag`): deskriptor kopie vrchní hnědé karty odhozu dává
+  `gtrBagSpec` / `gtrCardSpec` (core/trainRobbery.js) – stejný tvar, jaký si pamatuje Lee
+  Van Kliff, a test ho porovná s `_brownRepeatSpec` pro každý druh hnědé karty ze všech
+  balíčků. Efekt jede `_repeatBrownEffect` (bez ceny „odhoď další kartu"). Kopie karty
+  BANG!, bang-efektu a Vlakové loupeže čerpá limit (`gtrBagCountsBang`). Barva a hodnota
+  jsou Pytle (Apache Kid, Ms. Abigail). Bez cíle jde `play_card`, s cílem `play_special`
+  (cíl `gtrBagTargetOk` = sdílené `repeatAimOk` s LVK); klient volí akci podle deskriptoru
+  (`core/selection.js`).
+- **Nesrovnáno:** Soukromý vůz se dál hlídá jen v `playBang` (Odstřelovač, Doc Holyday
+  a zelené karty ho neruší) – poznámka u V3 to slibovala srovnat ve V5, zůstává na V7.
 
 ---
 
