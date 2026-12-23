@@ -5,7 +5,7 @@
 const { firstPlayerIndex } = require('../core/roles.js');
 // Délka míchací animace na klientu (view/intro.js _animateIntroShuffle). Sdílený
 // vzorec – bez něj se rozdávání rozjelo dřív, než míchání doběhlo (8 hráčů = 16 karet).
-const { shuffleDurationMs } = require('../core/shuffleAnim.js');
+const { shuffleDurationMs, shuffleSettleMs } = require('../core/shuffleAnim.js');
 // Rezerva na síť a dojezd posledního tweenu, než se rozjede další beat.
 const SHUFFLE_PAD_MS = 350;
 
@@ -79,6 +79,7 @@ module.exports = function installIntroService(ctx) {
             ffCount: gs.ffDeck?.length || 0,
             wwsCount: gs.wwsDeck?.length || 0,
             gearCount: gearIntroCount(gs),
+            ...gtrIntroCounts(gs),
             survivors,
         });
 
@@ -298,6 +299,23 @@ module.exports = function installIntroService(ctx) {
         return shuffleDurationMs(count) + SHUFFLE_PAD_MS;
     }
 
+    // Velká vlaková loupež: balíček stanic a balíček vagonů se zamíchají CELÉ (s tím,
+    // co pak leží na trati / ve vlaku – trať i vlak se ukážou až s deskou). Na celém
+    // stole se míchají rovnou na svých místech v pásu, kde se o třetinu překrývají,
+    // proto vagony až za stanicemi (jakmile se stanice složí). Bez rozšíření 0.
+    function gtrIntroCounts(gs) {
+        if (!gs.gtrTrain) return { gtrStCount: 0, gtrCarCount: 0 };
+        return { gtrStCount: (gs.gtrStationPile?.length || 0) + (gs.gtrStations?.length || 0),
+                 gtrCarCount: (gs.deck?.railcars?.length || 0) + (gs.gtrTrain.cars?.length || 0) };
+    }
+    function gtrDeckBeats(room, c, at) {
+        if (!c.gtrStCount || !c.gtrCarCount) return 0;
+        const carsAt = at + shuffleSettleMs(c.gtrStCount);
+        setTimeout(() => emitIntro(room, { sub: 'shuffle_gtr_st', gtrStCount: c.gtrStCount }), at);
+        setTimeout(() => emitIntro(room, { sub: 'shuffle_gtr_cars', gtrCarCount: c.gtrCarCount }), carsAt);
+        return carsAt - at + shuffleDurationMs(c.gtrCarCount) + SHUFFLE_PAD_MS;
+    }
+
     // Rozdávání počátečních rukou: odstup mezi kartami jednomu hráči a pauza před dalším.
     // Klient rozestup karet bere z payloadu (`gap`), aby se s časováním serveru nerozešel.
     const DEAL_GAP_MS = 130;
@@ -341,6 +359,7 @@ module.exports = function installIntroService(ctx) {
             const deckShuffleDelay = Math.max(
                 shuffleDurationMs(deckCount) + SHUFFLE_PAD_MS,
                 gearDeckBeat(room, gearIntroCount(gs), 0),
+                gtrDeckBeats(room, gtrIntroCounts(gs), 0),
                 eventDeckBeats(room, 'hn', hnCount, 0),
                 eventDeckBeats(room, 'ff', ffCount, 0),
                 eventDeckBeats(room, 'wws', wwsCount, 0));

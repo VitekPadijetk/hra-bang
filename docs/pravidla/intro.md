@@ -98,3 +98,15 @@ Server (`server/intro.js`) → klient (`net/handlers.js` `intro_phase` → `view
 Stav klienta drží `_introState.placedCards`; položky mají `key` (`char:3`, `lives:3`,
 `name:3`, `star:3`), aby je šlo za běhu posunout/schovat/odstranit.
 
+
+## Intro: Velká vlaková loupež
+
+- **Balíček stanic a balíček vagonů** se míchají CELÉ (i s tím, co pak leží na trati a ve
+  vlaku – trať i vlak ukáže až deska). Beaty `shuffle_gtr_st` a po složení stanic
+  `shuffle_gtr_cars` (`gtrDeckBeats`, server/intro.js), počty `gtrStCount`/`gtrCarCount`
+  jdou v `init`. Za sebou proto, že na celém stole se míchají **rovnou na herních místech
+  v pásu** (`introGtrDeckPos`, view/train.js), kde vagony leží přes třetinu stanic.
+  Na kompaktním stole leží v řadě intro balíčků a na konci vagony sjedou na balíček
+  vagonů pásu / jízdního řádu a stanice zmizí (`_introGtrDecksAway`, net/handlers.js).
+- **Pozadí a celoplošné clony intra jsou ve středu jeviště** (`stageCX()`, `stageCY()`),
+  ne v (960, 540): s pásem vlaku jeviště naroste nahoru a nahoře zůstával tmavý pruh.

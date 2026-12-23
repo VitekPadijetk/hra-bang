@@ -114,6 +114,17 @@ function _drawIntroStack(x, y, tex, n, scale, label) {
     }
 }
 
+// Velká vlaková loupež: balíček stanic a balíček vagonů (kde leží, říká introGtrDeckPos
+// ve view/train.js). Stanice se kreslí první – na celém stole přes ně vagony leží.
+function _drawIntroGtrDecks(s, shuffling) {
+    if (!(s.gtrStCount > 0 && s.gtrCarCount > 0) || s.gtrMoving) return;
+    const P = introGtrDeckPos();
+    if (!shuffling('shuffle_gtr_st'))
+        _drawIntroStack(P.st.x, P.st.y, GTR_ST_BACK, s.gtrStCount, P.st.scale);
+    if (!shuffling('shuffle_gtr_cars'))
+        _drawIntroStack(P.cars.x, P.cars.y, GTR_CAR_BACK, s.gtrCarCount, P.cars.scale);
+}
+
 // ── INTRO RIFFLE SHUFFLE ──────────────────────────────────────────────────────
 // Jednotná animace pro VŠECHNY balíčky intra (role, postavy, hrací karty, High Noon).
 // Balíček, který na stole leží, se rozdělí, prostřídá a znovu složí – nic se nikam
@@ -1171,9 +1182,10 @@ function renderIntroScene() {
     }
 
     // Pozadí – stejná velikost jako herní pozadí (create: setDisplaySize přes jeviště),
-    // aby při přechodu z intra do hry pozadí neměnilo velikost.
+    // aby při přechodu z intra do hry pozadí neměnilo velikost. Střed jeviště, ne
+    // (960, 540): s pásem vlaku jeviště naroste nahoru a nahoře zůstával tmavý pruh.
     const introCover = stageCoverSize();
-    _iAdd(gameScene.add.image(960, 540, 'background')
+    _iAdd(gameScene.add.image(stageCX(), stageCY(), 'background')
         .setDisplaySize(introCover.w, introCover.h).setDepth(0));
 
     // Tři balíčky (bez popisků pod kartami). Balíček, který se PRÁVĚ míchá,
@@ -1206,6 +1218,7 @@ function renderIntroScene() {
     // Balíček vybavení (Zlatá horečka) – jen rub, odloženou kartu nemá.
     if (s.gearCount > 0 && !shuffling('shuffle_gear') && !s.gearMoving)
         _drawIntroStack(INTRO_GEAR_DECK.x, INTRO_GEAR_DECK.y, 'zh_back', s.gearCount, 0.30);
+    _drawIntroGtrDecks(s, shuffling);
 
     // Umístěné karty (role, lives, char) + jmenovky - persistují přes všechny fáze
     if (s.placedCards) s.placedCards.forEach(_drawPlacedCard);
@@ -1313,7 +1326,7 @@ function _renderIntroCharSelect() {
 
     // Pozadí – stejná velikost jako herní pozadí (přes celé jeviště)
     const charCover = stageCoverSize();
-    _iAdd(gameScene.add.image(960, 540, 'background')
+    _iAdd(gameScene.add.image(stageCX(), stageCY(), 'background')
         .setDisplaySize(charCover.w, charCover.h).setDepth(0));
 
     // Balíčky za UI: hrací karty a (nerozdaný zbytek) postav – ten na stole zůstává,
@@ -1331,6 +1344,7 @@ function _renderIntroCharSelect() {
     });
     if (s.gearCount > 0)
         _drawIntroStack(INTRO_GEAR_DECK.x, INTRO_GEAR_DECK.y, 'zh_back', s.gearCount, 0.30);
+    _drawIntroGtrDecks(s, () => false);
 
     // Umístěné karty (role atd.) + jmenovky
     if (s.placedCards) s.placedCards.forEach(_drawPlacedCard);

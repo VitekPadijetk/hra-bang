@@ -145,6 +145,11 @@ socket.on('intro_phase', (data) => {
             // (shuffle_gear) a na konci sjede na svou herní pozici.
             gearCount: data.gearCount || 0,
             gearMoving: false,
+            // Velká vlaková loupež: balíček stanic a balíček vagonů (shuffle_gtr_st /
+            // shuffle_gtr_cars). Kde leží, říká introGtrDeckPos (view/train.js).
+            gtrStCount: data.gtrStCount || 0,
+            gtrCarCount: data.gtrCarCount || 0,
+            gtrMoving: false,
         };
         // Navazující hra: přeživší mají svou postavu na stole hned (s tolika životy,
         // kolik jim zbylo z minulé hry) – ještě bez šerifovy hvězdy, role se teprve rozdají.
@@ -433,6 +438,17 @@ socket.on('intro_phase', (data) => {
         renderUI();
     }
 
+    // Velká vlaková loupež: balíček stanic, po něm balíček vagonů (server/intro.js
+    // gtrDeckBeats) – na celém stole rovnou na svých místech v pásu.
+    else if (sub === 'shuffle_gtr_st' || sub === 'shuffle_gtr_cars') {
+        const st = sub === 'shuffle_gtr_st';
+        const P = introGtrDeckPos();
+        const n = st ? (data.gtrStCount || 0) : (data.gtrCarCount || 0);
+        if (st) _introState.gtrStCount = n; else _introState.gtrCarCount = n;
+        _introShuffleDeck(sub, st ? P.st : P.cars, st ? GTR_ST_BACK : GTR_CAR_BACK, Math.max(1, n));
+        renderUI();
+    }
+
     // Rozšíření High Noon / A Fistful of Cards / Divoký západ, 1. beat: balíček leží
     // kompletní a šerif z něj sejme vrchní kartu (Pravé poledne / Fistful of Cards /
     // Divoký západ). Ta jen kousek přelétne vedle, otočí se lícem nahoru a zůstane ležet
@@ -647,6 +663,7 @@ socket.on('intro_phase', (data) => {
                         evMovers('ff', INTRO_FF_DECK, _introState.ffCount, 'ff_back');
                         evMovers('wws', INTRO_WWS_DECK, _introState.wwsCount, 'wws_back');
                         evMovers('gear', INTRO_GEAR_DECK, _introState.gearCount, 'zh_back');
+                        _introGtrDecksAway();
                         renderUI(); // skryje statický intro balíček
                         gameScene.tweens.add({
                             targets: movers, x: DECK_X,
@@ -1988,7 +2005,7 @@ function playRolePeek(data) {
     // (rozdané role se POTVRZUJÍ, do té doby se nehraje). Zároveň je to jediné, co pod
     // kartou drží pozornost – hra se pod ní nehne, dokud nepotvrdí všichni.
     const cover = stageCoverSize();
-    const veil = gameScene.add.rectangle(960, 540, cover.w, cover.h, 0x000000, 0.55)
+    const veil = gameScene.add.rectangle(stageCX(), stageCY(), cover.w, cover.h, 0x000000, 0.55)
         .setDepth(898).setInteractive();
     const spr = gameScene.add.image(from.x, from.y, 'role_card_back')
         .setScale(ROLE_PILE_SCALE).setDepth(900);
@@ -3815,6 +3832,34 @@ function startDeckCardReveal(card, playerIdx, D, opts = {}) {
 // proto si každé drží vlastní příznak `shufflingDecks[sub]` (dokud platí, statickou
 // hromádku zastupuje animace – renderIntroScene) a po sobě nic neuklízí (`keep`).
 // `onSettled` = co se má stát se stavem intra, až hromádka dosedne.
+// Velká vlaková loupež, konec intra na kompaktním stole: balíčky stanic a vagonů leží
+// v řadě intro balíčků, kde je deska nekreslí – vagony sjedou na balíček vagonů pásu /
+// jízdního řádu a zmizí (deska je tam nakreslí sama), stanice zmizí na místě. Na celém
+// stole leží už na herních místech, takže se nic nehýbe.
+function _introGtrDecksAway() {
+    const s = _introState;
+    if (!s || !gameScene || !(s.gtrStCount > 0 && s.gtrCarCount > 0)) return;
+    const P = introGtrDeckPos();
+    if (P.band) return;
+    s.gtrMoving = true;
+    const to = gtrRailDeckPos();
+    const mk = (pos, tex, n) => {
+        const layers = shuffleLayers(n), topY = _introStackTopY(pos.y, n), out = [];
+        for (let k = layers - 1; k >= 0; k--) {
+            const img = gameScene.add.image(pos.x, topY + k * INTRO_PILE_PX, tex)
+                .setScale(pos.scale).setDepth(100 + (layers - 1 - k));
+            if (gameScene.introSprites) gameScene.introSprites.add(img);
+            out.push(img);
+        }
+        return out;
+    };
+    gameScene.tweens.add({ targets: mk(P.st, GTR_ST_BACK, s.gtrStCount), alpha: 0, duration: 500 });
+    gameScene.tweens.add({ targets: mk(P.cars, GTR_CAR_BACK, s.gtrCarCount),
+        x: to.x, y: to.y, scaleX: to.scale, scaleY: to.scale, alpha: 0,
+        duration: 600, ease: 'Power2.easeInOut' });
+}
+
+// `pos.scale` = velikost balíčku (výchozí 0,30 jako ostatní intro balíčky).
 function _introShuffleDeck(sub, pos, tex, n, onSettled) {
     if (!_introState) return;
     _introState.shufflingDecks = _introState.shufflingDecks || {};
@@ -3826,7 +3871,7 @@ function _introShuffleDeck(sub, pos, tex, n, onSettled) {
         renderUI();
     };
     if (!gameScene) { settled(); return; }
-    _animateIntroShuffle(pos.x, pos.y, tex, 0.30, n, true, null, settled,
+    _animateIntroShuffle(pos.x, pos.y, tex, pos.scale || 0.30, n, true, null, settled,
         { keep: true, cutFrac: INTRO_CUT_SIDE_BY_SIDE });
 }
 

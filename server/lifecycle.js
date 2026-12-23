@@ -121,7 +121,11 @@ module.exports = function installLifecycle(ctx) {
                               ffCount: gs.ffDeck?.length || 0,
                               wwsCount: gs.wwsDeck?.length || 0,
                               // Zlatá horečka: balíček vybavení (bez obchodu – ten leží v okně).
-                              gearCount: (gs.gearDeck?.length || 0) + (gs.gearPile?.length || 0) });
+                              gearCount: (gs.gearDeck?.length || 0) + (gs.gearPile?.length || 0),
+                              // Velká vlaková loupež: celé balíčky stanic a vagonů (jako
+                              // gtrIntroCounts v server/intro.js – beaty shuffle_gtr_*).
+                              gtrStCount: gs.gtrTrain ? (gs.gtrStationPile?.length || 0) + (gs.gtrStations?.length || 0) : 0,
+                              gtrCarCount: gs.gtrTrain ? (gs.deck?.railcars?.length || 0) + (gs.gtrTrain.cars?.length || 0) : 0 });
             runIntroSequence(room);
         }, 50);
     }

@@ -215,7 +215,8 @@ function _drawGtrBand(B, n) {
     const deckN = (state.deck && state.deck.railcars ? state.deck.railcars.length : 0);
     add(gameScene.add.image(B.deckX, B.deckY, GTR_CAR_BACK).setScale(B.scale).setDepth(2).setAlpha(deckN ? 1 : 0.35));
     const stN = (state.gtrStationPile || []).length;
-    add(gameScene.add.image(B.deckX, B.stY, GTR_ST_BACK).setScale(B.scale).setDepth(2).setAlpha(stN ? 1 : 0.35));
+    // Vagony leží přes spodní třetinu stanic – balíček stanic proto pod balíčkem vagonů.
+    add(gameScene.add.image(B.deckX, B.stY, GTR_ST_BACK).setScale(B.scale).setDepth(1.5).setAlpha(stN ? 1 : 0.35));
 
     // Stanice: celé karty, projeté (mají vagon v dvojici) plně, ostatní přitlumené.
     (state.gtrStations || []).forEach((st, s) => {
@@ -745,6 +746,18 @@ function gtrRailDeckPos() {
     if (t.kind === 'strip') return { x: t.deckX, y: t.deckY, scale: 46 / CARD_TEX_H };
     const r = t.rect;
     return { x: r.x0 + 60, y: r.y1 - 40, scale: 0.12 };
+}
+
+// Intro: kde leží a míchají se balíček stanic a balíček vagonů. Celý stůl: rovnou na
+// herních místech v pásu (na konci intra se nic nehýbe, převezme je deska). Kompaktní
+// stůl: v řadě intro balíčků napravo od vybavení Zlaté horečky; na konci vagony sjedou
+// na balíček vagonů pásu / jízdního řádu a stanice zmizí (`band: false`).
+function introGtrDeckPos() {
+    const B = currentLayout().gtrBand;
+    if (B) return { band: true, cars: { x: B.deckX, y: B.deckY, scale: B.scale },
+                    st: { x: B.deckX, y: B.stY, scale: B.scale } };
+    const x = INTRO_GEAR_DECK.x + 160;
+    return { band: false, cars: { x, y: 540, scale: 0.30 }, st: { x: x + 160, y: 540, scale: 0.30 } };
 }
 
 // Je karta vagon? (Klient zná vagony z dat rozšíření.)
