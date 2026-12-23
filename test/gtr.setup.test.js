@@ -152,7 +152,28 @@ test('Deck.discard přesměruje vagon POD balíček vagonů, ostatní karty do o
     assert.deepEqual(g.deck.discardPile, [bang]);
     assert.equal(g.deck.railcars.length, before + 1);
     assert.equal(g.deck.railcars[0], car, 'vagon leží úplně dospod (vrch je konec pole)');
+    assert.equal(car._gtrFaceUp, true, 'odložený vagon leží lícem nahoru (rozhodl uživatel)');
     assert.notEqual(g.deck.drawRailcar(), car);
+});
+
+test('balíček vagonů: lícové vagony až po lícem dolů, pak se celý otočí a zamíchá', () => {
+    const g = trainGame(4);
+    g.deck.railcars = g.deck.railcars.slice(-2);          // 2 lícem dolů
+    const down = g.deck.railcars.slice();
+    const up = [g.gtrTrain.cars[1], g.gtrTrain.cars[2]];
+    g.gtrTrain.cars.length = 1;
+    up.forEach(c => g.deck.railcarToBottom(c));
+    g._gtrRefill();                                       // (trainGame hák _onRailcar nepřipojuje)
+    // Doplnění vlaku (R6) bere z vrchu: lícem dolů ležící vagony.
+    assert.ok(down.every(c => g.gtrTrain.cars.includes(c)), 'nejdřív se berou karty lícem dolů');
+    assert.equal(g.gtrTrain.cars.length, 3);
+    assert.deepEqual(g.deck.railcars.slice().sort((a, b) => a.id - b.id), up.slice().sort((a, b) => a.id - b.id));
+    assert.ok(g.deck.railcars.every(c => c._gtrFaceUp));
+    // Navrch se dostal lícový vagon → balíček se otočí (příznak zmizí) a zamíchá.
+    const drawn = g.deck.drawRailcar();
+    assert.ok(up.includes(drawn));
+    assert.equal(drawn._gtrFaceUp, undefined);
+    assert.ok(g.deck.railcars.every(c => !c._gtrFaceUp), 'po otočení leží všechny lícem dolů');
 });
 
 // ── Příprava ─────────────────────────────────────────────────────────────────

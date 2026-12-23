@@ -334,18 +334,29 @@ class Deck {
     // ── Balíček vagonů (Velká vlaková loupež) ─────────────────────────────────
     // Na balíček vagonů se sahá jen těmito třemi metodami. Vrch = konec pole (jako
     // `cards`), takže „pod balíček" = na začátek.
-    drawRailcar() { return this.railcars.length ? this.railcars.pop() : null; }
+    // Vagon, který odešel ze hry, leží dole LÍCEM NAHORU (`_gtrFaceUp`, rozhodl uživatel –
+    // jako vybavení Zlaté horečky; pravidla ho dávají lícem dolů). Jakmile se lícová karta
+    // dostane navrch, celý balíček se otočí a zamíchá a líže se z něj teprve potom.
+    drawRailcar() {
+        if (!this.railcars.length) return null;
+        if (this.railcars[this.railcars.length - 1]._gtrFaceUp) this.reshuffleRailcars();
+        return this.railcars.pop();
+    }
     // Vrácený vagon může hned doplnit vlak, který měl méně než 3 vagony (R6). Hák
     // `_onRailcar` připojí GameState (`_gtrAttachDeck`, logic/trainRobbery.js) jako
     // NEVÝČTOVÉ pole – do stavu (JSON) se nedostane.
     railcarToBottom(card) {
         if (!card) return;
+        card._gtrFaceUp = true;
         this.railcars.unshift(card);
         if (typeof this._onRailcar === 'function') this._onRailcar(card);
     }
-    // Konečná: vagony z vlaku se zamíchají zpátky do balíčku vagonů.
+    // Konečná: vagony z vlaku se zamíchají zpátky do balíčku vagonů – i s lícovými, které
+    // ležely dole („zamíchejte všechny karty vagonů z vlaku i z balíčku"); všechny
+    // pak leží lícem dolů.
     reshuffleRailcars(cards = []) {
         cards.forEach(c => { if (c) this.railcars.push(c); });
+        this.railcars.forEach(c => { delete c._gtrFaceUp; });
         this.shuffleArray(this.railcars);
     }
 

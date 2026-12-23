@@ -60,6 +60,10 @@ mini-rozšíření.
   /`takeFromDiscard()` vagon nikdy neuvidí (Pedro Ramirez, Pytel peněz, Dobytčák).
   Doplňování vlaku na 3 vagony je synchronní přes háček `Deck._onRailcar` → `_gtrRefill`
   (průběžně, R6).
+- **Odložený vagon leží dole LÍCEM NAHORU** (`card._gtrFaceUp`, rozhodl uživatel podle
+  vybavení Zlaté horečky; pravidla ho dávají lícem dolů). Jakmile je lícový vagon navrchu,
+  `drawRailcar` celý balíček otočí a zamíchá (`reshuffleRailcars` příznak shodí – i na
+  konečné). Pole zůstává jedno, `railcars[0]` je pořád spodek.
 - **Krádež bere vagon na stůl, ne do ruky**: hlavní cesty (Panika/Ragtime/Krytý vůz
   v `resolveCardSelection`, Pat Brennan, Vulture Sam, Squaw, Osobní vůz) volají
   **`_gtrTake(p, card)`** místo `hand.push`, animace dostane `toBoard: true`.

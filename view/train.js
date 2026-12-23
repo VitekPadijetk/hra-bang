@@ -194,9 +194,11 @@ function _drawGtrBand(B, n) {
     const adv = !water && !!(sel && sel.advance);
     const shownPos = tr.pos + (adv ? 1 : 0);
 
-    // Podklad pásu (jen tak široký, jak je vlak). Klik do pásu ve svém tahu otevře lištu.
+    // Plocha pásu (jen tak široká, jak je vlak). Klik do pásu ve svém tahu otevře lištu.
+    // Bez podkladu – na stole stačí samotné karty (hlášení); orámuje se, jen když jde
+    // vagon vzít.
     const bx0 = B.deckX - B.colW / 2 - 6, bx1 = B.endX + B.colW + 6;
-    const bg = add(gameScene.add.rectangle((bx0 + bx1) / 2, (r.y0 + r.y1) / 2, bx1 - bx0, r.y1 - r.y0 - 4, 0x1a0f08, 0.35)
+    const bg = add(gameScene.add.rectangle((bx0 + bx1) / 2, (r.y0 + r.y1) / 2, bx1 - bx0, r.y1 - r.y0 - 4, 0x1a0f08, 0)
         .setDepth(1));
     if (live && (gtrTakeOptions(state, myIndex).length + (gtrFreeAdvanceOk(state, myIndex) ? 1 : 0) > 0
                  || _gtrSanchoMode(sel))) {
@@ -208,12 +210,12 @@ function _drawGtrBand(B, n) {
     // Kolej pod řadou vlaku.
     add(gameScene.add.rectangle((B.left + B.endX) / 2, B.trY + B.cardH / 2 + 3, B.endX - B.left, 3, 0x6b5440, 1).setDepth(2));
 
-    // Balíček vagonů (rub nakreslený jako karta) + počet.
+    // Balíček vagonů v řadě vlaku a nad ním balíček stanic v řadě stanic (ruby jako
+    // karty, bez počtu). Prázdný balíček zůstane jako bledé místo.
     const deckN = (state.deck && state.deck.railcars ? state.deck.railcars.length : 0);
     add(gameScene.add.image(B.deckX, B.deckY, GTR_CAR_BACK).setScale(B.scale).setDepth(2).setAlpha(deckN ? 1 : 0.35));
-    add(gameScene.add.text(B.deckX, B.deckY + B.cardH / 2 - 4, String(deckN), {
-        fontFamily: THEME.fontUI, fontSize: '20px', color: '#ffe9b0', fontStyle: 'bold',
-        backgroundColor: 'rgba(0,0,0,0.6)', padding: { x: 6, y: 1 } }).setOrigin(0.5, 1).setDepth(3));
+    const stN = (state.gtrStationPile || []).length;
+    add(gameScene.add.image(B.deckX, B.stY, GTR_ST_BACK).setScale(B.scale).setDepth(2).setAlpha(stN ? 1 : 0.35));
 
     // Stanice: celé karty, projeté (mají vagon v dvojici) plně, ostatní přitlumené.
     (state.gtrStations || []).forEach((st, s) => {
