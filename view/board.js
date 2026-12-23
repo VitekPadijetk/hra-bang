@@ -860,6 +860,9 @@ function adQuickPicked(idx) {
 // predikáty z core/armed.js – tytéž, kterými se ptá server i bot.
 function adAimRole(idx) {
     if (App.blockInput || !state || myIndex == null) return false;
+    // Velká vlaková loupež – Plošinový vůz / Vagon duchů: komu vzatý vagon vyložit (klik
+    // na postavu, i vlastní). Běží i na konečné (GTR_EOTL_TAKE), proto před dotazem na fázi.
+    if (selectedState.gtrPlace) return gtrPlaceAimOk(idx);
     // Fáze A4: předání Bomby po červeném sejmutí – klik na hráče, komu ji pošlu.
     if (state.phase === 'AD_BOMB_PASS') {
         return state.pendingAdBombPass?.playerIdx === myIndex && adBombPassTargets(state, myIndex).includes(idx);
@@ -888,6 +891,11 @@ function adAimRole(idx) {
 // a odejde až s posledním; Squaw pak pokračuje výběrem karty na stole cíle (řídí server).
 function adAimClick(idx) {
     if (!adAimRole(idx)) return;
+    if (selectedState.gtrPlace) {
+        gtrEmitTake(selectedState.gtrPlace, idx);   // view/train.js (zamkne vstup sám)
+        renderUI();
+        return;
+    }
     if (state.phase === 'AD_BOMB_PASS') {
         socket.emit('ad_bomb_pass', { targetIdx: idx });
     } else if (selectedState.adUse) {
@@ -1224,8 +1232,10 @@ function drawOpponents(ctx) {
 
         // Údolí stínů – karta Duch se vykládá právě před VYŘAZENÉHO hráče, takže jeho
         // portrét musí jít kliknout i jako mrtvý.
-        const _duchTarget = selectedState.action === 'Duch' && !!_selCard &&
-            vosPlaceTargetOk(state, actualIdx, _selCard);
+        const _duchTarget = (selectedState.action === 'Duch' && !!_selCard &&
+            vosPlaceTargetOk(state, actualIdx, _selCard)) ||
+            // …a Vagon duchů (Velká vlaková loupež) vrací do hry i vyřazeného.
+            gtrPlaceAimOk(actualIdx);
         const addCharInteraction = (sprite) => {
             // Duch (Město duchů, High Noon) je na svůj tah zpátky ve hře – kreslí se
             // jako hráč na tahu a dá se na něj cílit, i když má 0 životů. Duch z Údolí
@@ -3682,7 +3692,15 @@ function drawMyArea(ctx) {
                 // má za co koupit, „Ukončit tah" blikat nemá.
                 (state.gearRow || []).some((c, i) => c && gearBuyOk(state, myIndex, i)) ||
                 // …a použití placeného vybavení před sebou (Rýžovací mísa, Batoh).
-                gearPanOk(state, myIndex) || gearRucksackOk(state, myIndex);
+                gearPanOk(state, myIndex) || gearRucksackOk(state, myIndex) ||
+                // Ozbrojení a nebezpeční – Nebezpečná (oranžová) karta před hráčem, kterou jde
+                // teď použít (Eso v rukávu, Bečka piva, Zvonice, Paklíč, Bič). Tentýž dotaz
+                // kartu rozsvěcí v drawMyArea.
+                (me.board || []).some(c => c && c.dangerous && adUseOk(state, myIndex, c)) ||
+                // Velká vlaková loupež – vagon, který jde vzít (i Sancho zdarma), posun Zippyho
+                // Roye a použitelný vagon na stole. Stejné dotazy rozsvěcí pás vlaku a vagon.
+                gtrCanTakeNow() || gtrZippyOk(state, myIndex) ||
+                (me.board || []).some(c => c && c.railcar && gtrUseOk(state, myIndex, c));
             const hasPlayable = sidCanHeal || hasPlayableGreen || hasActiveAbility || me.hand.some((card, idx) => {
                 const p = getCardPlayability(card, idx);
                 return p !== false;
@@ -4431,6 +4449,31 @@ function drawMyArea(ctx) {
             }
         }
 
+        // Velká vlaková loupež – vzatý vagon čeká na příjemce (klik na postavu). Tlačítko
+        // vrátí výběr zpět do okna / lišty vlaku; neplatný výběr (vagon odjel) propadne.
+        if (selectedState.gtrPlace) {
+            const _gp = selectedState.gtrPlace;
+            if (!App.blockInput && !state.players.some((pl, i) => gtrPlaceAimOk(i))) {
+                selectedState = { cardIndex: null, action: null };
+            } else {
+                const _gpCar = (state.gtrTrain?.cars || [])[_gp.carIdx];
+                const _gpSlot = abilExtraSlot(L, _abilX);
+                const { bg: _gpBtn, txt: _gpTxt } = themeButton(gameScene, _gpSlot.x, _gpSlot.y, _gpSlot.w, _gpSlot.h,
+                    `${(_gpCar?.name || 'VAGON').toUpperCase()}: komu? ↩`, {
+                    ...themeToggleStyle(true), fontSize: '20px',
+                    onClick: () => {
+                        if (App.blockInput) return;
+                        selectedState = _gp.water
+                            ? { cardIndex: _gp.cardIdx, action: 'GTR_WATER' } : { cardIndex: null, action: null };
+                        App.gtrTrain = { ...(_gp.water ? { mode: 'water', cardIdx: _gp.cardIdx } : {}),
+                                         carIdx: _gp.carIdx, advance: _gp.advance, pay: _gp.pay.slice(), placeOn: null };
+                        renderUI();
+                    },
+                });
+                if (_gpTxt.width > _gpSlot.w - 20) _gpTxt.setScale((_gpSlot.w - 20) / _gpTxt.width);
+            }
+        }
+
         // ── Údolí stínů – Dvojitá rána: zrušit vybranou / připojenou ─────────────
         // Hraje se jako karta (bug U): vybírá se klikem na ni a na kartu BANG! v ruce
         // (decideCardClick), tohle tlačítko jen říká, na co se čeká, a výběr ruší. Sedí NAD
@@ -5154,7 +5197,8 @@ function drawPhaseOverlays(ctx) {
     }
 
     // ── Ozbrojení a nebezpeční – fáze A3: na co se čeká (bez platby) ────────────
-    const _adHint = adPayNeed() > 0 ? null
+    const _adHint = selectedState.gtrPlace ? '🚃 Klikni na hráče, před kterého vagon vyložíš (i na sebe)'
+        : adPayNeed() > 0 ? null
         : selectedState.adBass ? '🃏 Bass Greeves – klikni na kartu v ruce, kterou odhodíš (pak 2 ⛁ na jedno místo)'
         : selectedState.adBand ? (selectedState.cardIndex != null
             ? '🎯 Bandalír – klikni na hráče, na kterého vystřelíš BANG! navíc (1 ⛁ z Bandalíru)'
@@ -5168,7 +5212,7 @@ function drawPhaseOverlays(ctx) {
         : (selectedState.action === 'Squaw' && selectedState.cardIndex != null)
             ? 'Squaw – klikni na kartu ve hře (i svou), kterou odhodíš'
         : null;
-    if (_adHint && myIndex != null && state.phase === 'PLAY' && state.currentPlayerIndex === myIndex) {
+    if (_adHint && myIndex != null && (state.phase === 'PLAY' || selectedState.gtrPlace) && state.currentPlayerIndex === myIndex) {
         let bg = gameScene.add.rectangle(960, 92, 1120, 64, 0x000000, 0.8).setDepth(205);
         bg.setStrokeStyle(3, 0xffcc44);
         mAdd(bg, 205);

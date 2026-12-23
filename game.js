@@ -3393,7 +3393,8 @@ function renderUI() {
     if (App.gtrTrain && state.phase !== "PLAY" && !_gtrEotlMine) App.gtrTrain = null;
     if (App.gtrTrain && App.gtrTrain.mode === 'water' &&
         (selectedState?.action !== 'GTR_WATER' || selectedState.cardIndex !== App.gtrTrain.cardIdx)) App.gtrTrain = null;
-    if (!App.gtrTrain && _gtrEotlMine && !App.blockInput) {
+    // (Ne když vzatý vagon čeká na příjemce – klik na postavu, selectedState.gtrPlace.)
+    if (!App.gtrTrain && _gtrEotlMine && !App.blockInput && !selectedState?.gtrPlace) {
         App.gtrTrain = { carIdx: null, advance: false, pay: [], placeOn: null };
     }
     if (selectedState?.gearForce && (state.phase !== "PLAY" || state.currentPlayerIndex !== myIndex)) {
