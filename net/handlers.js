@@ -828,6 +828,8 @@ function _deathFlyToDiscard(it, o) {
     // sprite do té chvíle drž na místě (holdUntil) – jinak po jeho zániku problikne
     // předchozí vrchní karta, než dorazí room_update (dřív se odkrývalo dávkově pozdě).
     const reveal = () => { if (it.id != null) { App.deathDiscardHideIds.delete(it.id); if (gameScene) renderUI(); } };
+    // Velká vlaková loupež: vagon do odhozu nejde, zasune se rovnou pod balíček vagonů.
+    if (gtrIsRailcarId(it.id)) { gtrFlyUnder(it.id, it.from, { ang, sc }, reveal); return; }
     const hold = () => (state?.deck?.discardPile || []).some(c => c.id === it.id);
     // Sacagaway (Divoký západ): ruka vyřazeného byla odkrytá, takže se karty do odhozu
     // jen srovnají – odhalovat není co.
@@ -863,28 +865,38 @@ function _gearFaceTex(effect) {
     return gameScene && gameScene.textures.exists('zh_' + effect) ? 'zh_' + effect : gearBackTex();
 }
 function _flyGearUnderDeck(it, o, onDone) {
+    const slot = gearDeckSlot();
+    _flyUnderPile(_gearFaceTex(it.effect), it.from,
+        { x: slot.x, y: _gearPileTopY(slot), scale: currentLayout().scaleDeck, back: gearBackTex() },
+        { ...o, flyMs: GEAR_ANIM.underFlyMs, slideMs: GEAR_ANIM.underSlideMs }, onDone);
+}
+// Společný pohyb „karta pod balíček" (vybavení i vagony, view/train.js gtrFlyUnder):
+// `pile` = { x, y, scale, back } – vrch hromádky a její rub (null = hromádka není
+// nakreslená, karta v ní jen zmizí). `o` = { ang, sc, flyMs, slideMs, holdUntil }.
+function _flyUnderPile(tex, src, pile, o, onDone) {
     const done = () => { if (onDone) onDone(); };
     if (!gameScene) { done(); return; }
-    const slot = gearDeckSlot();
-    const end = currentLayout().scaleDeck;
-    const tex = _gearFaceTex(it.effect);
-    const topY = _gearPileTopY(slot);
-    const dx = it.from.x - slot.x, dy = it.from.y - topY;
+    const end = pile.scale, topY = pile.y;
+    const dx = src.x - pile.x, dy = src.y - topY;
     const len = Math.hypot(dx, dy) || 1;
     const reach = 500 * end * 0.85;
-    const near = { x: slot.x + dx / len * reach, y: topY + dy / len * reach };
+    const near = { x: pile.x + dx / len * reach, y: topY + dy / len * reach };
     const startAngle = o.ang || 0;
-    const spr = gameScene.add.image(it.from.x, it.from.y, tex)
+    const spr = gameScene.add.image(src.x, src.y, tex)
         .setScale(o.sc || end).setAngle(startAngle).setDepth(800).setAlpha(0.97);
     gameScene.tweens.add({
         targets: spr, x: near.x, y: near.y, scaleX: end, scaleY: end,
-        angle: nearestAngle360(startAngle, 0), duration: GEAR_ANIM.underFlyMs, ease: 'Power2',
+        angle: nearestAngle360(startAngle, 0), duration: o.flyMs, ease: 'Power2',
         onComplete: () => {
             if (!spr.active || !gameScene) { done(); return; }
-            const cover = gameScene.add.image(slot.x, topY, gearBackTex()).setScale(end).setDepth(801);
+            const cover = pile.back ? gameScene.add.image(pile.x, topY, pile.back).setScale(end).setDepth(801) : null;
             gameScene.tweens.add({
-                targets: spr, x: slot.x, y: topY, duration: GEAR_ANIM.underSlideMs, ease: 'Sine.easeInOut',
-                onComplete: () => { if (spr.active) spr.destroy(); if (cover.active) cover.destroy(); done(); },
+                targets: spr, x: pile.x, y: topY, duration: o.slideMs, ease: 'Sine.easeInOut',
+                onComplete: () => holdThenFinish(spr, o.holdUntil, () => {
+                    if (spr.active) spr.destroy();
+                    if (cover && cover.active) cover.destroy();
+                    done();
+                }),
             });
         },
     });
@@ -907,6 +919,14 @@ function _deathFlyToVulture(it, o, n) {
     const { pid, isMine, isVulture, vid, baseLen, incoming, ang, sc, scHand, holdTries } = o;
     const fc = getCardTex(it.id);
     const endAngle = _renderSideAngle(vid);
+    // Velká vlaková loupež: vagon nejde Samovi do ruky, ale rovnou před něj (_gtrTake).
+    if (gtrIsRailcarId(it.id)) {
+        const at = getBoardCardPos(vid, 1 + (state?.players?.[vid]?.board?.length || 0) + (o.railN = (o.railN || 0) + 1) - 1);
+        animateCard(it.from.x, it.from.y, at.x, at.y, fc, 420, null,
+            { startAngle: ang, endAngle, exactAngle: true, startScale: sc, endScale: _renderSideScale(vid),
+              holdUntil: () => (state?.players?.[vid]?.board || []).some(c => c.id === it.id), holdTries });
+        return;
+    }
     // Divák kreslí spodního hráče v měřítku specScale – to už _renderHandScale ví (bug 77).
     const endScale = _renderHandScale(vid);
     const startScale = it.kind === 'hand' ? scHand : sc;   // z vějíře ruky vs. ze stolu
@@ -973,7 +993,7 @@ function _vultureStageIncoming(pid, flyCtx, seq) {
     flyCtx.slotOf = {};
     let staged = 0;
     inOrder.forEach(it => {
-        if (it.id == null) return;
+        if (it.id == null || gtrIsRailcarId(it.id)) return;   // vagon jde na stůl, ne do ruky
         flyCtx.slotOf[it.id] = staged;
         if (flyCtx.isVulture) App.pendingDrawIds.add(it.id);
         if (!hand || hand.some(c => c.id === it.id)) return;
@@ -1081,7 +1101,7 @@ function playDeathSequence(data) {
         ? { pid, isMine, isVulture: data.toPlayerIdx === myIndex, vid: data.toPlayerIdx,
             ang: _renderSideAngle(pid), sc: _renderSideScale(pid), scHand: _renderHandScale(pid),
             baseLen: state?.players?.[data.toPlayerIdx]?.hand?.length ?? 0,
-            incoming: seq.filter(s => s.kind !== 'colt' && s.kind !== 'gear').length,
+            incoming: seq.filter(s => s.kind !== 'colt' && s.kind !== 'gear' && !gtrIsRailcarId(s.id)).length,
             holdTries: Math.ceil(T.total / 16) }
         : { isMine, ang: _renderSideAngle(pid), sc: _renderSideScale(pid),
             scHand: _renderHandScale(pid), discard: discardTopPos() };
@@ -1106,7 +1126,7 @@ function playDeathSequence(data) {
     seq.forEach((it, k) => {
         // U Sama je slot ve vějíři daný POŘADÍM VE STAVU (flyCtx.slotOf), ne pořadím letu –
         // jinak by se ruka po příchodu stavu přeskládala (viz _vultureStageIncoming).
-        const myMoved = (it.kind === 'colt' || it.kind === 'gear') ? -1
+        const myMoved = (it.kind === 'colt' || it.kind === 'gear' || gtrIsRailcarId(it.id)) ? -1
                       : (isVulture ? (flyCtx.slotOf?.[it.id] ?? moved++) : moved++);
         setTimeout(() => {
             if (!gameScene) return;
@@ -2569,15 +2589,15 @@ function _playCardAnim(data) {
             // Velká vlaková loupež: vagon (Osobní / Zavazadlový vůz) nejde do odhozu, ale pod
             // balíček vagonů – a ukradený vagon letí na STŮL zloděje (toBoard), ne do ruky.
             const srcRail = fromBoard && typeof gtrIsRailcarId === 'function' && gtrIsRailcarId(data.cardId);
-            const srcDst = srcRail ? gtrRailDeckPos() : { x: discard.x, y: discard.y, scale: 0.3 };
             const afterReach = () => {
                 // Panika letí dál do odhozu a srovná se do 0°. exactAngle: leží LÍCEM nahoru,
                 // takže 0° ≠ 180° – u cíle naproti by ji nearestCardAngle nechal ležet vzhůru
                 // nohama (a v odhozu by pak po room_update „přeskočila" do správné orientace).
-                animateCard(from.x, from.y, srcDst.x, srcDst.y, panicTex, 250,
-                    fromBoard ? () => { App.stealHideIds.delete(data.cardId); renderUI(); } : null,
-                    { startAngle: tgtAngle, endAngle: 0, exactAngle: true, startScale: 0.3, endScale: srcDst.scale,
-                      holdUntil: srcRail ? undefined : () => inDiscard(data.cardId) });
+                const srcDone = fromBoard ? () => { App.stealHideIds.delete(data.cardId); renderUI(); } : null;
+                if (srcRail) gtrFlyUnder(data.cardId, from, { ang: tgtAngle, sc: 0.3 }, srcDone);
+                else animateCard(from.x, from.y, discard.x, discard.y, panicTex, 250, srcDone,
+                    { startAngle: tgtAngle, endAngle: 0, exactAngle: true, startScale: 0.3, endScale: 0.3,
+                      holdUntil: () => inDiscard(data.cardId) });
                 if (data.toBoard && data.stolenCardId != null) {
                     _hideStolenBoardCard(data);
                     App.stealHideIds.add(data.stolenCardId);
@@ -2665,14 +2685,14 @@ function _playCardAnim(data) {
             else _liftCardFromHand(data.attackerIdx, data.cardId);
             // Velká vlaková loupež: vagon (Zavazadlový vůz, Vagon s uhlím) jde pod balíček vagonů.
             const srcRail = fromBoard && typeof gtrIsRailcarId === 'function' && gtrIsRailcarId(data.cardId);
-            const srcDst = srcRail ? gtrRailDeckPos() : { x: discard.x, y: discard.y, scale: 0.3 };
             const afterReach = () => {
                 // Cat Balou letí dál do odhozu a srovná se do 0° (exactAngle – líc nahoru,
                 // u cíle naproti by jinak dosedla vzhůru nohama; viz panic_sequence).
-                animateCard(from.x, from.y, srcDst.x, srcDst.y, cbTex, 250,
-                    fromBoard ? () => { App.stealHideIds.delete(data.cardId); renderUI(); } : null,
-                    { startAngle: tgtAngle, endAngle: 0, exactAngle: true, startScale: 0.3, endScale: srcDst.scale,
-                      holdUntil: srcRail ? undefined : () => inDiscard(data.cardId) });
+                const srcDone = fromBoard ? () => { App.stealHideIds.delete(data.cardId); renderUI(); } : null;
+                if (srcRail) gtrFlyUnder(data.cardId, from, { ang: tgtAngle, sc: 0.3 }, srcDone);
+                else animateCard(from.x, from.y, discard.x, discard.y, cbTex, 250, srcDone,
+                    { startAngle: tgtAngle, endAngle: 0, exactAngle: true, startScale: 0.3, endScale: 0.3,
+                      holdUntil: () => inDiscard(data.cardId) });
                 // Zničenou kartu z výzbroje/stolu skryj AŽ TEĎ, když se odlepuje.
                 if (isBoard && data.stolenCardId) _hideStolenBoardCard(data);
                 // Cat Balou z RUKY: kartu uber cíli TEĎ, když letí do odhozu – ať ji nedrží
@@ -2683,11 +2703,11 @@ function _playCardAnim(data) {
                 // už byla lícem nahoru → jen srovnání bez překlopení.
                 // Velká vlaková loupež: zničený vagon nejde do odhozu, ale pod balíček vagonů.
                 const toRail = isBoard && typeof gtrIsRailcarId === 'function' && gtrIsRailcarId(data.stolenCardId);
-                const dst = toRail ? gtrRailDeckPos() : { x: discard.x, y: discard.y, scale: 0.3 };
-                animateCardFlip(from.x, from.y, dst.x, dst.y, 'card_back', stolenTex,
-                    { flip: !isBoard, startAngle: tgtAngle, endAngle: 0, startScale: 0.3, endScale: dst.scale,
+                if (toRail) { gtrFlyUnder(data.stolenCardId, from, { ang: tgtAngle, sc: sideScale(data.targetIdx) }, revealStolen); return; }
+                animateCardFlip(from.x, from.y, discard.x, discard.y, 'card_back', stolenTex,
+                    { flip: !isBoard, startAngle: tgtAngle, endAngle: 0, startScale: 0.3, endScale: 0.3,
                       duration: 320, onComplete: revealStolen,
-                      holdUntil: data.stolenCardId && !toRail ? () => inDiscard(data.stolenCardId) : undefined,
+                      holdUntil: data.stolenCardId ? () => inDiscard(data.stolenCardId) : undefined,
                       });
             };
             // 1. leg: svou CB znám (líc); cizí (botí) se za letu odhalí (rub→líc). Otočí se
@@ -3077,15 +3097,12 @@ function _playCardAnim(data) {
             // Velká vlaková loupež: vagon ze stolu (platba stanice, Cat Balou…) jde pod
             // balíček vagonů, ne do odhozu – letí na rub balíčku na pásu vlaku.
             if (typeof gtrIsRailcarId === 'function' && gtrIsRailcarId(data.cardId)) {
-                const rail = gtrRailDeckPos();
                 App.stealHideIds.add(data.cardId);
                 renderUI();
-                animateCard(from.x, from.y, rail.x, rail.y, getCardTex(data.cardId), 380, () => {
-                    App.stealHideIds.delete(data.cardId);
-                    renderUI();
-                }, { startAngle: sideAngle(data.fromPlayerIdx), endAngle: 0, exactAngle: true,
-                     startScale: sideScale(data.fromPlayerIdx), endScale: rail.scale,
-                     holdUntil: () => !onBoardOf(data.fromPlayerIdx, data.cardId) });
+                gtrFlyUnder(data.cardId, from,
+                    { ang: sideAngle(data.fromPlayerIdx), sc: sideScale(data.fromPlayerIdx),
+                      holdUntil: () => !onBoardOf(data.fromPlayerIdx, data.cardId) },
+                    () => { App.stealHideIds.delete(data.cardId); renderUI(); });
                 break;
             }
             App.discardAnimHideId = data.cardId;   // v odhozu skryj, dokud nedoletí
@@ -3959,7 +3976,9 @@ function _animDurationMs(data) {
     if (data.type === 'ad_tokens') return adTokensMs(data);
     // Velká vlaková loupež – jízda vlaku a braní vagonu (core/trainAnim.js; boty drží
     // stejný vzorec, flushGtrAnim v server/anim.js).
-    if (data.type === 'gtr_advance' || data.type === 'gtr_take' || data.type === 'gtr_restart' ||
+    // Kompaktní stůl má kratší restart (bez kroků se stanicemi) – boti čekají na ten delší.
+    if (data.type === 'gtr_restart') return gtrRestartMs(data, !!currentLayout().gtrBand);
+    if (data.type === 'gtr_advance' || data.type === 'gtr_take' ||
         data.type === 'gtr_deal' || data.type === 'gtr_mail') return gtrAnimMs(data);
     // Divoký západ – Helena Zontero a obě půlky přerozdání rolí (Hřbitov i Helena).
     // `role_peek` trvá stejně u všech, i u těch, kdo si ho nepřehrají (role: null) –

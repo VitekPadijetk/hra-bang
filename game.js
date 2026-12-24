@@ -197,10 +197,17 @@ const MARK_LAYOUT = {
     valY: CARD_TEX_H * 0.96 + 12.5,
     suitY: CARD_TEX_H * 0.96 + 8,
     gap: CARD_TEX_W * 0.01,
-    // Symbol rozšíření (býk Dodge City, sup Údolí stínů; soubor 100×100) – pravý horní roh,
-    // kotva origin(1,0).
-    bullX: CARD_TEX_W * 0.97,
-    bullY: CARD_TEX_H * 0.02,
+    // Symbol rozšíření (soubor 100×100, kreslený pro 650px kartu) – pravý horní roh.
+    // Každé rozšíření ho má na skutečných kartách JINDE, takže má svoje místo: levý horní
+    // roh souboru v prostoru karty 650×1000. Změřeno na skenech (poloha symbolu vůči rámu
+    // karty, medián přes všechny karty rozšíření) a přepočteno na rám artů ve hře.
+    bullPos: {
+        dodge_city: { x: 542, y: 10 },
+        udoli_stinu: { x: 523, y: 10 },
+        ozbrojeni: { x: 546, y: -1 },
+        vlakova_loupez: { x: 539, y: 3 }
+    },
+    bullDef: { x: 536, y: 6 },
     bullScale: CARD_TEX_W / 650
 };
 
@@ -500,6 +507,36 @@ function _pointerOverZoomKey(key) {
     return false;
 }
 
+// Popis pod zvětšenou kartou: co dělá a jak se používá (core/cardInfo.js). Kontejner
+// žije ve _zoomObjects za obrazem karty – zhasíná a uklízí se s ním.
+const ZOOM_CARD_Y = 462, ZOOM_INFO_TOP = 884, ZOOM_INFO_BOTTOM = 1072;
+function _zoomInfoBox(texKey) {
+    const info = zoomCardInfo(texKey, (k) => gameScene.cache.json.get(k),
+        { three: isThreePlayerMode(state?.players) });
+    if (!info) return null;
+    const style = (size, color, extra) => Object.assign({ fontFamily: THEME.fontUI, fontSize: size + 'px',
+        color, align: 'center', wordWrap: { width: 1060 } }, extra);
+    // Dlouhý text se zmenší, ať se celý vejde pod kartu.
+    let size = 28, main, use;
+    for (;;) {
+        main = gameScene.make.text({ add: false, text: info.text, style: style(size, '#ffffff') }).setOrigin(0.5, 0);
+        use = info.use ? gameScene.make.text({ add: false, text: info.use,
+            style: style(size - 5, '#ffd98a', { fontStyle: 'italic' }) }).setOrigin(0.5, 0) : null;
+        const h = main.height + (use ? use.height + 6 : 0) + 24;
+        if (h <= ZOOM_INFO_BOTTOM - ZOOM_INFO_TOP || size <= 18) break;
+        main.destroy(); use?.destroy();
+        size -= 2;
+    }
+    const w = Math.max(main.width, use ? use.width : 0) + 44;
+    const h = main.height + (use ? use.height + 6 : 0) + 24;
+    const g = gameScene.make.graphics({ add: false });
+    g.fillStyle(0x140d06, 0.9).fillRoundedRect(-w / 2, 0, w, h, 14);
+    g.lineStyle(2, 0xc9a25a, 0.9).strokeRoundedRect(-w / 2, 0, w, h, 14);
+    main.setY(12);
+    use?.setY(12 + main.height + 6);
+    return gameScene.add.container(960, ZOOM_INFO_TOP, use ? [g, main, use] : [g, main]).setDepth(901).setAlpha(0);
+}
+
 function startCardZoom(texKey, key = null) {
     if (_zoomSuppressed(key)) return;
     // Dotyk: odpočet startuje jen se drženým prstem (tapnutí zoom nespustí).
@@ -520,12 +557,14 @@ function startCardZoom(texKey, key = null) {
         stopCardZoom();
         _zoomKey = key;   // stopCardZoom klíč vynuloval, obnov
         const targetScale = Math.min(1700 / 325, 880 / 500) * 0.92;
-        const img = gameScene.add.image(960, 540, texKey)
+        const info = _zoomInfoBox(texKey);
+        const img = gameScene.add.image(960, info ? ZOOM_CARD_Y : 540, texKey)
             .setDepth(900).setAlpha(0).setScale(targetScale * 0.85)
             .setInteractive();
         img._zoomKey = key;   // ať guard uzná i kurzor nad samotným zoom-obrazem
-        _zoomObjects = [img];
+        _zoomObjects = info ? [img, info] : [img];
         _zoomVisible = true;
+        if (info) gameScene.tweens.add({ targets: info, alpha: 1, duration: 500, ease: 'Power2' });
         if (_zoomTween) _zoomTween.stop();
         _zoomTween = gameScene.tweens.add({
             targets: img, alpha: 1, scale: targetScale,
@@ -567,6 +606,12 @@ function fadeOutZoom(img) {
     _zoomKey = null;
     if (!img?.active) { _zoomObjects = []; return; }
     if (_zoomTween) { _zoomTween.stop(); _zoomTween = null; }
+    const info = _zoomObjects[1];
+    if (info?.active) {
+        gameScene.tweens.killTweensOf(info);
+        gameScene.tweens.add({ targets: info, alpha: 0, duration: 200, ease: 'Power2',
+            onComplete: () => { if (info.active) info.destroy(); } });
+    }
     gameScene.tweens.add({
         targets: img, alpha: 0, scale: img.scale * 0.85,
         duration: 300, ease: 'Power2',
@@ -1750,8 +1795,25 @@ const CLAUS_ROW_Y = 470, CLAUS_MAX_SCALE = 0.6, CLAUS_GAP = 10;
 // zastropovaná, ať nesahá na sousedy. OFF/SCALE/STEP zrcadlí Kitovy hodnoty.
 const CLAUS_SPEC_OFF = 175, CLAUS_SPEC_SCALE = 0.3, CLAUS_SPEC_STEP = 66, CLAUS_SPEC_MAX_LEN = 480;
 
+// Řada na pásu vlaku: výška záhlaví s nápisem a okraj podkladu.
+const CLAUS_BAND_HEAD = 40, CLAUS_BAND_PAD = 10;
+
 function clausPanelLayout(n) {
     const count = Math.max(1, n || 1);
+    // Stůl s vlakem („celý stůl"): uprostřed leží trať a soupeři sedí jinde, takže řada
+    // u Clausova místa by zakryla jeho karty a řada ve starém středu balíčky. Všichni ji
+    // proto vidí na jednom místě – na pásu vlaku (s podkladem a nápisem, čí je).
+    const band = currentLayout().gtrBand;
+    if (band) {
+        const r = band.rect, w = r.x1 - r.x0 - 2 * CLAUS_BAND_PAD;
+        const h = r.y1 - r.y0 - CLAUS_BAND_HEAD - CLAUS_BAND_PAD;
+        const scale = Math.max(0.16, Math.min(CLAUS_MAX_SCALE, h / CARD_TEX_H,
+            (w - CLAUS_GAP * (count - 1)) / (count * CARD_TEX_W)));
+        const spacing = CARD_TEX_W * scale + CLAUS_GAP, cx = (r.x0 + r.x1) / 2;
+        return { n: count, scale, spacing, angle: 0, y: r.y0 + CLAUS_BAND_HEAD + h / 2,
+                 startX: cx - (count - 1) * spacing / 2,
+                 panel: { x: cx, y: (r.y0 + r.y1) / 2, w: r.x1 - r.x0, h: r.y1 - r.y0, headY: r.y0 + CLAUS_BAND_HEAD / 2 + 2 } };
+    }
     const clausIdx = state?.currentPlayerIndex ?? 0;   // Claus je vždycky hráč na tahu
     if (!(myIndex !== null && clausIdx === myIndex)) {
         // Kotva: kousek od Clausovy ruky směrem ke středu stolu; řada se pak roztahuje
@@ -2710,8 +2772,9 @@ function paintCardTexture(scene, rt, card, sKey) {
     // stínů. Každé rozšíření jen svůj; které značku nemá (nebo ještě nedorazila), nic.
     const markKey = isExp ? 'mark_' + isExp : null;
     if (markKey && scene.textures.exists(markKey)) {
-        const mark = scene.make.image({ key: markKey, add: false }).setOrigin(1, 0).setScale(L.bullScale);
-        rt.draw(mark, L.bullX, L.bullY); mark.destroy();
+        const mark = scene.make.image({ key: markKey, add: false }).setOrigin(0, 0).setScale(L.bullScale);
+        const at = L.bullPos[isExp] || L.bullDef;
+        rt.draw(mark, at.x * L.bullScale, at.y * L.bullScale); mark.destroy();
     }
 }
 

@@ -705,7 +705,9 @@ const TABLE_SHIFT_Y = 400;
 const TABLE_TOP_END   = { 3: 363, 4: 363, 5: 363, 6: 407, 7: 407, 8: 396 };
 const TABLE_LOW_START = { 3: 455, 4: 455, 5: 420, 6: 445, 7: 445, 8: 455 };
 const TABLE_NARROW    = { 4: [400, 1520] };
-const GTR_BAND = { scaleMax: 0.3, pad: 8, overlap: 2 / 3, margin: 8, edge: 24 };
+// `pileStack`: plný dobírací balíček se všemi rozšířeními (~200 karet po 0,25 px, hromádka
+// roste od středu nahoru) vyčnívá nad svůj střed o tolik – pás se musí vejít nad něj.
+const GTR_BAND = { scaleMax: 0.3, pad: 8, overlap: 2 / 3, margin: 8, edge: 24, pileStack: 26 };
 
 // Je v tomhle profilu režim „celý stůl" k dispozici? V okruhu (PC) i v kompaktní řadě
 // (mobil, jen na přání – výchozí je tam jízdní řád, R23). Na mobilu se posune CELÁ řada
@@ -721,15 +723,17 @@ function tableBand(L, total, n, st) {
     const compact = L.oppMode === 'compact';
     // Kompaktní řada končí na oppTop + oppBandH (440) bez ohledu na počet hráčů.
     const topEnd = compact ? (L.oppTop || 16) + (L.oppBandH || 435) : (TABLE_TOP_END[total] ?? 407);
-    const pileTop = L.pileY - CARD_ART_H * L.scaleDeck / 2 - 10;
+    const pileTop = L.pileY - CARD_ART_H * L.scaleDeck / 2 - GTR_BAND.pileStack;
     const low = compact ? pileTop : Math.min(TABLE_LOW_START[total] ?? 445, pileTop);
     const narrow = compact ? null : TABLE_NARROW[total];
     const x0 = narrow ? narrow[0] : S.left + GTR_BAND.edge;
     const x1 = narrow ? narrow[1] : S.right - GTR_BAND.edge;
-    // Sloupce: balíček vagonů, 3 čekající, n stanic, konečná. Šířka ze ZÁKLADNÍ šířky
+    // Sloupce: balíček stanic, balíček vagonů, 3 čekající, n stanic, konečná (karty tam
+    // nejsou, jen tam dojede lokomotiva). Balíčky leží vedle sebe, každý ve výšce své
+    // řady, aby se nepřekrývaly (hlášení 118). Šířka ze ZÁKLADNÍ šířky
     // jeviště, ať `D` (a tím jeviště) nezávisí na jevišti samém.
     const bx0 = narrow ? narrow[0] : GTR_BAND.edge, bx1 = narrow ? narrow[1] : STAGE_BASE_W - GTR_BAND.edge;
-    const cols = n + 5;
+    const cols = n + 6;
     const colW = Math.min(CARD_ART_W * GTR_BAND.scaleMax + GTR_BAND.pad, (bx1 - bx0) / cols);
     const scale = (colW - GTR_BAND.pad) / CARD_ART_W;
     const cardW = CARD_ART_W * scale, cardH = CARD_ART_H * scale;
@@ -740,7 +744,8 @@ function tableBand(L, total, n, st) {
     const y0 = topEnd - D, y1 = low;
     const stY = y0 + ((y1 - y0) - h) / 2 + GTR_BAND.margin + cardH / 2;
     const center = narrow ? (x0 + x1) / 2 : (L.centerX || 960);
-    const deckX = center - cols * colW / 2 + colW / 2;
+    const stX = center - cols * colW / 2 + colW / 2;
+    const deckX = stX + colW;
     const left = deckX + colW / 2;          // levá hrana 1. čekajícího sloupce
     return {
         kind: 'band', D, rect: { x0, x1, y0, y1 },
@@ -748,7 +753,7 @@ function tableBand(L, total, n, st) {
         // Sloupce jako u trainStrip: 0–2 čekající, 3…3+n−1 stanice, 3+n konečná.
         col: (c) => left + colW * (c + 0.5),
         deckX, deckY: stY + trainOff,
-        stY, trY: stY + trainOff,
+        stX, stY, trY: stY + trainOff,
         endX: left + colW * (n + 3),
     };
 }

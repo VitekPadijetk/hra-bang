@@ -12,10 +12,13 @@
 //   gtr_advance – celý vlak (lokomotiva + vagony) sjede o `to − from` sloupců doprava;
 //                 cedule stanic stojí. Jízda na konečnou dojede až za zarážku (sloupec
 //                 konečné) – tam vlak stojí, dokud konečná nedoběhne.
-//   gtr_restart – po konečné: ① starý vlak odjede za zarážku a zmizí, ② cedule stanic se
-//                 ve vlně zleva překlopí na novou trať (jen pás celých karet), ③ otočená
-//                 lokomotiva vjede zleva na 1. stanici, ④ 3 vagony vyjedou z balíčku
-//                 vagonů na čekající místa.
+//   gtr_restart – po konečné (hlášení 121, časy gtrRestartTimes): ① stanice se shrnou na
+//                 jednu hromádku a ta zajede pod balíček stanic, ② totéž vagony pod
+//                 balíček vagonů, ③ lokomotiva se zvětší doprostřed, otočí se na druhou
+//                 stranu a dosedne na začátek trati, ④ z balíčku se po jedné rozdají
+//                 stanice (jako v Hokynářství), ⑤ pak vagony. Dojde-li balíček uprostřed,
+//                 zamíchá se a dorozdá se zbytek (`stShuffle` / `carShuffle` = kolikátá
+//                 karta je první po zamíchání). Kompaktní stůl kroky se stanicemi nemá.
 //   gtr_take    – ① ořez vagonu se zvedne a přejde v celou kartu, ② karta přeletí do
 //                 pásu vyložených karet hráče, ③ vagony za ním se dosunou o sloupec
 //                 a z balíčku vagonů se rozdá nový (refill) – letí rubem a otočí se.
@@ -35,13 +38,21 @@ const GTR_ANIM = {
     dealFadeMs:   150,   // dosednutý čekající vagon ztlumí na svou klidovou průhlednost
     layLocoMs:    600,   // intro: příjezd lokomotivy zleva
     payMs:        380,   // platba: karta do odhozu (= hand_to_discard / board_to_discard)
-    restartOutMs: 350,   // ① starý vlak odjede a zmizí
-    restartWaveMs: 70,   // ② odstup překlopení sousedních stanic
-    restartFlipMs: 300,  //    jedno překlopení (zúžení + rozšíření)
-    restartLocoMs: 450,  // ③ lokomotiva vjede na 1. stanici (začne po ①)
-    restartCarsAt: 500,  // ④ vagony vyjíždějí z balíčku vagonů…
-    restartCarStaggerMs: 90,
-    restartCarMs: 400,
+    underFlyMs:   260,   // jeden vagon k balíčku vagonů…
+    underSlideMs: 180,   // …a zasunutí pod něj
+    gatherMs:     600,   // ①② karty se shrnou na jednu hromádku
+    gatherHoldMs: 200,
+    pileFlyMs:    480,   //    hromádka doletí k balíčku
+    pileSlideMs:  320,   //    a zasune se pod něj
+    locoZoomMs:   600,   // ③ lokomotiva doprostřed
+    locoShowMs:   600,   //    stará strana
+    locoFlipMs:   450,   //    otočení
+    locoHoldMs:  1400,   //    nová strana
+    locoBackMs:   650,   //    na začátek trati
+    restartGapMs: 280,   // ④⑤ odstup rozdávaných karet
+    restartDealMs: 520,  //    jedna karta (rub → líc)
+    shuffleMs:    900,   // míchání, když balíček dojde
+    phaseGapMs:   150,   // mezera mezi kroky
     bufMs:         60,
 };
 
@@ -53,15 +64,44 @@ function gtrAdvanceMs(a) {
     return Math.max(GTR_ANIM.advanceMinMs, cols * GTR_ANIM.advanceColMs) + GTR_ANIM.bufMs;
 }
 
-// Délka restartu tratě po konečné (`a.n` = počet stanic, `a.cars` = nové vagony).
-function gtrRestartMs(a) {
+// Rozdávání `n` karet od času `at`: kdy která vyletí, kdy se míchá (před kartou číslo
+// `shuffle`, null = nemíchá se) a kdy je hotovo.
+function _gtrDealPlan(at, n, shuffle) {
     const A = GTR_ANIM;
-    const n = (a && a.n) || 0;
-    const cars = Math.max(1, ((a && a.cars) || []).length);
-    return Math.max(A.restartOutMs + A.restartLocoMs,
-                    Math.max(0, n - 1) * A.restartWaveMs + A.restartFlipMs,
-                    A.restartCarsAt + (cars - 1) * A.restartCarStaggerMs + A.restartCarMs + A.dealFadeMs) + A.bufMs;
+    const starts = [];
+    let t = at, shuffleAt = null, end = at;
+    for (let k = 0; k < n; k++) {
+        if (shuffle === k) {              // počká se, až dosedne poslední karta před mícháním
+            shuffleAt = end;
+            t = end + A.shuffleMs;
+        }
+        starts.push(t);
+        end = t + A.restartDealMs;
+        t += A.restartGapMs;
+    }
+    return { starts, shuffleAt, end };
 }
+
+// Rozvrh restartu tratě po konečné (`a.n` = počet stanic, `a.cars` = nové vagony).
+// `band` = false: kompaktní stůl – stanice tam nejsou karty, takže jejich kroky odpadnou.
+// Server počítá vždy celý stůl (nejdelší průběh), aby boti nikomu nehráli přes animaci.
+function gtrRestartTimes(a, band = true) {
+    const A = GTR_ANIM;
+    const n = band ? ((a && a.n) || 0) : 0;
+    const cars = ((a && a.cars) || []).length;
+    const pile = A.gatherMs + A.gatherHoldMs + A.pileFlyMs + A.pileSlideMs + A.phaseGapMs;
+    const stGather = 0;
+    const carGather = band ? pile : 0;
+    const loco = carGather + pile;
+    const locoEnd = loco + A.locoZoomMs + A.locoShowMs + A.locoFlipMs + A.locoHoldMs + A.locoBackMs;
+    const st = _gtrDealPlan(locoEnd + (n ? A.phaseGapMs : 0), n, a ? a.stShuffle : null);
+    const car = _gtrDealPlan(st.end + A.phaseGapMs, cars, a ? a.carShuffle : null);
+    return { stGather, carGather, loco, locoEnd, st, car, total: car.end + A.bufMs };
+}
+function gtrRestartMs(a, band = true) { return gtrRestartTimes(a, band).total; }
+
+// Jeden vagon, který odchází ze stolu pod balíček vagonů.
+function gtrUnderMs() { return GTR_ANIM.underFlyMs + GTR_ANIM.underSlideMs; }
 
 // Intro – rozdání trati a vlaku: kdy vyjede lokomotiva, kdy první vagon a kdy je hotovo.
 function gtrLayoutTimes(n, cars) {
@@ -76,7 +116,8 @@ function gtrLayoutTimes(n, cars) {
 function gtrTakeMs(a) {
     const A = GTR_ANIM;
     const n = ((a && a.refill) || []).length;
-    const deal = n ? A.takeDealAt + (n - 1) * A.dealGapMs + A.dealMs + A.dealFadeMs : 0;
+    const sh = a && a.refillShuffle != null ? A.shuffleMs : 0;   // balíček vagonů došel
+    const deal = n ? sh + A.takeDealAt + (n - 1) * A.dealGapMs + A.dealMs + A.dealFadeMs : 0;
     return A.takeLiftMs + A.takeFlyMs + Math.max(A.takeSlideMs, deal) + A.bufMs;
 }
 
@@ -95,5 +136,5 @@ function gtrAnimMs(a) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { GTR_ANIM, gtrAdvanceMs, gtrRestartMs, gtrTakeMs, gtrLayoutTimes, gtrAnimMs };
+    module.exports = { GTR_ANIM, gtrAdvanceMs, gtrRestartMs, gtrRestartTimes, gtrUnderMs, gtrTakeMs, gtrLayoutTimes, gtrAnimMs };
 }

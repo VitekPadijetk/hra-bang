@@ -112,6 +112,7 @@ přečti si tam jeho řádek.
 | `core/roles.js` | Role, životy, startovní karty, české názvy rolí. |
 | `core/winCondition.js` | `evaluateWinner`. |
 | `core/cardRules.js` | `getActionForCard`, `isBlueCard`, `isDangerousCard`. |
+| `core/cardInfo.js` | Popis karty/postavy pod zvětšenou kartou – nová karta ho musí mít (test). |
 | `core/highNoon.js`, `core/goldRush.js`, `core/valley.js`, `core/armed.js`, `core/trainRobbery.js` | Zrcadla dotazů rozšíření nad prostým stavem (pro klienta a bota). |
 | `core/animQueue.js` | Prezentační fronta klienta. |
 | `core/*Anim.js` | Časování cinematik – jediný zdroj pro klienta, frontu i držení botů. |

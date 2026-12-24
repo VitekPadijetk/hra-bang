@@ -437,3 +437,48 @@ test('ledger: Sgt. Blaze – vyjmout z Kulometu přátelské, ze Salonu nepřát
     assert.equal(h.players[3].health, 2, 'vyjmutý se neléčil');
     assert.equal(H.cell(0, 3).hostile, 1);
 });
+
+// ── Animace vagonu a modrých karet (hlášení z prosince) ─────────────────────
+// Handler nad ručně postavenou hrou, který si zapisuje poslané animace.
+function withAnims(g) {
+    const anims = [];
+    const sockets = new Map(g.players.map((p, i) => ['s' + i, { id: 's' + i,
+        emit(ev, a) { if (ev === 'card_animation' && i === 0) anims.push(a); } }]));
+    const room = { id: 'A', options: {}, gameState: g, behaviorLedger: { pairs: {} },
+                   players: g.players.map((p, i) => ({ socketId: 's' + i, playerIdx: i })) };
+    const ctx = { io: { sockets: { sockets }, to() { return { emit(ev, a) { if (ev === 'card_animation') anims.push(a); } }; } },
+                  rooms: new Map([[room.id, room]]) };
+    ctx.broadcastRoom = () => {}; ctx.broadcastRoomDelayed = () => {};
+    require('../server/ledger.js')(ctx);
+    require('../server/anim.js')(ctx);
+    ctx.glog = { rule() {}, error() {} };
+    const handlers = {};
+    require('../server/handlers.game.js')({ on(ev, fn) { handlers[ev] = fn; } }, ctx, (fn) => fn(room, room.players[0], g));
+    return { handlers, anims };
+}
+
+test('server: Krytý vůz krade vagon – letí na stůl zloděje (panic_sequence s toBoard)', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const g = gtrGame(3, { chars: [] });
+    const wagon = mkCard(CardType.COVERED_WAGON, { id: 9950, name: 'Krytý vůz', props: { green: true, activate: 'steal_any' } });
+    g.players[0].board.push(wagon);
+    const car = CAR(g, 'GTR_CABOOSE'); g.players[1].board.push(car);
+    const { handlers, anims } = withAnims(g);
+    handlers.activate_green_card({ cardId: wagon.id, target: { targetIdx: 1, area: 'board', boardIdx: 0 } });
+    assert.ok(g.players[0].board.some(c => c.id === car.id), 'vagon leží před zlodějem');
+    const a = anims.find(x => x.type === 'panic_sequence');
+    assert.ok(a, 'let vagonu: ' + anims.map(x => x.type));
+    assert.equal(a.toBoard, true);
+    assert.equal(a.stolenCardId, car.id);
+});
+
+test('server: Odškodnění, Mapa i Pokladna letí z ruky na stůl, ne do odhozu', () => {
+    for (const type of ['Odškodnění', 'Mapa', 'Pokladna']) {
+        const g = gtrGame(3, { chars: [] });
+        const c = mkCard(type, { id: 9960, name: type }); g.players[0].hand.push(c);
+        const { handlers, anims } = withAnims(g);
+        handlers.play_card({ index: g.players[0].hand.length - 1 });
+        assert.ok(anims.some(x => x.type === 'hand_to_board' && x.cardId === c.id), type + ': ' + anims.map(x => x.type));
+        assert.ok(!anims.some(x => x.type === 'hand_to_discard'), type);
+    }
+});

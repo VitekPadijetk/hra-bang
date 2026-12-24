@@ -59,7 +59,7 @@ function slotRect(L, s) {
              y0: s.y - h / 2 - stack, y1: s.y + h / 2 };
 }
 function pilesRect(L) {
-    const w = 325 * L.scaleDeck, h = 500 * L.scaleDeck, stack = 79 * 0.125;
+    const w = 325 * L.scaleDeck, h = 500 * L.scaleDeck, stack = 199 * 0.125;   // balíček se všemi rozšířeními
     return { x0: L.centerX - L.deckOffX - w / 2, x1: L.centerX + L.deckOffX + w / 2,
              y0: L.pileY - h / 2 - stack, y1: L.pileY + h / 2 };
 }
@@ -69,7 +69,8 @@ function gearRect(L) {
 }
 // Karty pásu: balíček vagonů, řada stanic, řada vlaku (vč. konečné).
 function bandRects(B) {
-    const out = [['balíček vagonů', box(B.deckX, B.deckY, B.cardW, B.cardH)]];
+    const out = [['balíček vagonů', box(B.deckX, B.deckY, B.cardW, B.cardH)],
+                 ['balíček stanic', box(B.stX, B.stY, B.cardW, B.cardH)]];
     for (let c = 0; c < B.cols; c++) {
         out.push([`stanice ${c}`, box(B.col(c), B.stY, B.cardW, B.cardH)]);
         out.push([`vlak ${c}`, box(B.col(c), B.trY, B.cardW, B.cardH)]);
@@ -205,7 +206,8 @@ test('celý stůl na mobilu: kompaktní řada se posune nahoru a nezmenší se',
             const m0 = compactMetrics(total - 1, resolveLayout(MOB, st0), st0);
             withBand(vw, vh, total, (st, L, B) => {
                 const m = compactMetrics(total - 1, L, st);
-                assert.ok(m.scale >= m0.scale - 1e-9, `${name}, ${total}: řada se zmenšila (${m0.scale} → ${m.scale})`);
+                // Na 4:3 smí ubrat nejvýš 2 % (rezerva nad plným balíčkem, GTR_BAND.pileStack).
+                assert.ok(m.scale >= m0.scale * 0.98, `${name}, ${total}: řada se zmenšila (${m0.scale} → ${m.scale})`);
                 assert.equal(m.top, st.top + MOB.oppTop, `${name}: řada začíná u horního okraje`);
                 assert.ok(B.rect.y0 >= m.top, `${name}: pás nad řadou`);
                 assert.equal(L.eventStack, MOB.eventStack, 'mobil si nechává své balíčky událostí');

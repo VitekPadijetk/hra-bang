@@ -97,7 +97,9 @@ zbytek – dřív se jen o 5,7 s odložil celý broadcast a řada naskočila nar
   (`_kitSpecParked`), u Clause je řada jen delší, takže se rozteč s počtem karet zmenšuje
   a délka je zastropovaná (`CLAUS_SPEC_*`). Uprostřed stolu by z ní byla jen anonymní
   hromada rubů, kterou si nikdo s Clausem nespojí. Kdo kreslí/animuje kartu z řady, musí
-  proto brát i **`P.angle`** (deska, `claus_pick`, `law_reveal` s `from: 'claus'`).
+  proto brát i **`P.angle`**. **Výjimka: stůl s vlakem** (`currentLayout().gtrBand`) –
+  tam řada leží všem na pásu vlaku s podkladem a nápisem (`P.panel`), protože uprostřed
+  je trať a u Clausova místa by zakryla jeho karty (deska, `claus_pick`, `law_reveal` s `from: 'claus'`).
 - Klient to hraje přes `dealRevealRow(n, anim, tempo, flyOne, onDone)` ([game.js](game.js)) –
   jeden rozdávač pro Kitův panel, Clausovu řadu i pohled ostatních na Kita. Po dobu
   rozdávání kreslí balíček podle vlastního počtu (`App.dealDeckCount`, sdílené

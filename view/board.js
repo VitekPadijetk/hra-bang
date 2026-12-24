@@ -636,24 +636,27 @@ function drawNuggets(player, x, y, originX = 1, originY = 0, showZero = false, s
 // štítek „⛁3". Nula se nekreslí (karta s nulou žetonů ve hře neleží, hned se odhodí).
 // Bug W: stejně se kreslí i žetony na MÉ postavě (`card` = { id: null, adLoads }, id null
 // = rezervace platby z postavy) – `alwaysCubes`, protože moje postava je i na mobilu
-// dost velká. Soupeřům zůstává štítek u jména (portrét se jim při reflow posouvá
-// animací a kostičky by za ním nejely).
+// dost velká.
+// Hlášení 2026-11-28: v okruhu (PC) mají kostičky na postavě i soupeři – `card.seat` je
+// jejich sedadlo. Po dobu, co portrét klouže (statický je skrytý), se nekreslí. Štítek
+// u jména zůstal jen v kompaktní řadě, kde je portrét na kostičky malý.
 function drawAdCubes(sprite, card, alwaysCubes = false) {
     // Bug X: kde se žetony kreslí, si render pamatuje pro lety kostiček (playAdTokens) –
     // klíč 'k'+id karty, u mé postavy (id null) 'c'+moje sedadlo. Kostičky, které odsud
     // právě odletěly, se už nekreslí (App.adTokOut).
     const key = (!card || card._pseudo) ? null
-        : (card.id != null ? 'k' + card.id : (myIndex != null ? 'c' + myIndex : null));
+        : (card.id != null ? 'k' + card.id
+            : card.seat != null ? 'c' + card.seat : (myIndex != null ? 'c' + myIndex : null));
     const out = (key && App.adTokOut[key]) || 0;
     // Žetony, které hráč právě naklikal do platby, na kartě vizuálně ubudou (odletí až
     // po potvrzení) – adPayReserved je čte z rozpracované platby (jen moje karty).
-    const n = Math.min(4, Math.max(0, ((card && !card._pseudo && card.adLoads) || 0) - adPayReserved(card && card.id) - out));
+    const n = Math.min(4, Math.max(0, ((card && !card._pseudo && card.adLoads) || 0) - (card && card.seat != null ? 0 : adPayReserved(card && card.id)) - out));
     const compact = !alwaysCubes && currentLayout().oppMode === 'compact';
     if (key && sprite) {
         App.adSpots[key] = { x: sprite.x, y: sprite.y, w: sprite.displayWidth, h: sprite.displayHeight,
                              rot: sprite.rotation || 0, angle: sprite.angle || 0, compact };
     }
-    if (!n || !sprite) return;
+    if (!n || !sprite || !sprite.visible) return;
     const w = sprite.displayWidth, h = sprite.displayHeight;
     const rot = sprite.rotation || 0, cos = Math.cos(rot), sin = Math.sin(rot);
     const at = (lx, ly) => ({ x: sprite.x + lx * cos - ly * sin, y: sprite.y + lx * sin + ly * cos });
@@ -1848,6 +1851,7 @@ function drawOpponents(ctx) {
             reflowStatic('olives' + actualIdx, livesOpp, 'lives', scaleOpp, angle, false);
             reflowStatic('ochar' + actualIdx, charOpp, getCharTex(player.character), scaleOpp, angle, _slidingL);
             registerVeraPortrait(charOpp, player, getCharTex, 'ochar' + actualIdx, actualIdx);
+            drawAdCubes(charOpp, { id: null, seat: actualIdx, adLoads: player.adLoads || 0 }, true);
 
             if (player.role === "Sheriff") {
                 let star = gameScene.add.image(
@@ -1886,7 +1890,7 @@ function drawOpponents(ctx) {
                       backgroundColor: 'rgba(0,0,0,0.7)', padding: { x: 6, y: 3 } })
                     .setOrigin(0.5, 0).setDepth(50);
                 gameScene.cardsSprites.add(nameTxt);
-                drawNuggets(player, nameTxt.x - nameTxt.width / 2 - 5, nameY);
+                drawNuggets(Object.assign({}, player, { adLoads: 0 }), nameTxt.x - nameTxt.width / 2 - 5, nameY);
                 if (isWaiting && _wst.text) {
                     let stTxt = gameScene.add.text(charX, nameY + 30, '⏳ ' + _wst.text,
                         { fontSize: '15px', color: '#ffcc44',
@@ -1923,6 +1927,7 @@ function drawOpponents(ctx) {
             reflowStatic('olives' + actualIdx, livesOpp, 'lives', scaleOpp, angle, false);
             reflowStatic('ochar' + actualIdx, charOpp, getCharTex(player.character), scaleOpp, angle, _slidingT);
             registerVeraPortrait(charOpp, player, getCharTex, 'ochar' + actualIdx, actualIdx);
+            drawAdCubes(charOpp, { id: null, seat: actualIdx, adLoads: player.adLoads || 0 }, true);
 
             if (player.role === "Sheriff") {
                 let star = gameScene.add.image(
@@ -1961,7 +1966,7 @@ function drawOpponents(ctx) {
                       backgroundColor: 'rgba(0,0,0,0.7)', padding: { x: 6, y: 3 } })
                     .setOrigin(0.5, 0).setDepth(50);
                 gameScene.cardsSprites.add(nameTxt);
-                drawNuggets(player, nameTxt.x - nameTxt.width / 2 - 5, nameY);
+                drawNuggets(Object.assign({}, player, { adLoads: 0 }), nameTxt.x - nameTxt.width / 2 - 5, nameY);
                 if (isWaiting && _wst.text) {
                     let stTxt = gameScene.add.text(charX, nameY + 30, '⏳ ' + _wst.text,
                         { fontSize: '15px', color: '#ffcc44',
@@ -1997,6 +2002,7 @@ function drawOpponents(ctx) {
             reflowStatic('olives' + actualIdx, livesOpp, 'lives', scaleOpp, angle, false);
             reflowStatic('ochar' + actualIdx, charOpp, getCharTex(player.character), scaleOpp, angle, _slidingR);
             registerVeraPortrait(charOpp, player, getCharTex, 'ochar' + actualIdx, actualIdx);
+            drawAdCubes(charOpp, { id: null, seat: actualIdx, adLoads: player.adLoads || 0 }, true);
 
             if (player.role === "Sheriff") {
                 let star = gameScene.add.image(
@@ -2036,7 +2042,7 @@ function drawOpponents(ctx) {
                       backgroundColor: 'rgba(0,0,0,0.7)', padding: { x: 6, y: 3 } })
                     .setOrigin(0.5, 0).setDepth(50);
                 gameScene.cardsSprites.add(nameTxt);
-                drawNuggets(player, nameTxt.x - nameTxt.width / 2 - 5, nameY);
+                drawNuggets(Object.assign({}, player, { adLoads: 0 }), nameTxt.x - nameTxt.width / 2 - 5, nameY);
                 if (isWaiting && _wst.text) {
                     let stTxt = gameScene.add.text(charX, nameY + 30, '⏳ ' + _wst.text,
                         { fontSize: '15px', color: '#ffcc44',
@@ -4906,6 +4912,7 @@ function drawSpectatorPlayer(ctx) {
         else if (isCurrent) charImg2.setTint(0x88ff88);
         gameScene.cardsSprites.add(charImg2);
         registerVeraPortrait(charImg2, player, getCharTex);
+        drawAdCubes(charImg2, { id: null, seat: 0, adLoads: player.adLoads || 0 }, true);
         if (player.role === 'Sheriff') {
             gameScene.cardsSprites.add(
                 gameScene.add.image(livesX_adj + cW * 0.42, charY2 - cH * 0.45, 'sheriff_star').setScale(sOpp).setDepth(STAR_DEPTH)
@@ -4915,7 +4922,7 @@ function drawSpectatorPlayer(ctx) {
             { fontSize: '17px', color: isCurrent ? '#ffff88' : '#ccc',
               backgroundColor: 'rgba(0,0,0,0.65)', padding: { x: 5, y: 3 } }).setOrigin(0.5, 1);
         gameScene.cardsSprites.add(specNameTxt);
-        drawNuggets(player, specNameTxt.x - specNameTxt.width / 2 - 5, specNameTxt.y, 1, 1);
+        drawNuggets(Object.assign({}, player, { adLoads: 0 }), specNameTxt.x - specNameTxt.width / 2 - 5, specNameTxt.y, 1, 1);
 
         const texOf = (c) => c._pseudo ? c._tex : getTex(c.id);
         // Skrytá při letu Paniky/Cat Balou i při odhazování karet po smrti; karta role
@@ -5797,6 +5804,12 @@ function drawPhaseOverlays(ctx) {
         // nakreslené a klik navíc by vybíral už za dalšího příjemce (server ho odmítne,
         // tady jen zhasneme UI). Stejná dohoda jako u hokynářství.
         let _clausPickSent = false;
+        // Stůl s vlakem: řada leží na pásu vlaku, podklad ho po dobu rozdělování zakryje.
+        if (P.panel) {
+            const bg = gameScene.add.rectangle(P.panel.x, P.panel.y, P.panel.w, P.panel.h, 0x1a0f06, 0.88)
+                .setStrokeStyle(2, 0xc9a25a, 0.9);
+            mAdd(bg, 5);
+        }
         revealed.forEach((card, i) => {
             if (App.clausDealSlots?.has(i)) return;      // ještě letí z balíčku
             if (cs.picked?.includes(i)) return;          // už rozdaná (stav)
@@ -5829,7 +5842,7 @@ function drawPhaseOverlays(ctx) {
         const txt = !mine ? 'Claus the Saint rozděluje karty…'
             : self ? `Claus the Saint – vezmi si ${left} ${plural(left)} pro sebe`
                    : `Claus the Saint – dej kartu hráči ${state.players[toIdx]?.name || '?'} (zbývá ${left})`;
-        const l1 = gameScene.add.text(960, 70, txt,
+        const l1 = gameScene.add.text(P.panel ? P.panel.x : 960, P.panel ? P.panel.headY : 70, txt,
             { fontSize: '26px', color: '#ffdd88', fontStyle: 'bold' }).setOrigin(0.5);
         mAdd(l1, 206);
     }

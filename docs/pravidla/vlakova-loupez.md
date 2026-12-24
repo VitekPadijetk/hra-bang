@@ -62,8 +62,12 @@ mini-rozšíření.
   (průběžně, R6).
 - **Odložený vagon leží dole LÍCEM NAHORU** (`card._gtrFaceUp`, rozhodl uživatel podle
   vybavení Zlaté horečky; pravidla ho dávají lícem dolů). Jakmile je lícový vagon navrchu,
-  `drawRailcar` celý balíček otočí a zamíchá (`reshuffleRailcars` příznak shodí – i na
-  konečné). Pole zůstává jedno, `railcars[0]` je pořád spodek.
+  `drawRailcar` celý balíček otočí a zamíchá (`reshuffleRailcars` příznak shodí). Pole zůstává jedno, `railcars[0]` je pořád spodek.
+- **Konečná nemíchá všechno, ale dobírá z vrchu** (hlášení 121, odchylka od pravidel, která
+  po každé konečné míchají): projeté stanice a vagony z vlaku jdou lícem nahoru pod svůj
+  balíček (`_gtrRestart`, `_gtrDealStations`, `_gtrFaceUp` i u stanic) a nové se
+  rozdají shora. Teprve když dojdou, zbytek se zamíchá a dorozdá – kde k tomu došlo, nesou
+  `stShuffle` / `carShuffle` v `gtr_restart` a `refillShuffle` v `gtr_take`.
 - **Krádež bere vagon na stůl, ne do ruky**: hlavní cesty (Panika/Ragtime/Krytý vůz
   v `resolveCardSelection`, Pat Brennan, Vulture Sam, Squaw, Osobní vůz) volají
   **`_gtrTake(p, card)`** místo `hand.push`, animace dostane `toBoard: true`.
@@ -215,7 +219,12 @@ mini-rozšíření.
 - **Animace** zapisují pravidla do `_gtrAnim`, posílá `flushGtrAnim` (server/anim.js);
   boty drží společný `room._vosBlockUntil`. Časování v core/trainAnim.js: `gtr_advance`,
   `gtr_take`, `gtr_restart`, `gtr_deal`, `gtr_mail`. Vagon do balíčku vagonů letí jako
-  `board_to_discard` / `catbalou_sequence`, jen s cílem `gtrRailDeckPos`.
+  `board_to_discard` / `catbalou_sequence`, ale **zasune se POD balíček** (`gtrFlyUnder` →
+  `_flyUnderPile`, totéž co vybavení Zlaté horečky), i při vyřazení hráče; k Vulture Samovi
+  letí na stůl. **Konečná** (`playGtrRestart`, časy jen v `gtrRestartTimes`): stanice se
+  shrnou na hromádku a zajedou pod balíček, totéž vagony, lokomotiva se zvětší přes
+  obrazovku, otočí a vrátí na start, pak se rozdají stanice a vagony (překlopení jako
+  v hokynářství).
 - **Kronika** drží typ `gtr` (pohyb vlaku = `event`; `take`/`use`/`react`/`cattle`/
   `express`/`lounge`/`mail` = `play`). **Ledger** se učí z Evana, Výhybky a Sgt. Blaze
   (`_blazeTake` nese `wi`/`ti`/`good`, `ledgerFromRuleEvent`).
@@ -229,6 +238,9 @@ Nastavení **„Stůl"** je čistě zobrazovací a osobní (`bangTableMode` v lo
   v core/layout.js), soupeři s kotvou nad y 400 se posunou o `tableShift` (positions.js)
   a celá scéna se oddálí jedním poměrem (R24). Na mobilu
   jde zapnout ručně (`tableBandSupported`, V7c). Invarianty v `test/tableBand.test.js`.
+  Balíček stanic (`stX`) leží vlevo od balíčku vagonů (`deckX`), nepřekrývají se; nad
+  dobíracím balíčkem zbývá `GTR_BAND.pileStack` na jeho plnou výšku. Kolej, rámeček,
+  sloupec „konečná" ani průhlednost karet v pásu nejsou (hlášení 118–120).
   Obchod Zlaté horečky v pásu (S1) zatím není – obchod zůstává oknem.
 - **B. Kompaktní** (výchozí na mobilu): pás z ořezů spodního pruhu karet (`GTR_TRAIN_CROP`,
   `trainStrip`), na mobilu jízdní řád; celé karty v okně „Vlak" (`renderGtrTrainOverlay`,

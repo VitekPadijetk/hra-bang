@@ -5,6 +5,7 @@ const { niResultMs } = require('../core/highNoonAnim.js');
 const { peyoteRevealMs, lawRevealMs, ranchDiscardMs } = require('../core/fistfulAnim.js');
 const { rumRevealMs } = require('../core/goldRushAnim.js');
 const { gearHeldCard } = require('../core/goldRush.js');
+const { isBlueCard } = require('../core/cardRules.js');
 const { pendingActor } = require('../core/pending.js');
 const { adArmOk, adUpgradeOk, adCheckVerdict } = require('../core/armed.js');
 const { AD_ANIM } = require('../core/armedAnim.js');
@@ -230,14 +231,13 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
                 broadcastRoom(room);
                 return;
             }
-            const blueTypes = ['Zbraň','Barel','Vybavení','Dynamit'];
             // Ozbrojení a nebezpeční: Nebezpečná karta, kterou vyložit nejde (málo žetonů
             // v zásobě, Bomba před fází A4), se neanimuje vůbec – playCard ji odmítne.
             const adRefused = !!card?.dangerous && !adArmOk(gs, player, card);
             // Zelené karty (Dodge City) i Nebezpečné karty se vykládají na stůl jako modré.
             if (adRefused) {
                 // nic – karta zůstává v ruce
-            } else if (blueTypes.includes(card?.type) || card?.green || card?.dangerous) {
+            } else if (isBlueCard(card) || card?.green || card?.dangerous) {
                 const boardIdx = card.type === 'Zbraň' ? 0 : 1 + player.board.length;
                 emitAnim(room, { type: 'hand_to_board', playerIdx: gs.currentPlayerIndex, cardId: card?.id, boardIdx });
                 const isWeaponSwap = card.type === 'Zbraň' && player.weapon && player.weapon.id !== -1;
@@ -760,15 +760,17 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
                 for (const id of holdIds) { const c = gs.deck.takeFromDiscard(id); if (c) held.push(c); }
                 setTimeout(() => { held.forEach(c => gs.deck.discard(c)); broadcastRoom(room); }, ms);
             };
-            if (isSteal && isRail && useSeq && victimIsRail) {
-                // Vagon ukradený vagonem: jde na stůl zloděje (toBoard), nikdy do ruky.
+            if (isSteal && useSeq && victimIsRail) {
+                // Ukradený vagon (vagonem i Krytým vozem): jde na stůl zloděje (toBoard),
+                // nikdy do ruky.
                 const atkBoard = gs.players[playerIdx].board;
                 if (!atkBoard.some(c => c.id === victimPublicId)) { emitGreenToDiscard(); broadcastRoomDelayed(room, 500); return; }
                 emitAnim(room, { type: 'panic_sequence', attackerIdx: playerIdx, targetIdx: target.targetIdx,
                                  cardId: card.id, fromBoardIdx: greenVisIdx, area: target.area,
                                  boardIdx: victimVisIdx, stolenCardId: victimPublicId, stolenIndex: null,
                                  toBoard: true, toBoardIdx: atkBoard.length });
-                broadcastRoomDelayed(room, 620);
+                if (isRail) broadcastRoomDelayed(room, 620);
+                else runSeq([card.id], 620);   // Krytý vůz jde do odhozu až s doletem
                 return;
             }
             if (isSteal) {

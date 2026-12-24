@@ -321,6 +321,48 @@ test('konečná: přejetí poslední stanice zamíchá trať, otočí lokomotivu
     assert.equal(g.gtrTrain.loco, 'IRONHORSE');
 });
 
+test('restart: staré stanice i vagony jdou pod balíček, rozdává se z vrchu a míchá se, až když dojde', () => {
+    const g = trainGame(4);
+    const next = g.gtrStationPile.slice(0, 4).map(s => s.key);
+    const top = g.deck.railcars.slice(-3).reverse().map(c => c.id);
+    const old = g.gtrStations.map(s => s.key);
+    const all = () => g.gtrStations.concat(g.gtrStationPile).map(s => s.key).sort();
+    const every = all(), cars = g.deck.railcars.length + g.gtrTrain.cars.length;
+    g._gtrAnim = null;
+    g._gtrRestart();
+    assert.deepEqual(g.gtrStations.map(s => s.key), next, 'nová řada je vrch balíčku');
+    assert.deepEqual(g.gtrStationPile.slice(-4).map(s => s.key), old, 'projeté leží vespod');
+    assert.deepEqual(g.gtrTrain.cars.map(c => c.id), top);
+    let a = g._gtrAnim.pop();
+    assert.equal(a.stShuffle, null);
+    assert.equal(a.carShuffle, null);
+    // 13 stanic po čtyřech: 5 zbývalo → 1 zbývá; další konečná rozdá 1, zamíchá a dorozdá 3.
+    g._gtrRestart();
+    g._gtrRestart();
+    a = g._gtrAnim.pop();
+    assert.equal(a.stShuffle, 1, 'míchá se před druhou stanicí');
+    assert.equal(g.gtrStations.length, 4);
+    assert.ok(g.gtrStations.every(s => !s._gtrFaceUp));
+    for (let i = 0; i < 8; i++) {
+        g._gtrRestart();
+        assert.deepEqual(all(), every, 'žádná stanice se neztratila');
+        assert.equal(g.deck.railcars.length + g.gtrTrain.cars.length, cars, 'žádný vagon se neztratil');
+        assert.equal(new Set(g.gtrTrain.cars.map(c => c.id)).size, 3);
+    }
+    assert.equal(g._gtrNoRefill, undefined);
+});
+
+test('restart: rozvrh animace jde po krocích a míchání počká na dosednutí karet před ním', () => {
+    const { gtrRestartTimes, GTR_ANIM: A } = require('../core/trainAnim.js');
+    const T = gtrRestartTimes({ n: 6, cars: [1, 2, 3], stShuffle: 2, carShuffle: 0 });
+    assert.ok(T.carGather > T.stGather && T.loco > T.carGather && T.st.starts[0] >= T.locoEnd);
+    assert.equal(T.st.shuffleAt, T.st.starts[1] + A.restartDealMs);
+    assert.equal(T.st.starts[2], T.st.shuffleAt + A.shuffleMs);
+    assert.ok(T.car.starts[0] >= T.st.end + A.shuffleMs, 'vagony se zamíchají před první kartou');
+    assert.ok(T.total > T.car.end);
+    assert.ok(gtrRestartTimes({ n: 6, cars: [1, 2, 3] }, false).total < T.total, 'kompaktní stůl je kratší');
+});
+
 test('konečná: posun o víc stanic se zarazí na konečné (pos nikdy nepřeleze N)', () => {
     const g = trainGame(5, { pos: 2 });
     const seen = [];
