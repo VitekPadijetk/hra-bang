@@ -156,6 +156,15 @@ function adPlaceOk(state, idx, seat, cardId) {
 }
 
 // Proč se žetony rozmisťují – popisek lišty a štítku čekání.
+// Smí hráč s rozmisťováním přestat? Žeton za modrou kartu, za odhoz, z Nabíjení i od Basse
+// se vzít MUSÍ, dokud je kam ho dát (hlášení hráčů). Přestat smí jen Red Ringo („až 2"),
+// který je bere z vlastní postavy.
+function adPlaceStopOk(state, idx) {
+    const pa = state && state.pendingAdPlace;
+    if (!pa || pa.playerIdx !== idx) return false;
+    return pa.from === 'CHAR' || adPlaceTargets(state, idx).length === 0;
+}
+
 const AD_PLACE_REASON = {
     BLUE: 'za modrou kartu',
     DISCARD: 'za odhozené karty',
@@ -798,10 +807,9 @@ if ((typeof registerPhase === 'undefined' || typeof phaseActorBy === 'undefined'
             const why = AD_PLACE_REASON[pp.reason]?.split(' – ')[0];
             return `rozmisťuje žetony nabití (${pp.left})${why ? ' – ' + why : ''}`;
         },
-        // Zbytek jde vždycky nechat v zásobě. Bass Greeves (`oneTarget`) žetony nechat
-        // nesmí – nouzově je položí na první platné místo.
+        // Žetony se rozmístit musí (adPlaceStopOk) – nouzově na první platné místo.
         safeAction(s, idx) {
-            if (s.pendingAdPlace?.oneTarget) {
+            if (!adPlaceStopOk(s, idx)) {
                 const t = adPlaceTargets(s, idx)[0];
                 if (t) return { event: 'ad_place', payload: { seat: t.seat, cardId: t.cardId } };
             }
@@ -833,7 +841,7 @@ if (typeof module !== 'undefined' && module.exports) {
     module.exports = { adOn, AD_CARDS_READY, adReadyCards, adDebugCards, AD_MARK_READY,
                        AD_LOAD_TOTAL, AD_LOAD_CAP, AD_ARM_LOADS,
                        adLoadsOf, adCardsInPlay, adSupply, adArmOk,
-                       adCardCost, adFindCard, adPlaceTargets, adPlaceOk, AD_PLACE_REASON,
+                       adCardCost, adFindCard, adPlaceTargets, adPlaceOk, adPlaceStopOk, AD_PLACE_REASON,
                        adSources, adPayable, adPayOk, adUpgradeCost, adUpgradeMax, adUpgradeOk,
                        AD_USE_KINDS, adUseOk, adBellLive, adBandolierExtra, adReloadOk,
                        AD_WEAPON_EFFECTS, adWeaponOf, adWeaponSpecialOk, adMuted,

@@ -126,6 +126,8 @@ vybavení) uzavřela celé rozšíření.
   Wanted: „na libovolného hráče") je jediná fáze, kterou obchod má — nákup sám fází NENÍ
   (rozhodnutí R6). Cíl se vybírá klikem na postavu (stejný vzor jako Pokrevní
   bratři) – i SEBE si hráč vybere klikem na vlastní portrét (`gearSelfPick` v drawMyArea, bug 74).
+  **Láhev/Komplic jako Panika! / Cat Balou** míří rovnou na KARTU (`gearCardPick`, hlášení
+  112): klient pošle `gear_target` a hned za ním `select_target_card`.
 - **Hnědé karty s volbou (fáze 4): Láhev a Komplic.** „Může být zahrána jako Panika!, Pivo
   nebo BANG!" / „…jako Hokynářství, Duel nebo Cat Balou." Dodatek „NEPOVAŽUJE SE za tu
   kartu" znamená, že se na ně nevztahuje nic, co se ptá na kartu samotnou: limit 1× BANG!/tah,

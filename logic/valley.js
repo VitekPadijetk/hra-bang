@@ -154,6 +154,8 @@ const ValleyMixin = {
             waiting.push(idx);
         }
         this.pendingVosRound = { kind, byIdx, waiting, picks: [], playerIdx: null };
+        // Divoká banda: vybírá se naráz (i dopředu), ale odhazuje se PO ŘADĚ od levého souseda.
+        if (kind === 'BANDIDOS') this.pendingVosRound.order = waiting.slice();
         return this._advanceVosRound();
     },
 
@@ -177,27 +179,19 @@ const ValleyMixin = {
     // Hráč vybral karty (`vos_pick`). Smí kdokoli, na koho se ještě čeká – vybírá se
     // naráz. Platnost hlídá vosRoundPickOk (core/valley.js) – stejný predikát rozsvěcí
     // klientovi tlačítko a ptá se ho bot.
-    // Vrací { discarded: [{ card, handIdx }] } (Divoká banda – animace odhozu),
-    // { picked: true } (Tornádo, Poker), nebo null u neplatné volby.
+    // Vrací { discarded: [{ playerIdx, card, handIdx }] } (Divoká banda – animace odhozu; může
+    // být prázdné, když se čeká na hráče před ním, i od víc hráčů naráz), { picked: true }
+    // (Tornádo, Poker), nebo null u neplatné volby.
     _vosRoundPick(playerIdx, cardIds) {
         if (!vosRoundPickOk(this, playerIdx, cardIds)) return null;
         const r = this.pendingVosRound;
         const p = this.players[playerIdx];
         let res;
+        r.picks.push({ playerIdx, cardIds: cardIds.slice() });
         if (r.kind === 'BANDIDOS') {
-            const discarded = [];
-            for (const id of cardIds) {
-                const i = p.hand.findIndex(c => c && c.id === id);
-                const card = p.hand.splice(i, 1)[0];
-                this.deck.discard(card);
-                discarded.push({ card, handIdx: i });
-            }
-            this.logEvent('special', { who: p.name, card: 'Divoká banda',
-                                       taken: discarded.map(d => d.card.name).join(', '), msg: 'odhazuje' });
-            this.checkSuzyLafayette(p);
-            res = { discarded };
+            r.waiting = r.waiting.filter(i => i !== playerIdx);
+            res = { discarded: this._vosBandidosFlush() };
         } else {
-            r.picks.push({ playerIdx, cardIds: cardIds.slice() });
             this.logEvent('special', { who: p.name, card: r.kind === 'TORNADO' ? 'Tornádo' : 'Poker',
                                        msg: r.kind === 'TORNADO' ? `vybral ${cardIds.length} k předání` : 'vyložil kartu lícem dolů' });
             res = { picked: true };
@@ -205,6 +199,34 @@ const ValleyMixin = {
         r.waiting = r.waiting.filter(i => i !== playerIdx);
         this._advanceVosRound();
         return res;
+    },
+
+    // Divoká banda: odhodí všichni, na které už přišla řada – tedy dokud před nimi nestojí
+    // někdo, kdo ještě vybírá. Kdo mezitím odešel ze hry, se přeskočí.
+    _vosBandidosFlush() {
+        const r = this.pendingVosRound;
+        const out = [];
+        while (r.order.length && !r.waiting.includes(r.order[0])) {
+            const idx = r.order.shift();
+            const k = r.picks.findIndex(pk => pk.playerIdx === idx);
+            if (k === -1) continue;
+            const pk = r.picks.splice(k, 1)[0];
+            const p = this.players[idx];
+            if (!isInPlay(p)) continue;
+            const mine = [];
+            for (const id of pk.cardIds) {
+                const i = p.hand.findIndex(c => c && c.id === id);
+                if (i === -1) continue;
+                const card = p.hand.splice(i, 1)[0];
+                this.deck.discard(card);
+                mine.push({ playerIdx: idx, card, handIdx: i });
+            }
+            this.logEvent('special', { who: p.name, card: 'Divoká banda',
+                                       taken: mine.map(d => d.card.name).join(', '), msg: 'odhazuje' });
+            this.checkSuzyLafayette(p);
+            out.push(...mine);
+        }
+        return out;
     },
 
     // Další hráč ve hře po levici (po směru, i+1) – Tornádo (R12). Bez ohledu na Zlatou
@@ -289,7 +311,8 @@ const ValleyMixin = {
             this.phase = "POKER_TAKE";
             return;
         }
-        // Divoká banda: odhazovalo se průběžně, není co dokončovat.
+        // Divoká banda: odhazovalo se průběžně; zbýt může jen volba za hráčem, který odešel.
+        this._vosBandidosFlush();
         this.pendingVosRound = null;
         this.phase = "PLAY";
         this._processSpecialQueue();

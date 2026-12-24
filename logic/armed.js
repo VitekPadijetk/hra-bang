@@ -234,13 +234,12 @@ const ArmedMixin = {
         return true;
     },
 
-    // „Nechat v zásobě": zbytek žetonů hráč nerozmístí. Bass Greeves ne – kartu už
-    // odhodil a žetony dát musí (aspoň jeden klik); fáze se pro něj zakládá, jen když
-    // je kam, a končí, jakmile místo dojde.
+    // „Stačí": zbytek žetonů hráč nerozmístí. Smí jen Red Ringo (adPlaceStopOk) – ostatní
+    // žetony se vzít musí; fáze se zakládá, jen když je kam, a končí, jakmile místo dojde.
     adPlaceDone(playerIdx) {
         const pa = this.pendingAdPlace;
         if (this.phase !== "AD_PLACE" || !pa || pa.playerIdx !== playerIdx) return false;
-        if (pa.oneTarget && adPlaceTargets(this, playerIdx).length > 0) return false;
+        if (!adPlaceStopOk(this, playerIdx)) return false;
         this._adFinishPlace();
         return true;
     },

@@ -43,7 +43,9 @@ postavy 55–62 (`ARMED_CHARACTERS`).
 - **Fáze `AD_PLACE`** (`pendingAdPlace = { playerIdx, left, reason, from?, oneTarget?, direct? }`):
   žeton za modrou kartu (fronta, hák `_adQueueBlue` ve třech vstupech vyložení), za odhoz nad
   limit (`_adDiscardPlace`, `nextTurn` až po fázi), Nabíjení, Bass Greeves (`oneTarget`),
-  Red Ringo (`from: 'CHAR'`). Cíle `adPlaceTargets` (čte `from` sám).
+  Red Ringo (`from: 'CHAR'`). Cíle `adPlaceTargets` (čte `from` sám). **Žetony ze zásoby se
+  rozmístit musí** (hlášení 114) – přestat dřív smí jen Red Ringo, nebo když není kam
+  (`adPlaceStopOk`, ptá se jí server, tlačítko i `safeAction`).
 - **Platba je součást akce, ne fáze**: `pay: [{ seat, cardId }, …]` (cardId null = postava),
   ověří `adPayOk`/`adUpgradeOk` dřív, než cokoli animuje; odmítnutá akce nic nezaplatí.
   Klient drží rozpracovanou platbu v `selectedState.adUp`/`adPay`, model `adPayNeed`.
@@ -70,7 +72,10 @@ postavy 55–62 (`ARMED_CHARACTERS`).
 - **Buntline** odhazuje fází Brokovnice (`SHOTGUN_DISCARD` s `label`), žádné `AD_DISCARD`.
 - **Thunderer** vrací kartu hned v `playBang` (`_adThunderReturn`), animace přes `gs._adThunderDone`.
 - Karty zpátky do ruky po zrušení (Křesadlovka, Skrč se!) animuje `flushAdAnim` (server/anim.js).
-- Skrč se! je ve svém tahu nehratelná (`nativePlayInTurn`).
+- Skrč se! je ve svém tahu nehratelná (`nativePlayInTurn`). V obraně (hlášení 115) ji klik
+  jen připraví (`selectedState.adDuck` = ID karty, druhý klik zruší): druhý vzatý žeton ji
+  zahraje vylepšenou, klik na odhazovací balíček bez vylepšení. Dokud je připravená, klik
+  na Bednu z ní bere žeton, nebrání s ní.
 
 ## Ruce a stoly (A3)
 

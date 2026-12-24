@@ -175,7 +175,8 @@ mini-rozšíření.
   `resolveCardSelection`, Pat Brennan, Jesse Jones a vynucený odhoz vybavení. Vlaková
   loupež ne.
 - **Výhybka** má vlastní akci `gtr_switch` (`gtrPlaySwitch`, zrcadlo `gtrSwitchOk` /
-  `gtrSwitchPairs`): okno úniku → Henry Block → `_gtrSwitchDo` (znovu ověří).
+  `gtrSwitchPairs`): okno úniku → Henry Block → `_gtrSwitchDo` (znovu ověří). Vybírá se
+  klikem na kartu na stole: nejdřív moje, pak cizí.
 - **Pytel peněz** (`_gtrPlayBag`) kopíruje vrchní hnědou kartu odhozu deskriptorem
   `gtrBagSpec`/`gtrCardSpec` – **stejný tvar jako paměť Lee Van Kliffa** (test je porovná
   pro každý druh hnědé karty) – a spouští ho `_repeatBrownEffect`.
@@ -226,17 +227,29 @@ Nastavení **„Stůl"** je čistě zobrazovací a osobní (`bangTableMode` v lo
 - **A. Celý stůl** (výchozí na PC): stanice a vlak celými kartami v pásu uprostřed stolu.
   Jeviště naroste o `D` (`tableBand`/`withTableBand`, `computeStage(…, extraTop)`
   v core/layout.js), soupeři s kotvou nad y 400 se posunou o `tableShift` (positions.js)
-  a celá scéna se oddálí jedním poměrem (R24). Platební lišta `renderGtrPayBar`. Na mobilu
+  a celá scéna se oddálí jedním poměrem (R24). Na mobilu
   jde zapnout ručně (`tableBandSupported`, V7c). Invarianty v `test/tableBand.test.js`.
   Obchod Zlaté horečky v pásu (S1) zatím není – obchod zůstává oknem.
 - **B. Kompaktní** (výchozí na mobilu): pás z ořezů spodního pruhu karet (`GTR_TRAIN_CROP`,
   `trainStrip`), na mobilu jízdní řád; celé karty v okně „Vlak" (`renderGtrTrainOverlay`,
   hloubka `TRAIN_DEPTH`).
 - Okno „Vlak" otevírá klik na pás/jízdní řád; **samo jen na konečné** (R21). Po vzetí
-  vagonu se zavře (zakrylo by let vagonu na stůl). Okna fází v view/train.js:
-  `renderGtrPickOverlay` (Dobytčák, Poštovní, Salonní, Vagon duchů), `renderGtrMapOverlay`,
-  `renderGtrRobberyOverlay`, `renderGtrSwitchOverlay`, `renderGtrShadeOverlay`,
-  `renderGtrBlazeOverlay`, `renderGtrEvanOverlay`.
+  vagonu se zavře (zakrylo by let vagonu na stůl). Okno má jen to,
+  co na stole neleží: `renderGtrPickOverlay` (Dobytčák, Poštovní, Salonní),
+  `renderGtrMapOverlay`, `renderGtrShadeOverlay`, `renderGtrEvanOverlay`.
+- **Všechno, co na stole leží, se vybírá klikem na stole** (hlášení 110): vagon v pásu,
+  platba kartou z ruky nebo ze stolu (`gtrPayingCost`, `gtrTableRole`), život klikem na
+  životy, Výhybka, Vlaková loupež (tlačítka ODHODIT KARTU / NECHAT SI – BANG!), příjemce
+  vagonu, Vagon duchů i Sgt. Blaze klikem na postavu (`gtrAimRole`/`gtrAimClick` – i na
+  vyřazeného). Co se právě vybírá, píše banner `gtrTableHint`; stav výběru srovnává
+  `gtrTrainSync` před vykreslením desky. V kompaktním vzhledu se v okně „Vlak" vybírá
+  jen vagon, platí se už na stole.
+- **Sgt. Blaze nemá tlačítko**: vybraná hromadná karta (`gtrBlazeKind`, tabulka
+  `GTR_BLAZE_KINDS` v core/trainRobbery.js, společná s botem) dovolí klikem na postavu
+  přepnout, koho efekt mine; zrušený výběr karty volbu smaže.
+- **Ruská ruleta (Fistful):** jako karta Vedle! poslouží Zavazadlový vůz a Služební vůz
+  (platí jinou modrou kartou) – `gtrMissOptions`, `roulette_discard { gtrVia }`. Spací vůz
+  ne, ten je jen BANG!.
 - Volbu Sgt. Blaze (`App.gtrBlazeExempt`) k akcím přibalí obal `socket.emit`
   (view/train.js) – nemusí se sahat na každé místo, odkud se hraje.
 

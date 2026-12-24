@@ -500,9 +500,7 @@ function gtrBotBlazeExempt(state, idx, beliefs, kind) {
 }
 
 // Zahrání karty / aktivace s hromadným efektem → přidá volbu Sgt. Blaze (`exempt`).
-// Karta se pozná z payloadu (ruka / stůl), druh efektu podle typu.
-const GTR_BLAZE_BAD = ['Kulomet', 'Indiáni!', 'Divoká banda', 'Tornádo', 'Poker', 'Nejhledanější', 'Šíp'];
-const GTR_BLAZE_GOOD = ['Salon', 'Hokynářství'];
+// Karta se pozná z payloadu (ruka / stůl), druh efektu říká gtrBlazeKind (core/trainRobbery.js).
 function gtrBotBlazeWrap(state, idx, beliefs, act) {
     if (!act || !act.payload || !gtrBlazePickOk(state, idx, idx)) return act;
     const me = state.players[idx];
@@ -512,8 +510,7 @@ function gtrBotBlazeWrap(state, idx, beliefs, act) {
     else if (act.event === 'play_special' || act.event === 'discard_extra_choose') card = me.hand[pl.cardIdx];
     else if (act.event === 'activate_green_card') card = (me.board || []).find(c => c && c.id === pl.cardId);
     if (!card || typeof pl !== 'object') return act;
-    const kind = GTR_BLAZE_GOOD.includes(card.type) ? 'good'
-        : (GTR_BLAZE_BAD.includes(card.type) || card.discardExtra === 'brawl' || card.effect === 'GTR_CIRCUS') ? 'bad' : null;
+    const kind = gtrBlazeKind(state, card);
     if (!kind) return act;
     const ex = gtrBotBlazeExempt(state, idx, beliefs, kind);
     return ex == null ? act : { ...act, payload: { ...pl, exempt: ex } };
@@ -2992,6 +2989,10 @@ function _decideBotActionRun(state, myIndex, beliefs) {
             if (adCrateOk(state, myIndex)) return { event: 'ad_crate', payload: {} };
             const green = (me.board || []).find(c => rouletteDiscardable(state, me, c, true));
             if (green) return { event: 'roulette_discard', payload: { cardId: green.id, fromBoard: true } };
+            // Služební / Zavazadlový vůz (Velká vlaková loupež) – poslední možnost.
+            const car = gtrBotReact(state, myIndex);
+            if (car) return { event: 'roulette_discard', payload: { cardId: car.payload.boardCardId, fromBoard: true,
+                ...(car.payload.gtrVia != null ? { gtrVia: car.payload.gtrVia } : {}) } };
             return null;
         }
 

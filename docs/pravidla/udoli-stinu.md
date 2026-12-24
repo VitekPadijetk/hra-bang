@@ -126,8 +126,9 @@ Evelyn ve slotu schopností; výstřel z ruky posílá jen `emitPlayBang` (view/
 ## Kolečko voleb (F4)
 
 **`pendingVosRound`** (logic/valley.js – `_startVosRound`/`_advanceVosRound`/`_vosRoundPick`/
-`_finishVosRound`/`vosPokerTake`) pro **Divokou bandu** (`BANDIDOS_DISCARD`, odhazuje se
-hned), **Tornádo** (`TORNADO_PICK`) a **Poker** (`POKER_PICK` → `POKER_TAKE`).
+`_finishVosRound`/`vosPokerTake`) pro **Divokou bandu** (`BANDIDOS_DISCARD`, vybírá se
+naráz, ale odhazuje v pořadí hráčů u stolu – `order` a `_vosBandidosFlush`: karta počká,
+až odhodí všichni před ní, hlášení 116), **Tornádo** (`TORNADO_PICK`) a **Poker** (`POKER_PICK` → `POKER_TAKE`).
 
 **Z ruky vybírají všichni naráz** (`waiting` = kdo ještě nevybral) – jediné místo hry, kde
 se čeká na víc hráčů najednou, proto **`pendingActors`/`waitingStatusFor`**

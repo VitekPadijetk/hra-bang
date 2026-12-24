@@ -332,6 +332,8 @@ nemůže, ztrácí 2 životy a efekt končí."
   fungují zvýrazněné životy, záchrana Pivem i Sidem, guard, klient i bot – a `pendingActor`
   ve fázi `ROULETTE_DISCARD` je VŽDY hráč, který kartu má, takže se hra nemá jak zaseknout
   na kliku, který nikdo neudělá.
+- **Místo karty poslouží i Bedna a vagony** (Zavazadlový, Služební – `gtrMissOptions`,
+  viz [vlakova-loupez.md](vlakova-loupez.md)); `rouletteHasCard` je počítá taky.
 - **Co se počítá za „kartu Vedle!"** rozhoduje jediný helper `rouletteDiscardable`
   ([core/playability.js](core/playability.js)): z ruky Vedle!, Úhyb, u Calamity Janet
   i Bang!, u **Eleny Fuente libovolná karta** – a ze stolu zelená Vedle!-karta

@@ -192,6 +192,18 @@ function renderGameBoard() {
     drawGtrTrain(L);
 
     const handlePanicCBClick = (targetIdx, area, boardIdx = null) => {
+        // Zlatá horečka – Láhev / Komplic jako Panika! / Cat Balou: kliká se rovnou na kartu,
+        // cíl i karta jdou v jednom sledu. Kdyby server napřed otevřel okno úniku, výběr
+        // karty odmítne a hráč klikne znovu (jako u adBoardPickClick).
+        if (gearCardPickOk(targetIdx)) {
+            socket.emit('gear_target', { targetIdx });
+            setTimeout(() => {
+                socket.emit('select_target_card', { attackerIdx: myIndex, targetIdx, area, cardIdx: boardIdx });
+            }, 50);
+            App.blockInput = true;
+            renderUI();
+            return true;
+        }
         // Zelená karta se steal/discard efektem ze stolu (Krytý vůz / Kankán): klik na
         // kartu soupeře = cíl aktivace. Pošleme activate_green_card.
         if (selectedState.greenCardId != null &&
@@ -716,7 +728,7 @@ function adPaySelCard() {
 function adPayNeed() {
     if (selectedState.adAl) return AD_AL_COST;
     if (selectedState.adMex) return AD_MEXICALI_COST;
-    if (selectedState.adDuck) return 2;
+    if (selectedState.adDuck != null) return 2;
     const c = adPaySelCard();
     return c ? (selectedState.adUp || 0) * adUpgradeCost(c) : 0;
 }
@@ -743,6 +755,34 @@ function adPaySourceOk(cardId) {
 function adPayTake(cardId) {
     if (!adPaySourceOk(cardId)) return;
     selectedState.adPay = (selectedState.adPay || []).concat([{ seat: myIndex, cardId: cardId == null ? null : cardId }]);
+    // Skrč se!: s druhým žetonem se rovnou hraje (cíl nemá, není na co čekat).
+    if (selectedState.adDuck != null && adPayDone()) { adDuckPlay(true); return; }
+    renderUI();
+}
+
+// ── Skrč se! v obraně: klik na kartu ji připraví, klik na 2 žetony ji zahraje s vylepšením
+// (karta zpátky do ruky), klik na odhazovací balíček bez něj. `selectedState.adDuck` = ID karty.
+function adDuckCardOk(card) {
+    const pr = state?.pendingResponse;
+    return !App.blockInput && !!card && card.type === 'Skrč se!' && state.phase === 'RESPOND' && !!pr?.active &&
+        pr.targetIdx === myIndex && pr.requiredCard === 'Vedle!' && !vosUnavoidable(state) &&
+        playsAsMissed(state, state.players[myIndex], card) && adUpgradeMax(state, myIndex, card) >= 1;
+}
+function adDuckArmed() {
+    if (selectedState.adDuck == null || myIndex == null) return null;
+    const c = (state.players[myIndex].hand || []).find(x => x && x.id === selectedState.adDuck);
+    return adDuckCardOk(c) ? c : null;
+}
+function adDuckPlay(upgraded) {
+    const c = adDuckArmed();
+    if (!c) return;
+    const index = state.players[myIndex].hand.indexOf(c);
+    socket.emit('respond_to_card', { playerIdx: myIndex, cardIndex: index,
+        ...(upgraded ? { up: 1, pay: selectedState.adPay || [] } : {}) });
+    if (state.pendingResponse) state.pendingResponse.active = false;
+    optimisticRemoveCard(index);
+    selectedState = { cardIndex: null, action: null };
+    App.blockInput = true;
     renderUI();
 }
 
@@ -786,6 +826,25 @@ function _vosAimFor(me, card) {
     if (id == null || !me || !card || typeof aimOk !== 'function') return null;
     const aim = (me.hand || []).find(c => c && c.id === id);
     return aim && aimOk(state, me, myIndex, card, aim) ? aim : null;
+}
+
+// ── Fistful – Odražená střela na moji kartu ────────────────────────────────────
+// Neubránit se = klik na ohroženou kartu (na životy ne, o život nejde).
+function ricoAccept() {
+    if (App.blockInput) return;
+    socket.emit('respond_to_card', { playerIdx: myIndex, cardIndex: null });
+    if (state.pendingResponse) state.pendingResponse.active = false;
+    selectedState = { cardIndex: null, action: null };
+    App.blockInput = true;
+    renderUI();
+}
+// Jde ohroženou kartou samotnou střelu odrazit (Bedna, zelená karta Vedle!)?
+function ricoSelfDefends(card) {
+    if (!card) return false;
+    if (card.type === 'Bedna') return adCrateOk(state, myIndex);
+    if (!card.green || card.activate !== 'miss' || boardDeadFor(state) || vosUnavoidable(state)) return false;
+    const o = state.pendingResponse?.originatorIdx;
+    return !(o != null && o === state.currentPlayerIndex && hasAbility(state.players[o], 'Belle Star'));
 }
 
 // ── Ozbrojení a nebezpeční – zapnutý Bandalír (bug V) ───────────────────────────
@@ -862,7 +921,9 @@ function adAimRole(idx) {
     if (App.blockInput || !state || myIndex == null) return false;
     // Velká vlaková loupež – Plošinový vůz / Vagon duchů: komu vzatý vagon vyložit (klik
     // na postavu, i vlastní). Běží i na konečné (GTR_EOTL_TAKE), proto před dotazem na fázi.
-    if (selectedState.gtrPlace) return gtrPlaceAimOk(idx);
+    // Stejně se dává šerifův Vagon duchů a vybírá, koho vyjme Sgt. Blaze (view/train.js).
+    if (gtrAimRole(idx)) return true;
+    if (selectedState.gtrPlace) return false;
     // Fáze A4: předání Bomby po červeném sejmutí – klik na hráče, komu ji pošlu.
     if (state.phase === 'AD_BOMB_PASS') {
         return state.pendingAdBombPass?.playerIdx === myIndex && adBombPassTargets(state, myIndex).includes(idx);
@@ -891,11 +952,7 @@ function adAimRole(idx) {
 // a odejde až s posledním; Squaw pak pokračuje výběrem karty na stole cíle (řídí server).
 function adAimClick(idx) {
     if (!adAimRole(idx)) return;
-    if (selectedState.gtrPlace) {
-        gtrEmitTake(selectedState.gtrPlace, idx);   // view/train.js (zamkne vstup sám)
-        renderUI();
-        return;
-    }
+    if (gtrAimRole(idx)) { gtrAimClick(idx); return; }
     if (state.phase === 'AD_BOMB_PASS') {
         socket.emit('ad_bomb_pass', { targetIdx: idx });
     } else if (selectedState.adUse) {
@@ -947,6 +1004,16 @@ function adBoardPick() {
     if (selectedState.action === 'Squaw' && selectedState.cardIndex != null &&
         me?.hand?.[selectedState.cardIndex] && adPayDone()) return 'squaw';
     return null;
+}
+// Zlatá horečka – Láhev / Komplic zahrané jako Panika! / Cat Balou (fáze GEAR_TARGET):
+// vybírá se rovnou karta cíle, ne nejdřív hráč. Platné cíle posílá server.
+function gearCardPick() {
+    return !App.blockInput && state?.phase === 'GEAR_TARGET' && myIndex != null &&
+        state.pendingGearTarget?.playerIdx === myIndex &&
+        ['PANIC', 'CAT_BALOU'].includes(state.pendingGearTarget.mode);
+}
+function gearCardPickOk(idx) {
+    return gearCardPick() && (state.pendingGearTarget.targets || []).includes(idx);
 }
 // Smí se při tom míření kliknout na karty ve hře hráče `idx`?
 function adBoardPickOk(idx) {
@@ -1092,7 +1159,7 @@ function drawOpponents(ctx) {
         const _adPickHere = !!adBoardPick() && adBoardPickOk(actualIdx);
         const canTargetThisPlayer = !App.blockInput && (
             (isPanicCBActive && panicInRange && isInPlay(player)) ||      // i Duch (Údolí stínů)
-            (isDeSteal && isInPlay(player)) || isServerCardSelect || _adPickHere);
+            (isDeSteal && isInPlay(player)) || isServerCardSelect || _adPickHere || gearCardPickOk(actualIdx));
         // Fistful – Odražená střela: klikatelné jsou VYLOŽENÉ karty kteréhokoli soupeře
         // (vzdálenost nehraje roli, FAQ Q15).
         const isRicochetTarget = _ricoArmed && ricochetTargetOk(state, myIndex, actualIdx);
@@ -1114,8 +1181,9 @@ function drawOpponents(ctx) {
         // vybírá klikem na postavu; seznam platných cílů posílá server (pendingGearTarget
         // .targets), ať se klient s pravidly nerozejde. Sebe si hráč vybere klikem na
         // vlastní postavu (gearSelfPick v drawMyArea, bug 74).
+        // (Láhev / Komplic jako Panika! a Cat Balou se klikají rovnou na kartu – gearCardPick.)
         const isGearTargetMine = state.phase === 'GEAR_TARGET' && !App.blockInput &&
-            state.pendingGearTarget?.playerIdx === myIndex;
+            state.pendingGearTarget?.playerIdx === myIndex && !gearCardPick();
         const gearTargetValid = isGearTargetMine &&
             (state.pendingGearTarget.targets || []).includes(actualIdx);
         // Divoký západ – Flint Westwood: nabitá schopnost čeká na klik na postavu soupeře
@@ -1235,7 +1303,7 @@ function drawOpponents(ctx) {
         const _duchTarget = (selectedState.action === 'Duch' && !!_selCard &&
             vosPlaceTargetOk(state, actualIdx, _selCard)) ||
             // …a Vagon duchů (Velká vlaková loupež) vrací do hry i vyřazeného.
-            gtrPlaceAimOk(actualIdx);
+            gtrAimRole(actualIdx);
         const addCharInteraction = (sprite) => {
             // Duch (Město duchů, High Noon) je na svůj tah zpátky ve hře – kreslí se
             // jako hráč na tahu a dá se na něj cílit, i když má 0 životů. Duch z Údolí
@@ -1286,7 +1354,8 @@ function drawOpponents(ctx) {
             sprite._zoomKey = 'char:' + actualIdx;   // stabilní klíč zoomu (přežije překreslení)
 
             if (adMexTarget || adAimHere) {
-                    sprite.setTint(0x88ff88);
+                    // Zlatě = koho vyjme Sgt. Blaze.
+                    sprite.setTint(App.gtrBlazeExempt === actualIdx ? 0xffd27a : 0x88ff88);
                 } else if (adQuickPicked(actualIdx) && selectedState.action === 'Šíp') {
                     sprite.setTint(0xffd27a);   // Šíp: už zvolený cíl
                 } else if (isShoot) {
@@ -1419,6 +1488,7 @@ function drawOpponents(ctx) {
                     const aj = (player.board || []).some(c => c.type === "Vězení");
                     sprite.setTint((!aj && player.role !== "Sheriff") ? 0x88ff88 : 0xff6666);
                 } else if (isPlace) sprite.setTint(placeOk ? 0x88ff88 : 0xff6666);
+                else if (adMexTarget || adAimHere) sprite.setTint(App.gtrBlazeExempt === actualIdx ? 0xffd27a : 0x88ff88);
                 else if (isCurrent) sprite.setTint(0x88ff88);
                 else if (isWaiting) sprite.setTint(WAIT_TINT);
                 else sprite.clearTint();
@@ -1600,7 +1670,9 @@ function drawOpponents(ctx) {
             // dostane jen tehdy, když je nabité „donutit odhodit" (viz níž).
             const _gearForceHere = card._gear != null && !!selectedState.gearForce &&
                 gearForceOk(state, myIndex, actualIdx, card._gear);
-            bCard.setInteractive({ useHandCursor: ((canTargetThisPlayer || isPatDraw || isRicochetTarget) && !card._pseudo) || _gearForceHere });
+            // Velká vlaková loupež – Výhybka: cizí karta, za kterou měním svou (view/train.js).
+            const _gtrRole = card._pseudo ? null : gtrTableRole(actualIdx, card, 'board');
+            bCard.setInteractive({ useHandCursor: ((canTargetThisPlayer || isPatDraw || isRicochetTarget || !!_gtrRole) && !card._pseudo) || _gearForceHere });
             // Zvětšit jde i karta role (vyřazený hráč / hra pro 3) – text na ní je vysázený
             // drobně a v herní velikosti se nedá přečíst. Klik na ni nikdy nejde (kurzor
             // zůstává šipkou), klíč zoomu je stejný jako u mojí role v drawMyArea.
@@ -1624,7 +1696,10 @@ function drawOpponents(ctx) {
 
             // Ozbrojení a nebezpeční – Frankie Canton: klik na Nebezpečnou kartu soupeře
             // = vezmi z ní 1 žeton (karta na posledním žetonu odejde).
-            if (!card._pseudo && card.dangerous && adFrankieCardOk(actualIdx, card.id)) {
+            if (_gtrRole) {
+                bCard.setTint(_gtrRole.tint);
+                bCard.on('pointerdown', () => { if (!App.blockInput) _gtrRole.onClick(); });
+            } else if (!card._pseudo && card.dangerous && adFrankieCardOk(actualIdx, card.id)) {
                 bCard.setTint(0x88ff88);
                 if (bCard.input) bCard.input.cursor = 'pointer';
                 bCard.on('pointerdown', () => adFrankieTake(actualIdx, card.id));
@@ -2229,7 +2304,8 @@ function drawMyArea(ctx) {
         const isMyNoonDamage = state.phase === "NOON_DAMAGE" &&
             state.pendingNoonDamage?.playerIdx === myIndex;
 
-        if (state.phase === "RESPOND" && state.pendingResponse?.active && state.pendingResponse.targetIdx === myIndex) {
+        if (state.phase === "RESPOND" && state.pendingResponse?.active && state.pendingResponse.targetIdx === myIndex &&
+            !_ricoDefend) {   // Odražená střela míří na kartu, ne na život – kliká se na ni
             _myLivesTint = 0xff4444;
             _myLivesClick = () => {
                 // Zamčené UI (běží animace / cinematika vyřazení) → klik ignoruj; jinak
@@ -2256,6 +2332,10 @@ function drawMyArea(ctx) {
                 App.blockInput = true;
                 renderUI();
             };
+        } else if (gtrPayingCost() === 'LIFE') {
+            // Velká vlaková loupež: stanice za 1 život – potvrzuje se klikem na životy.
+            _myLivesTint = 0xff8844;
+            _myLivesClick = () => { gtrTakeCommit(); renderUI(); };
         } else if (selectedState.chuck && state.phase === "PLAY" && state.currentPlayerIndex === myIndex) {
             // Chuck Wengam nabitý: klik na životy = ztrať 1 život → lízni 2 (ručně na balíček).
             _myLivesTint = 0xff8844;
@@ -2353,7 +2433,7 @@ function drawMyArea(ctx) {
             selectedState.cardIndex != null ? me.hand[selectedState.cardIndex] : null;
         const placeSelfMode = !!_placeCard && !App.blockInput && vosPlaceTargetOk(state, myIndex, _placeCard);
         const gearSelfPick = state.phase === 'GEAR_TARGET' && !App.blockInput &&
-            state.pendingGearTarget?.playerIdx === myIndex;
+            state.pendingGearTarget?.playerIdx === myIndex && !gearCardPick();
         const gearSelfValid = gearSelfPick && (state.pendingGearTarget.targets || []).includes(myIndex);
         // Ozbrojení a nebezpeční: postava je cíl rozmístění žetonu (AD_PLACE) i zdroj
         // platby za vylepšení (žeton z postavy).
@@ -2389,7 +2469,7 @@ function drawMyArea(ctx) {
             charImg.setTint(0xffd27a);
             charImg.on('pointerdown', () => adPayTake(null));
         } else if (adSelfAim) {
-            charImg.setTint(0x88ff88);
+            charImg.setTint(App.gtrBlazeExempt === myIndex ? 0xffd27a : 0x88ff88);
             charImg.on('pointerdown', () => adAimClick(myIndex));
         }
 
@@ -2673,7 +2753,7 @@ function drawMyArea(ctx) {
         // Dodge City: Rýžovací mísa a Batoh ve svém tahu, Batoh navíc jako záchrana
         // posledního života (pak svítí žlutě jako záchranné Pivo). Co je zrovna klikací,
         // říkají predikáty z core/goldRush.js – tytéž, podle kterých rozhoduje server.
-        const _gearUseFree = !App.blockInput && selectedState.cardIndex === null &&
+        const _gearUseFree = !App.blockInput && selectedState.cardIndex === null && !gtrTablePicking() &&
             selectedState.sidKetchum === undefined && !selectedState.gearForce;
         const _rucksackSave = _gearUseFree && gearRucksackSaveOk(state, myIndex);
         const _gearUseEvent = (g) => {
@@ -2724,6 +2804,19 @@ function drawMyArea(ctx) {
             });
         });
 
+        // Velká vlaková loupež – výběr karet přímo na stole: platba stanice, Výhybka a
+        // Vlaková loupež (gtrTableRole, view/train.js). Jiné kliky tehdy karty nemají.
+        const _gtrPicking = gtrTablePicking();
+        if (_gtrPicking) {
+            myBoardSprites.forEach(({ sprite, card }) => {
+                const role = gtrTableRole(myIndex, card, 'board');
+                if (!role) return;
+                sprite.setTint(role.tint);
+                if (sprite.input) sprite.input.cursor = 'pointer';   // setInteractive kurzor nepřepíše
+                sprite.on('pointerdown', () => { if (!App.blockInput) role.onClick(); });
+            });
+        }
+
         // Fistful – Odražená střela: karta, o kterou právě jde. Ať hráč vidí, co brání
         // (životy zůstávají netknuté – Pivo ani Sid ji zachránit nemůžou).
         if (_ricoDefend) {
@@ -2731,6 +2824,11 @@ function drawMyArea(ctx) {
                 if (card._isColt || card.id !== _ricoDefend.cardId) return;
                 sprite.setTint(RICOCHET_TINT);
                 App.attackPulse.push(sprite);
+                // Klik na ohroženou kartu = nebráním se, ať se zničí. (Když jde právě tahle
+                // karta použít k obraně, klik ji použije a zničit ji nechá tlačítko níž.)
+                if (App.blockInput || ricoSelfDefends(card)) return;
+                if (sprite.input) sprite.input.cursor = 'pointer';
+                sprite.on('pointerdown', ricoAccept);
             });
         }
 
@@ -2739,7 +2837,7 @@ function drawMyArea(ctx) {
         // POUŽÍVAJÍ (Eso v rukávu, Bečka piva, Zvonice) – jako placené vybavení Zlaté
         // horečky. Co je klikací, říkají predikáty z core/armed.js.
         if (adOn(state)) {
-            const _adUseFree = !App.blockInput && selectedState.cardIndex === null &&
+            const _adUseFree = !App.blockInput && selectedState.cardIndex === null && !_gtrPicking &&
                 selectedState.sidKetchum === undefined && !selectedState.gearForce && !selectedState.adBand;
             myBoardSprites.forEach(({ sprite, card }) => {
                 if (card._isColt || !card.dangerous) return;
@@ -2748,7 +2846,7 @@ function drawMyArea(ctx) {
                     // Zapnutý Bandalír: svítí, druhý klik ho vypne (i s vybranou kartou BANG!).
                     tint = 0xffd27a; hover = 0xffe9b0;
                     onClick = () => { selectedState = { cardIndex: null, action: null }; renderUI(); };
-                } else if (!App.blockInput && card.type === 'Bedna' && adCrateOk(state, myIndex)) {
+                } else if (!App.blockInput && card.type === 'Bedna' && selectedState.adDuck == null && adCrateOk(state, myIndex)) {
                     // Bedna (bug V): v obraně se použije klikem na ni („jako Vedle!" za 2 ⛁),
                     // v RESPOND i ještě ve fázi BARREL_DRAW – kdy smí, říká adCrateOk.
                     tint = 0x88ff88; hover = 0x00ff00;
@@ -2883,14 +2981,24 @@ function drawMyArea(ctx) {
             const _gtrSlPay = selectedState.action === 'GTR_SLEEPER_PAY' && selectedState.greenCardId != null
                 ? gtrBlueSources(state, myIndex, selectedState.greenCardId).map(c => c.id) : [];
             const _gtrTurn = state.phase === 'PLAY' && state.currentPlayerIndex === myIndex && !App.blockInput &&
-                selectedState.cardIndex === null && !_lawForced;
+                selectedState.cardIndex === null && !_lawForced && !_gtrPicking;
             myBoardSprites.forEach(({ sprite, card }) => {
                 if (!card || card._isColt) return;
                 let tint = null, hover = 0xddffdd, onClick = null;
-                const _rx = _gtrReact.find(o => o.payId === card.id);
+                // (Kartou, o kterou v Odražené střele jde, se vagonem neplatí – přišel by o ni tak jako tak.)
+                const _rx = _ricoDefend && _ricoDefend.cardId === card.id ? null
+                    : _gtrReact.find(o => o.payId === card.id);
                 if (_rx) {
                     tint = 0xffff44; hover = 0xffff88;
                     onClick = () => {
+                        // Fistful – Ruská ruleta: táž karta se jen odhazuje jinou akcí.
+                        if (_isRouletteMine) {
+                            socket.emit('roulette_discard', { cardId: card.id, fromBoard: true,
+                                                              ...(_rx.via !== _rx.payId ? { gtrVia: _rx.via } : {}) });
+                            App.blockInput = true;
+                            renderUI();
+                            return;
+                        }
                         if (state.pendingResponse) state.pendingResponse.active = false;
                         socket.emit('respond_to_card', { playerIdx: myIndex, cardIndex: null, boardCardId: card.id,
                                                          ...(_rx.via !== _rx.payId ? { gtrVia: _rx.via } : {}) });
@@ -2938,7 +3046,7 @@ function drawMyArea(ctx) {
             // zelený bang-efekt by jinak vyčerpal limit Bang! (server to odmítne, viz
             // _lawLocked).
             const greenTurn = state.phase === 'PLAY' && state.currentPlayerIndex === myIndex &&
-                selectedState.cardIndex === null && !App.blockInput && !isPanicCBMyTurn &&
+                selectedState.cardIndex === null && !App.blockInput && !isPanicCBMyTurn && !_gtrPicking &&
                 !boardDeadFor(state) && !_lawForced;
             // isRespondMiss / _belleIgnoresBoard viz výše (počítá se před kreslením desky,
             // rozhoduje i o tom, jestli se zelená Vedle!-karta smí šedivit).
@@ -3249,7 +3357,8 @@ function drawMyArea(ctx) {
                                        _aimPartner || _isLawForced;
 
                 // Vybraná karta se vysune – s připojenou Dvojitou ranou obě (hrají se spolu).
-                const _isSelected = selectedState.cardIndex === index || _isAimAttached;
+                const _isSelected = selectedState.cardIndex === index || _isAimAttached ||
+                    (selectedState.adDuck != null && selectedState.adDuck === card.id);
                 if (_isSelected) {
                     cSprite.y -= 20;
                     cSprite.setTint(0xddffdd);
@@ -3257,6 +3366,15 @@ function drawMyArea(ctx) {
                 // Zlatá vynucené karty (Právo západu) má přednost přede vším ostatním –
                 // i před zeleným zvýrazněním právě vybrané karty (ta se pozná vysunutím).
                 if (_isLawForced) cSprite.setTint(0xffcc33);
+
+                // Velká vlaková loupež: platím stanici – svítí karty, kterými to jde, zbytek zašedne.
+                const _gtrPaying = gtrPayingCost() != null;
+                const _gtrHandRole = _gtrPaying ? gtrTableRole(myIndex, card, 'hand') : null;
+                const _gtrHandTint = !_gtrPaying ? null : _gtrHandRole ? _gtrHandRole.tint : 0x777777;
+                if (_gtrPaying) {
+                    cSprite.setTint(_gtrHandTint);
+                    if (_gtrHandRole?.picked) cSprite.y -= 20;
+                }
 
                 // Reflow slide: když se změnil počet karet, ostatní dokloužou na nové místo
                 // místo skoku. Staged (Sid) / zmenšenou hlavní kartu nekloužeme – mají vlastní transformaci.
@@ -3276,6 +3394,7 @@ function drawMyArea(ctx) {
                     if (pointer?.wasTouch) return;
                     startCardZoom(getTex(card.id), card.id);
                     isHovered = true;
+                    if (_gtrPaying) { if (_gtrHandRole) cSprite.setScale(baseScale * 1.05); return; }
                     // Údolí stínů – kolečko voleb: barva (modrá = vybírej, šedá = označeno)
                     // zůstává, hover kartu jen trochu zvětší (jako u Ranče).
                     if (isVosMine || _vosDone) { if (!isVosPicked) cSprite.setScale(baseScale * 1.05); return; }
@@ -3303,6 +3422,7 @@ function drawMyArea(ctx) {
                 cSprite.on('pointerout', () => {
                     scheduleZoomFade();
                     isHovered = false;
+                    if (_gtrPaying) { cSprite.setScale(baseScale); cSprite.setTint(_gtrHandTint); return; }
                     // Zlatá (Právo západu) drží i nad vybranou kartou – jen měřítko zpět.
                     if (_isLawForced) { cSprite.setScale(baseScale); cSprite.setTint(0xffcc33); return; }
                     if (isVosMine || _vosDone) {
@@ -3329,6 +3449,7 @@ function drawMyArea(ctx) {
                     // „odhoď další kartu"/José/Doc jdou mimo ni – bez tohohle šel v mezidobí
                     // odeslat druhý klik (a zvýraznění zůstalo svítit až do příchodu stavu).
                     if (App.blockInput) return;
+                    if (_gtrPaying) { if (_gtrHandRole) _gtrHandRole.onClick(); return; }
                     // Fistful – Právo západu: vynucenou kartou se platit ani vyměňovat nedá
                     // (server klik zahodí) – v režimech ceny na ni klik nedělá nic.
                     if (_lawProt && !isDAmain && _lawCostMode) return;
@@ -3575,13 +3696,17 @@ function drawMyArea(ctx) {
                             renderUI();
                             return;
                         case 'RESPOND': {
-                            // Ozbrojení a nebezpeční – Skrč se! s vylepšením: až po zaplacení
-                            // (banner „Zaplať 2 ⛁"), a jen klikem právě na Skrč se!.
-                            const _duckUp = !!selectedState.adDuck && me.hand[intent.index]?.type === 'Skrč se!';
-                            if (_duckUp && !adPayDone()) return;
+                            // Ozbrojení a nebezpeční – Skrč se!, které jde vylepšit: klik ho jen
+                            // připraví (druhý klik zruší), zahraje ho až žetony nebo klik na
+                            // odhazovací balíček (adDuckPlay).
+                            if (adDuckCardOk(card)) {
+                                selectedState = selectedState.adDuck === card.id ? { cardIndex: null, action: null }
+                                    : { cardIndex: null, action: null, adDuck: card.id, adPay: [] };
+                                renderUI();
+                                return;
+                            }
                             if (state.pendingResponse) state.pendingResponse.active = false;
-                            socket.emit('respond_to_card', { playerIdx: myIndex, cardIndex: intent.index,
-                                ...(_duckUp ? { up: 1, pay: selectedState.adPay || [] } : {}) });
+                            socket.emit('respond_to_card', { playerIdx: myIndex, cardIndex: intent.index });
                             optimisticRemoveCard(intent.index);
                             selectedState = { cardIndex: null, action: null };
                             App.blockInput = true;
@@ -3606,14 +3731,15 @@ function drawMyArea(ctx) {
                             selectedState.cardIndex = intent.index;
                             selectedState.action = intent.action;
                             delete selectedState.gtrSteam;   // Plnou parou vpřed: volba patří kartě
-                            // Velká vlaková loupež – Vodojem: vagon se vybírá ve vlaku (okno
-                            // „Vlak" / lišta pod pásem), zahrání posílá tlačítko tam.
+                            // Velká vlaková loupež – Vodojem: vagon se vybírá klikem ve vlaku
+                            // (v kompaktním režimu v okně „Vlak") a tím se karta zahraje.
                             if (intent.action === 'GTR_WATER') {
                                 App.gtrTrain = { mode: 'water', cardIdx: intent.index, carIdx: null,
-                                                 advance: false, pay: [], placeOn: null };
-                            } else if (App.gtrTrain && App.gtrTrain.mode === 'water') {
+                                                 advance: false, pay: [] };
+                            } else {
                                 App.gtrTrain = null;
                             }
+                            App.gtrBlazeExempt = null;   // volba Sgt. Blaze patří kartě
                             // Fistful – Odstřelovač: nabití patří KONKRÉTNÍ kartě, výběr
                             // jiné ho ruší (jinak by zůstalo viset u karty, se kterou už
                             // pravidla Odstřelovače nenabízejí).
@@ -3756,7 +3882,8 @@ function drawMyArea(ctx) {
                  'GRINNER_GIVE', 'VALENTINE_DISCARD', 'DUTCH_DISCARD', 'GEAR_MODE',
                  'SHOTGUN_DISCARD', 'LEMONADE_OFFER', 'EVADE_OFFER', 'SAVE_OFFER', 'SAVE_REWARD',
                  'BANDIDOS_DISCARD', 'TORNADO_PICK', 'POKER_PICK', 'POKER_TAKE',
-                 'AD_REDRAW_OFFER', 'AD_AL_OFFER'].includes(state.phase)
+                 'AD_REDRAW_OFFER', 'AD_AL_OFFER', 'GTR_ROBBERY', 'GTR_EOTL_TAKE', 'GTR_BLAZE',
+                 'GTR_GHOST_GIVE'].includes(state.phase)
             // Fistful – Právo západu: dokud drží vynucenou kartu, nesmí hráč nic jiného
             // (server to odmítne, viz _lawLocked) – tlačítko by jen slibovalo.
             && !_lawForced && !_sniperCan && !_showdownCan && !_steamCan
@@ -3897,13 +4024,10 @@ function drawMyArea(ctx) {
                 onClick: () => {
                     if (App.blockInput || !_vOk) return;
                     App.blockInput = true;
-                    App.vosSentIds = _vIds.slice();
+                    if (_vosRound.kind !== 'BANDIDOS') App.vosSentIds = _vIds.slice();
                     App.vosSel.clear();
+                    // (Karty z ruky neodebírej – i Divoká banda odhazuje, až na hráče přijde řada.)
                     socket.emit('vos_pick', { cardIds: _vIds, playerIdx: myIndex });
-                    if (_vosRound.kind === 'BANDIDOS') _vIds.forEach(id => {
-                        const i = me.hand.findIndex(c => c && c.id === id);
-                        if (i !== -1) optimisticRemoveCard(i);
-                    });
                     renderUI();
                 },
             });
@@ -3961,11 +4085,12 @@ function drawMyArea(ctx) {
             if (App.blockInput) { _lmSkip.setAlpha(0.45); _lmSkip.disableInteractive(); }
         }
 
-        // ── Ozbrojení a nebezpeční – rozmístění žetonů: zbytek nechat v zásobě ──────
-        // Žetony se dávají klikem na moji Nebezpečnou kartu / postavu; tohle je „stačí".
+        // ── Ozbrojení a nebezpeční – rozmístění žetonů: „stačí" (jen Red Ringo) ──────
+        // Žetony se dávají klikem na moji Nebezpečnou kartu / postavu a vzít se musí;
+        // přestat smí jen Red Ringo („až 2" z postavy) – adPlaceStopOk (core/armed.js).
         // Sedí v místě „Ukončit tah" – mimo fázi PLAY se nekreslí, takže je slot volný.
-        if (state.phase === "AD_PLACE" && state.pendingAdPlace?.playerIdx === myIndex) {
-            const { bg: _adSkip } = themeButton(gameScene, L.btnEndX, L.btnEndY, 320, L.btnH, 'NECHAT V ZÁSOBĚ ↷', {
+        if (state.phase === "AD_PLACE" && adPlaceStopOk(state, myIndex)) {
+            const { bg: _adSkip } = themeButton(gameScene, L.btnEndX, L.btnEndY, 320, L.btnH, 'NECHAT NA POSTAVĚ ↷', {
                 fill: THEME.color.dangerDarkNum, fillHover: 0x9a3030, stroke: THEME.color.dangerNum,
                 fontSize: '22px',
                 onClick: () => {
@@ -4316,31 +4441,19 @@ function drawMyArea(ctx) {
 
         // Bedna se v obraně používá klikem na kartu na stole (bug V, drawMyArea).
 
-        // ── Ozbrojení a nebezpeční – Skrč se! s vylepšením (karta zpátky do ruky) ────
-        // Přepínač zapne platbu 2 ⛁ (banner); po zaplacení se Skrč se! zahraje klikem
-        // na ni v ruce. Slot po tlačítku Bedny je volný (Bedna se kliká na stole, bug V).
-        const _adDuckCard = (state.phase === 'RESPOND' && state.pendingResponse?.active &&
-            state.pendingResponse.targetIdx === myIndex && state.pendingResponse.requiredCard === 'Vedle!' &&
-            !vosUnavoidable(state))
-            ? (me.hand || []).find(c => c && c.type === 'Skrč se!' && playsAsMissed(state, me, c)) : null;
-        if (_adDuckCard && adUpgradeMax(state, myIndex, _adDuckCard) >= 1) {
-            const _dkSlot = abilExtraSlot(L, _abilX);
-            const _dkOn = !!selectedState.adDuck;
-            const { bg: _dkBtn, txt: _dkTxt } = themeButton(gameScene, _dkSlot.x, _dkSlot.y, _dkSlot.w, _dkSlot.h,
-                _dkOn ? 'SKRČ SE! + ZPĚT DO RUKY: zrušit ↩' : '⛁ SKRČ SE! + ZPĚT DO RUKY (2 ⛁)', {
-                ...themeToggleStyle(_dkOn), fontSize: '20px',
-                onClick: () => {
-                    if (App.blockInput) return;
-                    selectedState = _dkOn ? { cardIndex: null, action: null }
-                                          : { cardIndex: null, action: null, adDuck: true, adPay: [] };
-                    renderUI();
-                },
+        // Skrč se! s vylepšením nemá tlačítko – klik na kartu ji připraví (adDuckCardOk).
+        if (selectedState.adDuck != null && !App.blockInput && !adDuckArmed()) {
+            selectedState = { cardIndex: null, action: null };   // obrana skončila – platba propadá
+        }
+
+        // ── Fistful – Odražená střela na kartu, kterou se sám můžu bránit (Bedna, zelená) ──
+        // Klik na ni ji použije k obraně, takže „nech ji zničit" potřebuje tlačítko.
+        if (_ricoDefend && ricoSelfDefends([me.weapon, ...(me.board || [])].find(c => c && c.id === _ricoDefend.cardId))) {
+            const { bg: _rcBtn } = themeButton(gameScene, L.btnEndX, L.btnEndY, 300, L.btnH, 'NECHAT ZNIČIT ↷', {
+                fill: THEME.color.dangerDarkNum, fillHover: 0x9a3030, stroke: THEME.color.dangerNum,
+                fontSize: '22px', onClick: ricoAccept,
             });
-            if (_dkTxt.width > _dkSlot.w - 20) _dkTxt.setScale((_dkSlot.w - 20) / _dkTxt.width);
-            if (App.blockInput) { _dkBtn.setAlpha(0.45); _dkBtn.disableInteractive(); }
-        } else if (selectedState.adDuck) {
-            delete selectedState.adDuck;   // obrana skončila – rozpracovaná platba propadá
-            selectedState.adPay = [];
+            if (App.blockInput) { _rcBtn.setAlpha(0.45); _rcBtn.disableInteractive(); }
         }
 
         // ── Ozbrojení a nebezpeční – Mexicali Kid: výstřel za 2 ⛁ (jednou za tah) ────
@@ -4391,30 +4504,43 @@ function drawMyArea(ctx) {
             if (_abTxt.width > 320) _abTxt.setScale(320 / _abTxt.width);
             if (App.blockInput) { _abBtn.setAlpha(0.45); _abBtn.disableInteractive(); }
         }
-        // ── Velká vlaková loupež – Sgt. Blaze: koho vyjme z příštího hromadného efektu ──
-        // Klik prochází hráče ve hře (nikoho → první → … → nikoho); volbu přibalí ke
-        // zahrání obal socket.emit (view/train.js) a po odeslání propadá.
-        if (!_adAbil && gtrBlazePickOk(state, myIndex, myIndex) && state.phase === 'PLAY') {
-            const _blOk = state.players.map((p, i) => i).filter(i => gtrBlazePickOk(state, myIndex, i));
-            if (App.gtrBlazeExempt != null && !_blOk.includes(App.gtrBlazeExempt)) App.gtrBlazeExempt = null;
-            const _blCur = App.gtrBlazeExempt;
-            const _blName = _blCur == null ? 'nikoho' : (_blCur === myIndex ? 'sebe' : (state.players[_blCur].name || `#${_blCur}`));
-            const _blSlot = (gtrZippyOk(state, myIndex) || selectedState.cardIndex != null) ? abilExtraSlot(L, _abilX)
-                : { x: _abilX, y: L.btnAbilY, w: 340, h: L.btnH };
-            const { bg: _blBtn, txt: _blTxt } = themeButton(gameScene, _blSlot.x, _blSlot.y, _blSlot.w, _blSlot.h,
-                `🎖 BLAZE vyjme: ${_blName}`, {
-                ...themeToggleStyle(_blCur != null), fontSize: '20px',
-                onClick: () => {
+        // ── Velká vlaková loupež – výběr přímo na stole (view/train.js): tlačítka k němu ──
+        // Sgt. Blaze tlačítko nemá: u vybrané karty na víc hráčů se kliká na postavu
+        // (gtrAimRole) a volbu přibalí ke kartě obal socket.emit.
+        if (App.gtrBlazeExempt != null && !App.blockInput && !gtrBlazeCard()) App.gtrBlazeExempt = null;
+        {
+            const _gtrBtn = (slot, label, danger, onClick) => {
+                const { bg, txt } = themeButton(gameScene, slot.x, slot.y, slot.w, slot.h, label, {
+                    ...(danger ? { fill: THEME.color.dangerDarkNum, fillHover: 0x9a3030, stroke: THEME.color.dangerNum }
+                               : themeToggleStyle(true)), fontSize: '20px', onClick });
+                if (txt.width > slot.w - 20) txt.setScale((slot.w - 20) / txt.width);
+                if (App.blockInput) { bg.setAlpha(0.45); bg.disableInteractive(); }
+            };
+            const _endSlot = { x: L.btnEndX, y: L.btnEndY, w: 280, h: L.btnH };
+            const _abilSlot = { x: _abilX, y: L.btnAbilY, w: 340, h: L.btnH };
+            const _tSel = App.gtrTrain;
+            if (_tSel && _tSel.carIdx != null) {
+                const _tCar = (state.gtrTrain?.cars || [])[_tSel.carIdx];
+                _gtrBtn(abilExtraSlot(L, _abilX), `${(_tCar?.name || 'VAGON').toUpperCase()}: zrušit ↩`, false, () => {
                     if (App.blockInput) return;
-                    const k = _blCur == null ? 0 : _blOk.indexOf(_blCur) + 1;
-                    App.gtrBlazeExempt = k < _blOk.length ? _blOk[k] : null;
+                    App.gtrTrain = { carIdx: null, advance: _tSel.advance, pay: [] };
                     renderUI();
-                },
+                });
+            } else if (_tSel && _tSel.mode !== 'water' && L.gtrBand && gtrFreeAdvanceOk(state, myIndex)) {
+                _gtrBtn(abilExtraSlot(L, _abilX), _tSel.advance ? '➡ POSUN ZDARMA: ano ↩' : '➡ POSUNOUT VLAK ZDARMA', false, gtrToggleAdvance);
+            }
+            // Na konečné musí jít šance vzít vagon i vzdát (fáze se jinak neposune).
+            if (gtrEotlTakePhase(state, myIndex)) _gtrBtn(_endSlot, 'NEBRAT VAGON ↷', true, gtrEotlPass);
+            if (gtrBlazePhase(state, myIndex)) _gtrBtn(_endSlot, 'NIKOHO ↷', true, () => {
+                if (App.blockInput) return;
+                socket.emit('gtr_blaze', { exempt: null });
+                App.blockInput = true;
+                renderUI();
             });
-            if (_blTxt.width > _blSlot.w - 20) _blTxt.setScale((_blSlot.w - 20) / _blTxt.width);
-            if (App.blockInput) { _blBtn.setAlpha(0.45); _blBtn.disableInteractive(); }
-        } else if (App.gtrBlazeExempt != null && !gtrBlazePickOk(state, myIndex, myIndex)) {
-            App.gtrBlazeExempt = null;
+            if (gtrRobberyPhase(state, myIndex) && gtrRobPickId() != null) {
+                _gtrBtn(_abilSlot, '💥 NECHAT SI – BANG!', false, () => gtrRobberySend(true));
+                _gtrBtn(_endSlot, '🗑️ ODHODIT KARTU', true, () => gtrRobberySend(false));
+            }
         }
 
         // ── Velká vlaková loupež – Zippy Roy: posun vlaku o 1 stanici (1× za tah) ──
@@ -4457,7 +4583,7 @@ function drawMyArea(ctx) {
         }
 
         // Velká vlaková loupež – vzatý vagon čeká na příjemce (klik na postavu). Tlačítko
-        // vrátí výběr zpět do okna / lišty vlaku; neplatný výběr (vagon odjel) propadne.
+        // vrátí výběr zpět k vagonům; neplatný výběr (vagon odjel) propadne.
         if (selectedState.gtrPlace) {
             const _gp = selectedState.gtrPlace;
             if (!App.blockInput && !state.players.some((pl, i) => gtrPlaceAimOk(i))) {
@@ -4473,7 +4599,7 @@ function drawMyArea(ctx) {
                         selectedState = _gp.water
                             ? { cardIndex: _gp.cardIdx, action: 'GTR_WATER' } : { cardIndex: null, action: null };
                         App.gtrTrain = { ...(_gp.water ? { mode: 'water', cardIdx: _gp.cardIdx } : {}),
-                                         carIdx: _gp.carIdx, advance: _gp.advance, pay: _gp.pay.slice(), placeOn: null };
+                                         carIdx: null, advance: _gp.advance, pay: [] };
                         renderUI();
                     },
                 });
@@ -4882,7 +5008,8 @@ function drawPhaseOverlays(ctx) {
     }
 
     // ── RESPOND: nemodální banner nahoře – co tě ohrožuje / na koho se čeká ──
-    if (state.phase === "RESPOND" && state.pendingResponse?.active && typeof describePendingResponse === 'function') {
+    // (Připravené Skrč se! má na témže místě svůj banner s platbou.)
+    if (selectedState.adDuck == null && state.phase === "RESPOND" && state.pendingResponse?.active && typeof describePendingResponse === 'function') {
         const d = describePendingResponse(state, myIndex);
         if (d) {
             let bg = gameScene.add.rectangle(960, 92, 1120, 96, 0x000000, 0.8).setDepth(205);
@@ -4912,7 +5039,7 @@ function drawPhaseOverlays(ctx) {
                 // poslední život – Pivo / Sid / Batoh, to nabízí ruka a tlačítka samy).
                 let l2 = gameScene.add.text(960, 112,
                     d.unavoidable ? '🎯 Colorado Bill sejmul ♠ – tenhle BANG! nejde zrušit, klikni na své životy'
-                    : _rcName ? `Zahraj ${d.need}, nebo klikni na své životy a nech kartu zničit`
+                    : _rcName ? `Zahraj ${d.need}, nebo klikni na ohroženou kartu a nech ji zničit`
                             : `Zahraj ${d.need}, nebo klikni na své životy a schytej zásah`,
                     { fontSize: '23px', color: '#ffdddd' }).setOrigin(0.5);
                 mAdd(l2, 206);
@@ -4988,12 +5115,15 @@ function drawPhaseOverlays(ctx) {
         bg.setStrokeStyle(3, _gtMine ? 0xff5555 : 0xffaa33);
         mAdd(bg, 205);
         if (_gtMine) {
-            let l1 = gameScene.add.text(960, 66, `💰 ${_gtWhat} – vyber cíl`,
+            let l1 = gameScene.add.text(960, 66, `💰 ${_gtWhat} – vyber ${gearCardPick() ? 'kartu' : 'cíl'}`,
                 { fontSize: '32px', color: '#ff8888', fontStyle: 'bold' }).setOrigin(0.5);
             mAdd(l1, 206);
             let l2 = gameScene.add.text(960, 112,
                 _pg.card
                     ? 'Klikni na hráče, před kterého kartu vyložíš (i na sebe)'
+                    : gearCardPick()
+                        ? (_pg.mode === 'PANIC' ? 'Klikni rovnou na kartu, kterou si vezmeš (z ruky, nebo ze stolu)'
+                                                : 'Klikni rovnou na kartu, kterou hráč odhodí (z ruky, nebo ze stolu)')
                     : (_pg.mode
                         ? 'Klikni na hráče, na kterého ji zahraješ (zvýraznění jsou platné cíle)'
                         : 'Klikni na hráče, kterému doplníš 1 život (i na sebe)'),
@@ -5190,7 +5320,6 @@ function drawPhaseOverlays(ctx) {
         const _quick = selectedState.adUp && adPaySelCard()?.type === 'Rychlopalba';
         const _done = selectedState.adAl ? 'Zaplaceno – potvrď tlačítkem LÍZNOUT (Al Preacher)'
             : selectedState.adMex ? 'Zaplaceno – klikni na cíl v dostřelu (Mexicali Kid)'
-            : selectedState.adDuck ? 'Zaplaceno – klikni na Skrč se! v ruce'
             : (_quick || selectedState.action === 'Šíp')
                 ? `Zaplaceno – vyber ${1 + selectedState.adUp} různé cíle (${(selectedState.adTargets || []).length} vybráno)`
             : selectedState.action === 'Squaw' ? 'Zaplaceno – klikni na kartu ve hře, kterou si vezmeš'
@@ -5198,14 +5327,17 @@ function drawPhaseOverlays(ctx) {
             : 'Zaplaceno – zahraj kartu klikem na odhazovací balíček';
         let l2 = gameScene.add.text(960, 112, _paid >= _need
             ? _done
+            : selectedState.adDuck != null
+                ? 'Skrč se!: vezmi 2 žetony (karta se ti vrátí), nebo klikni na odhazovací balíček (bez vylepšení)'
             : 'Klikni na svou postavu nebo Nebezpečnou kartu, odkud žeton vezmeš',
             { fontSize: '22px', color: '#ffeedd' }).setOrigin(0.5);
+        if (l2.width > 1090) l2.setScale(1090 / l2.width);
         mAdd(l2, 206);
     }
 
     // ── Ozbrojení a nebezpeční – fáze A3: na co se čeká (bez platby) ────────────
-    const _adHint = selectedState.gtrPlace ? '🚃 Klikni na hráče, před kterého vagon vyložíš (i na sebe)'
-        : adPayNeed() > 0 ? null
+    const _gtrHint = gtrTableHint();   // Velká vlaková loupež: výběr na stole (view/train.js)
+    const _adHint = _gtrHint || adPayNeed() > 0 ? null
         : selectedState.adBass ? '🃏 Bass Greeves – klikni na kartu v ruce, kterou odhodíš (pak 2 ⛁ na jedno místo)'
         : selectedState.adBand ? (selectedState.cardIndex != null
             ? '🎯 Bandalír – klikni na hráče, na kterého vystřelíš BANG! navíc (1 ⛁ z Bandalíru)'
@@ -5219,11 +5351,11 @@ function drawPhaseOverlays(ctx) {
         : (selectedState.action === 'Squaw' && selectedState.cardIndex != null)
             ? 'Squaw – klikni na kartu ve hře (i svou), kterou odhodíš'
         : null;
-    if (_adHint && myIndex != null && (state.phase === 'PLAY' || selectedState.gtrPlace) && state.currentPlayerIndex === myIndex) {
+    if (_gtrHint || (_adHint && myIndex != null && state.phase === 'PLAY' && state.currentPlayerIndex === myIndex)) {
         let bg = gameScene.add.rectangle(960, 92, 1120, 64, 0x000000, 0.8).setDepth(205);
         bg.setStrokeStyle(3, 0xffcc44);
         mAdd(bg, 205);
-        let l1 = gameScene.add.text(960, 92, _adHint, { fontSize: '24px', color: '#ffdd88' }).setOrigin(0.5);
+        let l1 = gameScene.add.text(960, 92, _gtrHint || _adHint, { fontSize: '24px', color: '#ffdd88' }).setOrigin(0.5);
         if (l1.width > 1090) l1.setScale(1090 / l1.width);
         mAdd(l1, 206);
     }
@@ -5410,7 +5542,9 @@ function drawPhaseOverlays(ctx) {
             mAdd(gameScene.add.text(960, _waitMine ? 76 : 92, `⏳ Čeká se na hráče ${_vName} – ${T[2]}`,
                 { fontSize: '24px', color: '#ffcc88' }).setOrigin(0.5), 206);
             if (_waitMine) {
-                mAdd(gameScene.add.text(960, 112, 'Svou volbu máš hotovou – karty se přesunou, až vyberou všichni',
+                mAdd(gameScene.add.text(960, 112, state.phase === 'BANDIDOS_DISCARD'
+                    ? 'Svou volbu máš hotovou – karty odhodíš, až na tebe přijde řada'
+                    : 'Svou volbu máš hotovou – karty se přesunou, až vyberou všichni',
                     { fontSize: '20px', color: '#ffeedd' }).setOrigin(0.5), 206);
             }
         }
@@ -5942,7 +6076,8 @@ function drawDrawPiles(ctx) {
     // další kartu" bez cíle (Whisky/Rvačka) – potvrzuje se klikem na odhazovací balíček.
     const _wantsDiscardClick = (selectedState.action === "PLAY_CARD" && selectedState.cardIndex !== null && adPayPaid() >= adPayNeed()) ||
         (selectedState.action === "DE_DECK" && selectedState.cardIndex !== null) ||
-        ((selectedState.action === "GREEN_MASS" || selectedState.action === "GREEN_SELF") && selectedState.greenCardId != null) || isPedroDraw;
+        ((selectedState.action === "GREEN_MASS" || selectedState.action === "GREEN_SELF") && selectedState.greenCardId != null) || isPedroDraw ||
+        !!adDuckArmed();
     // Pod dolem se na pravou hromádku naopak kliká kvůli LÍZÁNÍ – všechny fáze, které
     // jinde rozsvěcí balíček (viz bloky níž), musí být i tady.
     const _wantsDrawClick =
@@ -6152,6 +6287,15 @@ function drawDrawPiles(ctx) {
             App.blockInput = true;
             renderUI();
         });
+    }
+
+    // Ozbrojení a nebezpeční – připravené Skrč se!: klik na odhoz = zahrát bez vylepšení.
+    if (adDuckArmed()) {
+        discPileSprite.setInteractive({ useHandCursor: true });
+        tintPile(discPileSprite, 0xffff44);
+        discPileSprite.on('pointerover', () => tintPile(discPileSprite, 0xffff88));
+        discPileSprite.on('pointerout',  () => tintPile(discPileSprite, 0xffff44));
+        discPileSprite.on('pointerdown', () => adDuckPlay(false));
     }
 
     // Houfnice (masový útok) i „vlastní" zelené (Pony express, Čutora): potvrzení klikem

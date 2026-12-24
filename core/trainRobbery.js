@@ -424,6 +424,22 @@ function gtrBlazePickOk(state, by, idx) {
     const q = state.players && state.players[idx];
     return !!p && !!q && by === state.currentPlayerIndex && hasAbility(p, 'Sgt. Blaze') && isInPlay(q);
 }
+// Cílí karta na víc hráčů, takže z ní Sgt. Blaze smí někoho vyjmout? 'bad' = nepříjemný
+// efekt, 'good' = příjemný, null = ne. Pytel peněz se řídí kopírovanou kartou. Šíp ne: víc
+// cílů si hráč vybírá sám, takže není koho vyjímat. Ptá se klient i bot.
+const GTR_BLAZE_KINDS = {
+    'Kulomet': 'bad', 'Indiáni!': 'bad', 'Divoká banda': 'bad', 'Tornádo': 'bad', 'Poker': 'bad',
+    'Nejhledanější': 'bad', 'Salon': 'good', 'Hokynářství': 'good',
+};
+function gtrBlazeKind(state, card) {
+    if (!card) return null;
+    if (card.effect === 'GTR_MONEY_BAG') {
+        const spec = gtrBagSpec(state);
+        return (spec && !spec.aim && GTR_BLAZE_KINDS[spec.type]) || null;
+    }
+    if (GTR_BLAZE_KINDS[card.type]) return GTR_BLAZE_KINDS[card.type];
+    return card.discardExtra === 'brawl' || card.effect === 'GTR_CIRCUS' || card.range === 'mass' ? 'bad' : null;
+}
 // Čeká konečná na volbu Sgt. Blaze (fáze GTR_BLAZE)?
 function gtrBlazePhase(state, idx) {
     const e = state && state.pendingGtrEotl;
@@ -670,9 +686,26 @@ function gtrUseDraws(car) {
 // jako Vedle! (bez omezení počtu), Spací vůz jinou modrou kartu jako BANG! (jednou za
 // tah). Laso, Belle Star a Big Fifty vagony vypínají; nezrušitelný výstřel (Colorado
 // Bill) nejde zrušit ničím.
+// Obrana jako Vedle! bez ohledu na fázi – ptá se i Ruská ruleta (rouletteHasCard
+// v core/playability.js, kde se odhazuje karta s účinkem Vedle!).
+function gtrMissOptions(state, idx) {
+    const p = state && state.players && state.players[idx];
+    if (!gtrOn(state) || !state.gtrTrain || !p || !gtrBoardLive(state, idx) || _gtrMuted(p)) return [];
+    const out = [];
+    const bag = gtrCarOf(p, 'GTR_BAGGAGE');
+    if (bag) out.push({ payId: bag.id, via: bag.id });
+    const cab = gtrCarOf(p, 'GTR_CABOOSE');
+    if (cab) gtrBlueSources(state, idx, cab.id).forEach(c => {
+        if (!out.some(o => o.payId === c.id)) out.push({ payId: c.id, via: cab.id });
+    });
+    return out;
+}
 function gtrReactOptions(state, idx) {
     const out = [];
     if (!gtrOn(state) || !state.gtrTrain) return out;
+    if (state.phase === 'ROULETTE_DISCARD') {
+        return state.pendingRoulette && state.pendingRoulette.playerIdx === idx ? gtrMissOptions(state, idx) : out;
+    }
     const pr = state.pendingResponse;
     if (state.phase !== 'RESPOND' || !pr || !pr.active || pr.targetIdx !== idx) return out;
     const p = state.players && state.players[idx];
@@ -680,12 +713,10 @@ function gtrReactOptions(state, idx) {
     const req = pr.requiredCard;
     const isMiss = req === 'Vedle!', isBang = req === 'Bang!';
     if (!isMiss && !isBang) return out;
+    if (isMiss) return gtrMissOptions(state, idx);
     const bag = gtrCarOf(p, 'GTR_BAGGAGE');
     if (bag) out.push({ payId: bag.id, via: bag.id });
-    if (isMiss) {
-        const cab = gtrCarOf(p, 'GTR_CABOOSE');
-        if (cab) gtrBlueSources(state, idx, cab.id).forEach(c => out.push({ payId: c.id, via: cab.id }));
-    } else {
+    {
         const sl = gtrCarOf(p, 'GTR_SLEEPER');
         if (sl && p._gtrSleeperTurn !== state.turnId) {
             gtrBlueSources(state, idx, sl.id).forEach(c => out.push({ payId: c.id, via: sl.id }));
@@ -1076,11 +1107,11 @@ if (typeof module !== 'undefined' && module.exports) {
         gtrTakesThisTurn, gtrTakeLimitOk, gtrTurnOk, gtrFreeAdvanceOk, gtrTakeStation, gtrTakeOk,
         gtrTakeOptions, gtrCarSeatOk, gtrPlaceTargets, gtrGhostGivePhase, gtrGhostGiveOk, gtrEotlTakePhase, gtrEotlChanceOk, gtrWaterOk, gtrFullSteamTimes,
         GTR_BAGGAGE_MODES, gtrPlayTurnOk, gtrHasAnyCard, gtrBlueSources, gtrPickedCard, gtrPickOk,
-        gtrCoalTargets, gtrUseOk, gtrUseKind, gtrUseDraws, gtrGreenActivate, gtrReactOptions, gtrReactOk,
+        gtrCoalTargets, gtrUseOk, gtrUseKind, gtrUseDraws, gtrGreenActivate, gtrMissOptions, gtrReactOptions, gtrReactOk,
         gtrCattlePhase, gtrMailPhase, gtrMailOk, gtrLoungePhase, gtrLoungeOk,
         gtrDragoonExtra, gtrEndDrawSources, gtrEndDrawCount,
         gtrSanchoOk, gtrSanchoOptions, gtrZippyOk, gtrShadePhase, gtrShadeOk,
-        gtrEvanBang, gtrEvanCards, gtrEvanTargets, gtrEvanOk, gtrBlazePickOk, gtrBlazePhase, gtrKnifeBack, gtrCactusHeals, gtrKnifeTargetOk,
+        gtrEvanBang, gtrEvanCards, gtrEvanTargets, gtrEvanOk, gtrBlazePickOk, gtrBlazeKind, gtrBlazePhase, gtrKnifeBack, gtrCactusHeals, gtrKnifeTargetOk,
         gtrRobberyTargetOk, gtrRobberyCards, gtrRobberyPhase, gtrRobberyOk,
         gtrMapOn, gtrMapPhase, gtrMapOk, gtrRefundOn,
         gtrSwitchCards, gtrSwitchOk, gtrSwitchPairs,

@@ -1196,7 +1196,8 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
         withRoom((room, p, gs) => {
             const idx = gs.pendingRoulette?.playerIdx;
             if (idx === undefined || idx === null) return;
-            const res = gs.rouletteDiscard(idx, { cardId: d && d.cardId, fromBoard: !!(d && d.fromBoard) });
+            const res = gs.rouletteDiscard(idx, { cardId: d && d.cardId, fromBoard: !!(d && d.fromBoard),
+                                                   gtrVia: d && Number.isInteger(d.gtrVia) ? d.gtrVia : null });
             if (!res) { broadcastRoom(room); return; }
             if (res.fromBoard) {
                 emitAnim(room, { type: 'board_to_discard', fromPlayerIdx: idx, cardId: res.card.id, boardIdx: res.boardIdx });
@@ -1225,8 +1226,9 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
             const res = gs.vosPick(idx, d && d.cardIds);
             if (!res) { broadcastRoom(room); return; }
             if (res.card) emitAnim(room, { type: 'hand_to_discard', fromPlayerIdx: idx, cardId: res.card.id });
+            // Divoká banda odhazuje po řadě – jedna volba může pustit odhoz víc hráčů.
             (res.discarded || []).forEach(x => {
-                emitAnim(room, { type: 'hand_to_discard', fromPlayerIdx: idx, cardId: x.card.id });
+                emitAnim(room, { type: 'hand_to_discard', fromPlayerIdx: x.playerIdx, cardId: x.card.id });
             });
             handleReshuffleAndBroadcast(room, gs);
         });

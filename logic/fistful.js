@@ -662,6 +662,20 @@ const FistfulMixin = {
         const p = this.players[playerIdx];
         if (!p) return null;
         const fromBoard = !!opts.fromBoard;
+        // Velká vlaková loupež: Zavazadlový vůz (odhodí se sám) a Služební vůz (odhodí jinou
+        // modrou kartu, i zbraň) účinkují jako Vedle! – gtrReactOk (core/trainRobbery.js).
+        if (fromBoard && this.gtrTrain && gtrReactOk(this, playerIdx, opts.cardId, opts.gtrVia)) {
+            const isWeapon = !!p.weapon && p.weapon.id === opts.cardId;
+            const bi = isWeapon ? -1 : p.board.findIndex(c => c && c.id === opts.cardId);
+            const car = isWeapon ? p.weapon : p.board[bi];
+            if (isWeapon) p.weapon = { id: -1, name: "Colt .45", type: CardType.WEAPON, props: { range: 1 } };
+            else p.board.splice(bi, 1);
+            this.deck.discard(car);   // vagon jde sám pod balíček vagonů
+            this._gtrReacted(playerIdx, car, opts.gtrVia);
+            this.logEvent('event', { card: 'Ruská ruleta', who: p.name, msg: `odhazuje ${car.name}` });
+            this._rouletteAdvanceAfterDiscard();
+            return { card: car, fromBoard: true, boardIdx: isWeapon ? 0 : 1 + bi };
+        }
         const src = fromBoard ? p.board : p.hand;
         const i = src.findIndex(c => c && c.id === opts.cardId);
         if (i === -1) return null;

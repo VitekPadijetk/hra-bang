@@ -52,7 +52,7 @@ test('Al Preacher: jiný hráč vyloží modrou kartu → po dobití okno, 2 ⛁
     const bi = give(g, 0, CardType.BARREL, { name: 'Barel' });
     g.playCard(bi);
     assert.equal(g.phase, 'AD_PLACE', 'nejdřív dobití žetonem za modrou kartu');
-    g.adPlaceDone(0);
+    g.adPlace(0, 0, null);
     assert.equal(g.phase, 'AD_AL_OFFER');
     assert.deepEqual(pendingActor(g), { idx: 1, kind: 'AD_AL_OFFER' });
     assert.match(waitingStatus(g).text, /Al Preacher/);
@@ -89,7 +89,7 @@ test('Al Preacher: Vězení na Ala se počítá; nelíznout = nic se neplatí', 
     charLoads(g, 1, 2);
     const ji = give(g, 0, CardType.JAIL, { name: 'Vězení' });
     g.playSpecialCard(0, 1, ji);
-    if (g.phase === 'AD_PLACE') g.adPlaceDone(0);
+    if (g.phase === 'AD_PLACE') g.adPlace(0, 0, null);
     assert.equal(g.phase, 'AD_AL_OFFER');
     assert.equal(g.adAl(1, null), true);
     assert.equal(g.players[1].adLoads, 2);
@@ -101,7 +101,7 @@ test('Al Preacher: bez 2 ⛁, vlastní karta, zelená/hnědá karta ani bez roz�
     const g = mkAd([{}, AL]);
     charLoads(g, 1, 1);
     g.playCard(give(g, 0, CardType.BARREL, { name: 'Barel' }));
-    if (g.phase === 'AD_PLACE') g.adPlaceDone(0);
+    if (g.phase === 'AD_PLACE') g.adPlace(0, 0, null);
     assert.equal(g.phase, 'PLAY', '1 ⛁ nestačí (R-U3)');
 
     const h = mkAd([AL, {}]);
@@ -123,7 +123,7 @@ test('Al Preacher: špatná platba se odmítne a nic nezaplatí; okno pročistí
     charLoads(g, 0, 2);
     charLoads(g, 1, 2);
     g.playCard(give(g, 0, CardType.BARREL, { name: 'Barel' }));
-    if (g.phase === 'AD_PLACE') g.adPlaceDone(0);
+    if (g.phase === 'AD_PLACE') g.adPlace(0, 0, null);
     assert.equal(g.phase, 'AD_AL_OFFER');
     assert.equal(g.adAl(1, [{ seat: 1, cardId: null }]), false, 'jen 1 žeton');
     assert.equal(g.adAl(1, [{ seat: 0, cardId: null }, { seat: 0, cardId: null }]), false, 'cizí zdroj');
@@ -143,7 +143,7 @@ test('bot: Al Preacher lízne, dokud má ruku pod limitem; jinak ne', () => {
     const g = mkAd([{}, { ...AL, health: 4 }]);
     charLoads(g, 1, 3);
     g.playCard(give(g, 0, CardType.BARREL, { name: 'Barel' }));
-    if (g.phase === 'AD_PLACE') g.adPlaceDone(0);
+    if (g.phase === 'AD_PLACE') g.adPlace(0, 0, null);
     assert.deepEqual(decideBotAction(g, 1, {}),
         { event: 'ad_al', payload: { pay: [{ seat: 1, cardId: null }, { seat: 1, cardId: null }] } });
     for (let i = 0; i < 4; i++) give(g, 1, CardType.MISSED);

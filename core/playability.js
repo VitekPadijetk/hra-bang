@@ -83,6 +83,9 @@ if (typeof require === 'function') {
     if (typeof adCrateReady === 'undefined') {
         globalThis.adCrateReady = require('./armed.js').adCrateReady;
     }
+    if (typeof gtrMissOptions === 'undefined') {
+        globalThis.gtrMissOptions = (...a) => require('./trainRobbery.js').gtrMissOptions(...a);
+    }
     if (typeof adReloadOk === 'undefined') {
         globalThis.adReloadOk = require('./armed.js').adReloadOk;
     }
@@ -823,7 +826,9 @@ function rouletteHasCard(state, p) {
     if (!p) return false;
     return (p.hand || []).some(c => rouletteDiscardable(state, p, c, false)) ||
            (p.board || []).some(c => rouletteDiscardable(state, p, c, true)) ||
-           adCrateReady(state, p);   // Bedna (Ozbrojení) za 2 ⛁ účinkuje jako Vedle!
+           adCrateReady(state, p) ||   // Bedna (Ozbrojení) za 2 ⛁ účinkuje jako Vedle!
+           // Služební a Zavazadlový vůz (Velká vlaková loupež) taky.
+           gtrMissOptions(state, (state.players || []).indexOf(p)).length > 0;
 }
 
 // Kolik kontrolních sejmutí smí hráč v Ruské ruletě zkusit místo odhozu karty (FAQ Q13:

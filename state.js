@@ -196,7 +196,8 @@ const App = {
     // kdy hráč musí něco rozhodnout (výběr cíle, obrana, lízání).
     gearShop: false,
     // Velká vlaková loupež: otevřené okno „Vlak" (renderGtrTrainOverlay, view/train.js) –
-    // rozpracované braní vagonu { carIdx, advance, pay: [cardId…], placeOn }, nebo null.
+    // rozpracované braní vagonu { carIdx, advance, pay: [cardId…] }, nebo null. Okno je jen
+    // v kompaktním režimu a jen k výběru vagonu – platí se na stole (gtrTableRole).
     // Otevírá se klikem na pás vlaku; zavírá se jako obchod, jakmile fáze opustí PLAY.
     gtrTrain: null,
     // Jízda vlaku a let vagonu (playGtrAdvance / playGtrTake): dočasné sprity vlaku drží

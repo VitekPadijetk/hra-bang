@@ -109,6 +109,7 @@ if (typeof adOn === 'undefined' && typeof require === 'function') {
     globalThis.adFindCard = __ad.adFindCard;
     globalThis.adPlaceTargets = __ad.adPlaceTargets;
     globalThis.adPlaceOk = __ad.adPlaceOk;
+    globalThis.adPlaceStopOk = __ad.adPlaceStopOk;
     globalThis.adPayOk = __ad.adPayOk;
     globalThis.adUpgradeOk = __ad.adUpgradeOk;
     globalThis.adUseOk = __ad.adUseOk;

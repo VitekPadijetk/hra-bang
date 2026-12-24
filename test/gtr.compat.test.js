@@ -522,3 +522,38 @@ test('Hra pro 3: bez šerifa smí Vagon duchů kdokoli', () => {
     const ghost = CAR(g, 'GTR_GHOST_CAR');
     g.players.forEach((p, i) => assert.ok(T.gtrPlaceTargets(g, i, ghost).includes(i), `hráč ${i}`));
 });
+
+test('Fistful – Ruská ruleta: Zavazadlový a Služební vůz účinkují jako Vedle!, Spací ne', () => {
+    const { rouletteHasCard } = require('../core/playability.js');
+    const mk = () => {
+        const g = gtrGame(3, { exp: { fistful: true } });
+        g.pendingRoulette = { playerIdx: 0, order: [0, 1, 2], pos: 0, freePass: 0 };
+        g.phase = 'ROULETTE_DISCARD';
+        g._continueRoulette = () => {};   // kolečko samo má vlastní testy
+        return g;
+    };
+    let g = mk();
+    carTo(g, 0, 'GTR_SLEEPER');
+    board(g, 0, CardType.BARREL, { name: 'Barel' });
+    assert.equal(rouletteHasCard(g, g.players[0]), false, 'Spací vůz je jen za BANG!');
+
+    g = mk();
+    const bag = carTo(g, 0, 'GTR_BAGGAGE');
+    assert.equal(rouletteHasCard(g, g.players[0]), true);
+    assert.deepEqual(decideBotAction(g, 0), { event: 'roulette_discard', payload: { cardId: bag.id, fromBoard: true } });
+    assert.equal(g.rouletteDiscard(1, { cardId: bag.id, fromBoard: true }), null, 'není na řadě');
+    const r = g.rouletteDiscard(0, { cardId: bag.id, fromBoard: true });
+    assert.equal(r.card, bag);
+    assert.ok(g.deck.railcars.includes(bag), 'vagon jde pod balíček vagonů');
+    assert.ok(!g.deck.discardPile.includes(bag));
+
+    g = mk();
+    const cab = carTo(g, 0, 'GTR_CABOOSE');
+    assert.equal(rouletteHasCard(g, g.players[0]), false, 'sám sebe odhodit neumí');
+    const gun = mkCard(CardType.WEAPON, { name: 'Volcanic', props: { range: 1 } });
+    g.players[0].weapon = gun;
+    assert.equal(g.rouletteDiscard(0, { cardId: gun.id, fromBoard: true }), null, 'bez vagonu zbraň odhodit nejde');
+    assert.equal(g.rouletteDiscard(0, { cardId: gun.id, fromBoard: true, gtrVia: cab.id }).boardIdx, 0);
+    assert.equal(g.players[0].weapon.id, -1);
+    assert.ok(g.players[0].board.includes(cab), 'Služební vůz zůstává');
+});

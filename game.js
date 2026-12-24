@@ -3390,13 +3390,18 @@ function renderUI() {
     // Výjimkou je konečná: šance vzít vagon (fáze GTR_EOTL_TAKE) okno otevře SAMA (R21),
     // a Vodojem drží okno jen, dokud je karta vybraná.
     const _gtrEotlMine = myIndex != null && gtrEotlTakePhase(state, myIndex);
+    if (selectedState?.gtrPlace && state.phase !== "PLAY" && !_gtrEotlMine) selectedState = { cardIndex: null, action: null };
     if (App.gtrTrain && state.phase !== "PLAY" && !_gtrEotlMine) App.gtrTrain = null;
     if (App.gtrTrain && App.gtrTrain.mode === 'water' &&
         (selectedState?.action !== 'GTR_WATER' || selectedState.cardIndex !== App.gtrTrain.cardIdx)) App.gtrTrain = null;
     // (Ne když vzatý vagon čeká na příjemce – klik na postavu, selectedState.gtrPlace.)
     if (!App.gtrTrain && _gtrEotlMine && !App.blockInput && !selectedState?.gtrPlace) {
-        App.gtrTrain = { carIdx: null, advance: false, pay: [], placeOn: null };
+        App.gtrTrain = { carIdx: null, advance: false, pay: [] };
     }
+    gtrTrainSync();
+    // …a rozdělané volby na stole patří jen své fázi / kartě (Výhybka, Vlaková loupež).
+    if (selectedState?.action !== 'GTR_SWITCH' || state.phase !== 'PLAY') App.gtrSwitch = null;
+    if (state.phase !== 'GTR_ROBBERY') App.gtrRobPick = null;
     if (selectedState?.gearForce && (state.phase !== "PLAY" || state.currentPlayerIndex !== myIndex)) {
         selectedState = { cardIndex: null, action: null };
     }
@@ -3416,15 +3421,12 @@ function renderUI() {
     // Zlatá horečka: obchod. Není to fáze (kupuje se ve fázi PLAY, kolikrát hráč chce),
     // takže okno drží `App.gearShop`.
     if (App.gearShop) renderGearShopOverlay();
-    // Velká vlaková loupež: okno „Vlak" (braní vagonu) drží `App.gtrTrain`.
+    // Velká vlaková loupež: okno „Vlak" (jen kompaktní režim, výběr vagonu) drží `App.gtrTrain`.
+    // Platba, Výhybka, Vlaková loupež, Vagon duchů i Sgt. Blaze se klikají na stole (view/train.js).
     if (App.gtrTrain) renderGtrTrainOverlay();
     // …a okno vagonů s volbou (Dobytčák / Poštovní / Salonní vůz) – drží ho fáze.
-    if (['GTR_CATTLE', 'GTR_MAIL', 'GTR_LOUNGE', 'GTR_GHOST_GIVE'].includes(state.phase)) renderGtrPickOverlay();
+    if (['GTR_CATTLE', 'GTR_MAIL', 'GTR_LOUNGE'].includes(state.phase)) renderGtrPickOverlay();
     else App.gtrPick = null;
-    // …Výhybka: okno drží vybraná karta v ruce (akce GTR_SWITCH) ve vlastním tahu.
-    if (selectedState?.action === 'GTR_SWITCH' && state.phase === 'PLAY' &&
-        state.currentPlayerIndex === myIndex && !App.blockInput) renderGtrSwitchOverlay();
-    else App.gtrSwitch = null;
     // …Mapa: majitel kouká na vrchní karty balíčku (fáze GTR_MAP).
     if (state.phase === 'GTR_MAP') renderGtrMapOverlay();
     else App.gtrMapPick = null;
@@ -3433,11 +3435,6 @@ function renderUI() {
     else App.gtrShadePick = null;
     // …Evan Babbit: odklon BANG! (okno otevřené tlačítkem v obraně, drží App.gtrEvan).
     if (App.gtrEvan) renderGtrEvanOverlay();
-    // …Sgt. Blaze: koho vyjme z efektu lokomotivy (fáze GTR_BLAZE).
-    if (state.phase === 'GTR_BLAZE') renderGtrBlazeOverlay();
-    // …a Vlaková loupež: cíl rozhoduje kartu po kartě (fáze GTR_ROBBERY).
-    if (state.phase === 'GTR_ROBBERY') renderGtrRobberyOverlay();
-    else App.gtrRobPick = null;
     // board.js právě zapsal přesné pozice rezervovaných slotů → zaměř na ně letící líznutí.
     retargetDrawAnims();
     // Nové sprity vznikly bez zvýraznění → hned nasaď hover na kartu pod kurzorem (bez čekání

@@ -136,6 +136,9 @@ smí kartu zachránit kartou Vedle!, jinak je karta odhozena."
 - **Pivo ani Sid Ketchum kartu nezachrání** – ohrožený není život, ale karta. Gate je
   v `beerLastLifeSave`/`sidLastLifeSave` a zrcadlí ho `cardPlayability`, zvýraznění
   v `drawMyArea` i větev bota; bez něj by šlo za jedno Pivo ubránit cokoli.
+- **Kartu obětuje klik na ni samotnou**, ne na životy (`ricoAccept`, view/board.js –
+  hlášení 113). Když se ohrožená karta umí bránit sama (Bedna, zelené Vedle!), klik ji
+  použije a obětuje ji tlačítko NECHAT ZNIČIT.
 - **Zasažené Vězení hráče osvobodí, sestřelená zbraň se vrací na Colt .45** – obojí
   vyplyne samo z toho, že karta prostě zmizí ze stolu.
 - **Blikání útočníka se odpojilo od jména postavy**: `attackHighlight`

@@ -436,7 +436,11 @@ normálně. **Red Ringo** dostane své 4 žetony jen při rozdání postav (`sel
 
 ### 2.7 Rozmístění žetonů — fáze `AD_PLACE` (R-U1)
 
-Jedna fáze pro všech pět situací, kdy hráč žetony **dává**:
+Jedna fáze pro všech pět situací, kdy hráč žetony **dává**.
+
+> **Změna (prosinec 2026, hlášení 114):** nechat ležet smí jen Red Ringo; žetony ze zásoby
+> se rozmístit musí. Sloupec „smí nechat ležet" níž je původní návrh.
+
 
 | Spouštěč | Počet | Odkud | Kam | Smí nechat ležet |
 |---|---|---|---|---|

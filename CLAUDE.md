@@ -97,7 +97,7 @@ přečti si tam jeho řádek.
 | `view/screens.js` | Konec hry, výběr postav, překryvná okna (vlastní hloubka!). |
 | `view/menuDom.js` + `menu.css` | Nové HTML menu ([docs/menu-ui-plan.md](docs/menu-ui-plan.md)); `view/menu.js` = staré Phaser menu. |
 | `view/gameMenu.js` | Herní menu ☰ a pauza. |
-| `view/train.js` | Velká vlaková loupež: textury vlaku, pás vlaku na stole (mobil: jízdní řád), okno „Vlak“ (braní vagonu) a animace jízdy/braní. |
+| `view/train.js` | Velká vlaková loupež: textury vlaku, pás vlaku na stole (mobil: jízdní řád), výběry klikem na stole (platba, Výhybka, Vlaková loupež), okno „Vlak“ a animace jízdy/braní. |
 | `chat.js` / `chronicle.js` | Chat a Kronika – DOM panely zprava, vzájemně se vylučují. |
 
 ### Čisté helpery (`core/`) — izomorfní, testované, bez Phaseru/DOM

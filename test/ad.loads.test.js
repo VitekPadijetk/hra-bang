@@ -72,7 +72,7 @@ test('modrá karta: po zahrání fáze AD_PLACE na 1 žeton, klik na postavu ho 
     assert.equal(g._adSupply(), 31);
 });
 
-test('modrá karta: žeton jde i na vlastní Nebezpečnou kartu; nechat v zásobě jde vždycky', () => {
+test('modrá karta: žeton jde i na vlastní Nebezpečnou kartu; nechat v zásobě nejde', () => {
     const g = mkAd([{}, {}]);
     const bell = armed(g, 0, 'Zvonice', 3);
     g.playCard(give(g, 0, CardType.EQUIPMENT, { name: 'Mustang', effect: 'mustang' }));
@@ -83,9 +83,11 @@ test('modrá karta: žeton jde i na vlastní Nebezpečnou kartu; nechat v zásob
     g.playCard(give(g, 0, CardType.BARREL, { name: 'Barel' }));
     assert.equal(g.phase, 'AD_PLACE');
     assert.equal(g.adPlace(0, 0, bell.id), false, 'karta na stropu 4 už cílem není');
-    assert.equal(g.adPlaceDone(0), true);
+    assert.equal(g.adPlaceDone(0), false, 'žeton se vzít musí');
+    assert.equal(g.phase, 'AD_PLACE');
+    assert.equal(g.adPlace(0, 0, null), true);
     assert.equal(g.phase, 'PLAY');
-    assert.equal(g._adSupply(), 28);
+    assert.equal(g._adSupply(), 27);
 });
 
 test('modrá karta: bez místa (prázdná zásoba) se do fáze vůbec nevstupuje', () => {
@@ -146,16 +148,18 @@ test('odhoz nad limit: za každou odhozenou kartu 1 žeton, tah se posune až po
     assert.equal(g.currentPlayerIndex, 1, 'po rozmístění je na tahu další');
 });
 
-test('odhoz nad limit: „nechat v zásobě" taky posune tah; bez rozšíření rovnou', () => {
+test('odhoz nad limit: „nechat v zásobě" nejde, tah posune až rozmístění', () => {
     const g = mkAd([{ health: 1, maxHealth: 4 }, {}]);
     fillDeck(g);
     for (let k = 0; k < 2; k++) give(g, 0, CardType.MISSED, { name: 'Vedle!' });
     g.tryEndTurn();
     g.discardCard(0);
     assert.equal(g.phase, 'AD_PLACE');
-    g.adPlaceDone(0);
+    assert.equal(g.adPlaceDone(0), false);
+    assert.equal(g.currentPlayerIndex, 0);
+    g.adPlace(0, 0, null);
     assert.equal(g.currentPlayerIndex, 1);
-    assert.equal(g.players[0].adLoads || 0, 0);
+    assert.equal(g.players[0].adLoads, 1);
     assert.equal(g.players[0]._adDiscarded, 0, 'počítadlo se nuluje');
 });
 

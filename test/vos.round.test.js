@@ -143,6 +143,24 @@ test('Divoká banda: Suzy Lafayette si lízne až po celém kolečku', () => {
     assert.equal(g.phase, 'SUZY_DRAW');
 });
 
+test('Divoká banda: volit jde dopředu, ale odhazuje se po řadě', () => {
+    const g = mkV(4);
+    for (const k of [1, 2, 3]) { give(g, k, CardType.BEER); give(g, k, CardType.BEER); }
+    g.playCard(giveV(g, 0, 'Divoká banda'));
+    const mine = [1, 2, 3].map(k => ids(g, k));
+    assert.deepEqual(g.vosPick(3, mine[2]).discarded, [], 'před ním ještě vybírají dva');
+    assert.equal(g.players[3].hand.length, 2, 'karty zatím drží');
+    assert.equal(g.vosPick(3, mine[2]), null, 'podruhé volit nejde');
+    let res = g.vosPick(1, mine[0]);
+    assert.deepEqual(res.discarded.map(d => d.playerIdx), [1, 1]);
+    assert.equal(g.players[3].hand.length, 2);
+    res = g.vosPick(2, mine[1]);
+    assert.deepEqual(res.discarded.map(d => d.playerIdx), [2, 2, 3, 3]);
+    assert.equal(g.phase, 'PLAY');
+    assert.equal(g.pendingVosRound, null);
+    assert.equal(g.deck.discardTop().id, mine[2][1]);
+});
+
 // ── Tornádo ─────────────────────────────────────────────────────────────────
 
 test('Tornádo: každý dá 2 karty sousedovi po levici, až když volil poslední', () => {
