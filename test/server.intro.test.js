@@ -390,6 +390,32 @@ test('introStartDeckPhase se Zlatou horečkou zamíchá balíček vybavení nar�
     assert.equal(gear.payload.gearCount, 9);
 });
 
+test('introStartDeckPhase s Velkou vlakovou loupeží zamíchá stanice a vagony a rozdá trať i vlak', () => {
+    const { gtrLayoutTimes } = require('../core/trainAnim.js');
+    const { io, addSocket, emits } = mkIo();
+    addSocket('s0'); addSocket('s1');
+    const room = mkRoom();
+    room.gameState = {
+        players: [{ role: 'Sheriff', hand: [], _baseHealth: 4 }, { role: 'Outlaw', hand: [], _baseHealth: 4 }],
+        deck: { cards: [], railcars: new Array(13).fill(0).map((_, i) => ({ id: 1103 + i })) },
+        gtrStations: [{ key: 'a' }, { key: 'b' }],
+        gtrStationPile: new Array(11).fill(0).map((_, i) => ({ key: 'p' + i })),
+        gtrTrain: { pos: 1, loco: 'LELAND', cars: [{ id: 1100 }, { id: 1101 }, { id: 1102 }] },
+    };
+    const ctx = { io, broadcastRoom() {}, glog: noopGlog };
+    installIntroService(ctx);
+    runWithClock(() => ctx.introStartDeckPhase(room), emits);
+    assert.equal(introAt(emits, 'shuffle_gtr_st').payload.gtrStCount, 13);
+    assert.equal(introAt(emits, 'shuffle_gtr_cars').payload.gtrCarCount, 16);
+    const lay = introAt(emits, 'gtr_layout');
+    assert.ok(introAt(emits, 'shuffle_gtr_cars').t < lay.t, 'rozdává se až po zamíchání');
+    assert.deepEqual(lay.payload.stations, ['a', 'b']);
+    assert.deepEqual(lay.payload.cars, [1100, 1101, 1102]);
+    assert.equal(lay.payload.loco, 'LELAND');
+    assert.ok(!JSON.stringify(lay.payload).includes('p0'), 'pořadí balíčku stanic neuteče');
+    assert.ok(introAt(emits, 'done').t >= lay.t + gtrLayoutTimes(2, 3).total, 'intro počká na dosednutí vlaku');
+});
+
 // ── Hra pro 3 (Město duchů): role jsou veřejné už během intra ────────────────
 // Role smí jít do BROADCASTU jen ve hře pro 3; u ostatních počtů je tajná a chodí
 // výhradně soukromým intro_role svému hráči.

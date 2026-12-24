@@ -6,6 +6,7 @@ const { firstPlayerIndex } = require('../core/roles.js');
 // Délka míchací animace na klientu (view/intro.js _animateIntroShuffle). Sdílený
 // vzorec – bez něj se rozdávání rozjelo dřív, než míchání doběhlo (8 hráčů = 16 karet).
 const { shuffleDurationMs, shuffleSettleMs } = require('../core/shuffleAnim.js');
+const { gtrLayoutTimes } = require('../core/trainAnim.js');
 // Rezerva na síť a dojezd posledního tweenu, než se rozjede další beat.
 const SHUFFLE_PAD_MS = 350;
 
@@ -300,7 +301,7 @@ module.exports = function installIntroService(ctx) {
     }
 
     // Velká vlaková loupež: balíček stanic a balíček vagonů se zamíchají CELÉ (s tím,
-    // co pak leží na trati / ve vlaku – trať i vlak se ukážou až s deskou). Na celém
+    // co se z nich pak rozdá na trať a do vlaku, gtrLayoutBeat). Na celém
     // stole se míchají rovnou na svých místech v pásu, kde se o třetinu překrývají,
     // proto vagony až za stanicemi (jakmile se stanice složí). Bez rozšíření 0.
     function gtrIntroCounts(gs) {
@@ -314,6 +315,18 @@ module.exports = function installIntroService(ctx) {
         setTimeout(() => emitIntro(room, { sub: 'shuffle_gtr_st', gtrStCount: c.gtrStCount }), at);
         setTimeout(() => emitIntro(room, { sub: 'shuffle_gtr_cars', gtrCarCount: c.gtrCarCount }), carsAt);
         return carsAt - at + shuffleDurationMs(c.gtrCarCount) + SHUFFLE_PAD_MS;
+    }
+
+    // Rozdání trati a vlaku z obou balíčků – souběžně s rozdáváním rukou, ať intro
+    // neprodlouží. Vlak se rozdá na start; první posun šerifova tahu (pravidla ho udělala
+    // už s výběrem poslední postavy) přehraje flushGtrAnim (server/anim.js) až po intru.
+    // Vrací délku. Všechno z toho leží lícem nahoru, takže je to veřejné.
+    function gtrLayoutBeat(room) {
+        const gs = room.gameState, t = gs.gtrTrain;
+        if (!t || !gs.gtrStations?.length) return 0;
+        const stations = gs.gtrStations.map(s => s.key), cars = (t.cars || []).map(c => c.id);
+        emitIntro(room, { sub: 'gtr_layout', stations, loco: t.loco, cars });
+        return gtrLayoutTimes(stations.length, cars.length).total;
     }
 
     // Rozdávání počátečních rukou: odstup mezi kartami jednomu hráči a pauza před dalším.
@@ -365,6 +378,7 @@ module.exports = function installIntroService(ctx) {
                 eventDeckBeats(room, 'wws', wwsCount, 0));
             setTimeout(() => {
                 emitIntro(room, { sub: 'deal_cards', order: cardOrder });
+                const layoutMs = gtrLayoutBeat(room);
 
                 let t = 0;
                 cardOrder.forEach((pidx, orderIdx) => {
@@ -388,7 +402,7 @@ module.exports = function installIntroService(ctx) {
                 });
 
                 // done až po doletu všech karet + animaci přesunu balíčku na herní pozici
-                const doneDelay = t + 1100;
+                const doneDelay = Math.max(t + 1100, layoutMs + 200);
                 setTimeout(() => {
                     // Konec intra: od teď smí boti hrát herní akce (sundej gate).
                     room._introPlaying = false;

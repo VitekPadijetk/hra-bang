@@ -18,7 +18,9 @@
 //                 vagonů na čekající místa.
 //   gtr_take    – ① ořez vagonu se zvedne a přejde v celou kartu, ② karta přeletí do
 //                 pásu vyložených karet hráče, ③ vagony za ním se dosunou o sloupec
-//                 a z balíčku vagonů vyjede nový (refill).
+//                 a z balíčku vagonů se rozdá nový (refill) – letí rubem a otočí se.
+//   gtr_layout  – (intro) z balíčku stanic se rozdá trať, přijede lokomotiva a z balíčku
+//                 vagonů se za ni rozdají vagony.
 //   hand_to_discard / board_to_discard – platba stanice (existující animace; vagon
 //                 z pásu karet letí na balíček vagonů, net/handlers.js).
 const GTR_ANIM = {
@@ -26,7 +28,12 @@ const GTR_ANIM = {
     advanceMinMs: 450,   // kratší jízda vypadá jako cuknutí
     takeLiftMs:   260,   // ořez → celá karta (zvednutí nad pás)
     takeFlyMs:    480,   // celá karta → pás vyložených karet hráče
-    takeSlideMs:  300,   // vagony za ním se dosunou, nový vyjede z balíčku
+    takeSlideMs:  300,   // vagony za ním se dosunou
+    takeDealAt:   150,   // nový se začne rozdávat, až mají vagony kus dosunutí za sebou
+    dealMs:       420,   // karta z balíčku (rub → líc) na své místo
+    dealGapMs:    130,   // odstup dvou rozdávaných karet
+    dealFadeMs:   150,   // dosednutý čekající vagon ztlumí na svou klidovou průhlednost
+    layLocoMs:    600,   // intro: příjezd lokomotivy zleva
     payMs:        380,   // platba: karta do odhozu (= hand_to_discard / board_to_discard)
     restartOutMs: 350,   // ① starý vlak odjede a zmizí
     restartWaveMs: 70,   // ② odstup překlopení sousedních stanic
@@ -53,19 +60,31 @@ function gtrRestartMs(a) {
     const cars = Math.max(1, ((a && a.cars) || []).length);
     return Math.max(A.restartOutMs + A.restartLocoMs,
                     Math.max(0, n - 1) * A.restartWaveMs + A.restartFlipMs,
-                    A.restartCarsAt + (cars - 1) * A.restartCarStaggerMs + A.restartCarMs) + A.bufMs;
+                    A.restartCarsAt + (cars - 1) * A.restartCarStaggerMs + A.restartCarMs + A.dealFadeMs) + A.bufMs;
 }
 
-// Délka braní vagonu (zvednutí, let, dosunutí).
-function gtrTakeMs() {
-    return GTR_ANIM.takeLiftMs + GTR_ANIM.takeFlyMs + GTR_ANIM.takeSlideMs + GTR_ANIM.bufMs;
+// Intro – rozdání trati a vlaku: kdy vyjede lokomotiva, kdy první vagon a kdy je hotovo.
+function gtrLayoutTimes(n, cars) {
+    const A = GTR_ANIM;
+    const locoAt = Math.max(0, (n || 0) - 1) * A.dealGapMs + A.dealMs;
+    const carsAt = locoAt + A.layLocoMs;
+    return { locoAt, carsAt,
+             total: carsAt + Math.max(0, (cars || 0) - 1) * A.dealGapMs + A.dealMs + A.bufMs };
+}
+
+// Délka braní vagonu (zvednutí, let, dosunutí a rozdání nových z balíčku – `a.refill`).
+function gtrTakeMs(a) {
+    const A = GTR_ANIM;
+    const n = ((a && a.refill) || []).length;
+    const deal = n ? A.takeDealAt + (n - 1) * A.dealGapMs + A.dealMs + A.dealFadeMs : 0;
+    return A.takeLiftMs + A.takeFlyMs + Math.max(A.takeSlideMs, deal) + A.bufMs;
 }
 
 // Jak dlouho drží boty animace zapsaná pravidly (`_gtrAnim`, server/anim.js).
 function gtrAnimMs(a) {
     if (!a) return 0;
     if (a.type === 'gtr_advance') return gtrAdvanceMs(a);
-    if (a.type === 'gtr_take') return gtrTakeMs();
+    if (a.type === 'gtr_take') return gtrTakeMs(a);
     if (a.type === 'gtr_restart') return gtrRestartMs(a);
     if (a.type === 'hand_to_discard' || a.type === 'board_to_discard') return GTR_ANIM.payMs;
     // V3: karta z odhozu do ruky (Dobytčák), vagon z balíčku na stůl (Salonní vůz),
@@ -76,5 +95,5 @@ function gtrAnimMs(a) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { GTR_ANIM, gtrAdvanceMs, gtrRestartMs, gtrTakeMs, gtrAnimMs };
+    module.exports = { GTR_ANIM, gtrAdvanceMs, gtrRestartMs, gtrTakeMs, gtrLayoutTimes, gtrAnimMs };
 }

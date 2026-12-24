@@ -753,6 +753,9 @@ module.exports = function installAnimService(ctx) {
         const gs = room.gameState;
         const list = gs && gs._gtrAnim;
         if (!list || !list.length) return;
+        // Během intra vlak na stole ještě neleží: první posun šerifova tahu počká na
+        // broadcast po `done` (jinak by jízda běžela přes scénu intra).
+        if (room._introPlaying) return;
         gs._gtrAnim = null;
         let hold = 0;
         list.forEach(a => {

@@ -181,6 +181,69 @@ function _gtrCarTakeOk(sel, i, adv) {
     return gtrTakeOk(state, myIndex, i, adv);
 }
 
+// Kolej pod řadou vlaku a konečná (zarážka s nápisem) – kreslí deska i intro.
+function _drawGtrTrack(B, add) {
+    const r = B.rect;
+    add(gameScene.add.rectangle((B.left + B.endX) / 2, B.trY + B.cardH / 2 + 3, B.endX - B.left, 3, 0x6b5440, 1).setDepth(2));
+    add(gameScene.add.rectangle(B.endX + 2, (r.y0 + r.y1) / 2, 4, r.y1 - r.y0 - 16, 0xd8b070, 1).setDepth(3));
+    add(gameScene.add.text(B.endX + B.colW / 2 + 4, B.stY, 'KONEČNÁ', {
+        fontFamily: THEME.fontUI, fontSize: '16px', color: '#ffd9a0', fontStyle: 'bold' }).setOrigin(0.5).setDepth(3));
+}
+
+// ── Intro: rozdání trati a vlaku (beat gtr_layout, časy gtrLayoutTimes) ───────
+// Stanice letí po jedné z balíčku stanic a otočí se, lokomotiva přijede zleva a za ni
+// se z balíčku vagonů rozdají vagony. Co už dosedlo, drží `_introState.gtrLay` a kreslí
+// renderIntroScene (_drawIntroGtrLay) – přežije překreslení i změnu velikosti okna.
+// Kompaktní stůl vlak v intru nemá: karty se cestou zmenší do pásu / jízdního řádu.
+function playIntroGtrLayout(data) {
+    const s = _introState;
+    if (!s || !gameScene) return;
+    const stations = data.stations || [], cars = data.cars || [];
+    const T = gtrLayoutTimes(stations.length, cars.length), A = GTR_ANIM;
+    const lay = s.gtrLay = { stations: [], loco: null, cars: [] };
+    // Cíl karty ve sloupci `col` (band: celá karta; jinak zmenšená do pásu / widgetu).
+    const target = (col, station) => {
+        const B = currentLayout().gtrBand;
+        if (B) return { x: B.col(col), y: station ? B.stY : B.trY, scale: B.scale };
+        const t = trainStrip(currentLayout(), stations.length), r = t.rect;
+        if (t.kind === 'strip') return { x: t.col(col), y: station ? t.signY : t.carY + t.carH / 2, scale: 0.06 };
+        return { x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2, scale: 0.06 };
+    };
+    const at = (ms, fn) => gameScene.time.delayedCall(ms, () => { if (_introState === s) fn(); });
+    const deal = (station, col, back, tex, land) => {
+        const from = station ? introGtrDeckPos().st : introGtrDeckPos().cars;
+        const to = target(col, station);
+        if (station) s.gtrStCount--; else s.gtrCarCount--;
+        animateCardFlip(from.x, from.y, to.x, to.y, back, tex, {
+            startScale: from.scale, endScale: to.scale, duration: A.dealMs,
+            onComplete: () => { if (_introState === s) { land(); renderUI(); } } });
+        renderUI();
+    };
+    stations.forEach((key, k) => at(k * A.dealGapMs, () =>
+        deal(true, 3 + k, GTR_ST_BACK, gtrStationTex(key), () => { lay.stations[k] = key; })));
+    at(T.locoAt, () => {
+        const to = target(3, false), tex = gtrLocoTex(data.loco);
+        animateCard(stageLeft() - 80, to.y, to.x, to.y, tex, A.layLocoMs,
+            () => { if (_introState === s) { lay.loco = data.loco; renderUI(); } },
+            { startAngle: 0, endAngle: 0, exactAngle: true, startScale: to.scale, endScale: to.scale });
+    });
+    cars.forEach((id, i) => at(T.carsAt + i * A.dealGapMs, () =>
+        deal(false, 2 - i, GTR_CAR_BACK, getCardTex(id), () => { lay.cars[i] = id; })));
+    renderUI();
+}
+
+// Rozdaná část trati a vlaku v intru (vlak stojí na startu, průhlednost jako na desce).
+function _drawIntroGtrLay(s) {
+    const B = currentLayout().gtrBand;
+    if (!s.gtrLay || !B) return;
+    const add = (o) => _iAdd(o);
+    _drawGtrTrack(B, add);
+    s.gtrLay.stations.forEach((key, k) =>
+        add(gameScene.add.image(B.col(3 + k), B.stY, gtrStationTex(key)).setScale(B.scale).setDepth(2).setAlpha(0.7)));
+    if (s.gtrLay.loco) _gtrCarImg(B, gtrLocoTex(s.gtrLay.loco), B.col(3), 1);
+    s.gtrLay.cars.forEach((id, i) => _gtrCarImg(B, getCardTex(id), B.col(2 - i), 0.55));
+}
+
 function _drawGtrBand(B, n) {
     const tr = state.gtrTrain;
     const r = B.rect;
@@ -207,8 +270,7 @@ function _drawGtrBand(B, n) {
         bg.on('pointerdown', openGtrTrain);
     }
 
-    // Kolej pod řadou vlaku.
-    add(gameScene.add.rectangle((B.left + B.endX) / 2, B.trY + B.cardH / 2 + 3, B.endX - B.left, 3, 0x6b5440, 1).setDepth(2));
+    _drawGtrTrack(B, add);
 
     // Balíček vagonů v řadě vlaku a nad ním balíček stanic v řadě stanic (ruby jako
     // karty, bez počtu). Prázdný balíček zůstane jako bledé místo.
@@ -230,11 +292,6 @@ function _drawGtrBand(B, n) {
         img.on('pointerout', scheduleZoomFade);
         if (live) img.on('pointerdown', openGtrTrain);
     });
-
-    // Konečná: zarážka a nápis.
-    add(gameScene.add.rectangle(B.endX + 2, (r.y0 + r.y1) / 2, 4, r.y1 - r.y0 - 16, 0xd8b070, 1).setDepth(3));
-    add(gameScene.add.text(B.endX + B.colW / 2 + 4, B.stY, 'KONEČNÁ', {
-        fontFamily: THEME.fontUI, fontSize: '16px', color: '#ffd9a0', fontStyle: 'bold' }).setOrigin(0.5).setDepth(3));
 
     // Lokomotiva a vagony (během jízdy / braní je drží dočasné sprity App.gtrRide).
     if (App.gtrRide) return;
@@ -750,12 +807,15 @@ function gtrRailDeckPos() {
 
 // Intro: kde leží a míchají se balíček stanic a balíček vagonů. Celý stůl: rovnou na
 // herních místech v pásu (na konci intra se nic nehýbe, převezme je deska). Kompaktní
-// stůl: v řadě intro balíčků napravo od vybavení Zlaté horečky; na konci vagony sjedou
+// stůl: na PC uprostřed nad řadou intro balíčků (vpravo v řadě už sedí soupeř), na mobilu
+// v řadě napravo od vybavení Zlaté horečky (nad ní jsou soupeři); na konci vagony sjedou
 // na balíček vagonů pásu / jízdního řádu a stanice zmizí (`band: false`).
 function introGtrDeckPos() {
     const B = currentLayout().gtrBand;
     if (B) return { band: true, cars: { x: B.deckX, y: B.deckY, scale: B.scale },
                     st: { x: B.deckX, y: B.stY, scale: B.scale } };
+    if (currentLayout().oppMode === 'ring')
+        return { band: false, cars: { x: 1040, y: 370, scale: 0.30 }, st: { x: 880, y: 370, scale: 0.30 } };
     const x = INTRO_GEAR_DECK.x + 160;
     return { band: false, cars: { x, y: 540, scale: 0.30 }, st: { x: x + 160, y: 540, scale: 0.30 } };
 }
@@ -796,12 +856,35 @@ function _gtrRideDone(ride, ms) {
     renderUI();
 }
 
+// Nový vagon z balíčku vagonů na konec vlaku: letí rubem, cestou se otočí a dosedne do
+// sloupce `col` (pak ho drží jízda jako ostatní). Čekající se ztlumí až po dosednutí.
+function _gtrDealCar(t, ride, id, col, delay, ms) {
+    gameScene.time.delayedCall(delay, () => {
+        if (App.gtrRide !== ride) return;
+        const from = gtrRailDeckPos(), band = t.kind === 'band', tex = getCardTex(id);
+        animateCardFlip(from.x, from.y, t.col(col), band ? t.trY : t.carY + t.carH / 2, GTR_CAR_BACK, tex, {
+            startScale: from.scale, endScale: band ? t.scale : t.colW / CARD_TEX_W * 0.6, duration: ms,
+            onComplete: () => {
+                if (App.gtrRide !== ride) return;
+                const s = _gtrCarImg(t, tex, t.col(col), 1, true);
+                ride.sprites.push(s);
+                ride.cars.set(id, s);
+                if (col < 3) gameScene.tweens.add({ targets: s, alpha: 0.55, duration: GTR_ANIM.dealFadeMs });
+            },
+        });
+    });
+}
+
 // Vlak sjede o `to − from` sloupců doprava; cedule stanic stojí.
 function playGtrAdvance(data) {
     const t = _gtrGeoNow();
     const ms = gtrAdvanceMs(data);
     if (!t || !ms) return;
-    const ride = _gtrRideStart(t, App.gtrRide ? App.gtrRide.pos : data.from);
+    const fresh = !App.gtrRide;
+    const ride = _gtrRideStart(t, fresh ? data.from : App.gtrRide.pos);
+    // První posun hry se hraje až po intru, kdy ho stav klienta dávno má – na nový otisk
+    // vlaku by se čekalo marně, takže jízda po dojezdu končí hned (_gtrRideSettle).
+    if (fresh && state.gtrTrain.pos === data.to) ride.sig0 = null;
     const dx = (data.to - ride.pos) * t.colW;
     ride.pos = data.to;
     const live = ride.sprites.filter(s => s && s.active);
@@ -860,12 +943,7 @@ function playGtrRestart(data) {
     (data.cars || []).forEach((id, i) => {
         const col = 2 - i;
         if (col < 0) return;
-        const s = _gtrCarImg(t, getCardTex(id), t.deckX, 0, true);
-        ride.sprites.push(s);
-        ride.cars.set(id, s);
-        gameScene.tweens.add({ targets: s, x: t.col(col), alpha: 0.55,
-                               delay: A.restartCarsAt + i * A.restartCarStaggerMs,
-                               duration: A.restartCarMs, ease: 'Sine.easeOut' });
+        _gtrDealCar(t, ride, id, col, A.restartCarsAt + i * A.restartCarStaggerMs, A.restartCarMs);
     });
     ride.pos = 0;
     gameScene.time.delayedCall(ms, () => _gtrRideDone(ride));
@@ -895,20 +973,19 @@ function playGtrTake(data, h) {
         ids.slice(data.carIdx + 1).forEach(id => {
             const s = ride.cars.get(id);
             if (!s || !s.active) return;
-            gameScene.tweens.add({ targets: s, x: s.x + t.colW, delay: A.takeLiftMs + A.takeFlyMs,
+            // Čekající vagon, který se dosunul pod stanici, se rozsvítí (jako při jízdě).
+            const onTrack = Math.round((s.x + t.colW - t.left) / t.colW - 0.5) >= 3;
+            gameScene.tweens.add({ targets: s, x: s.x + t.colW, ...(onTrack ? { alpha: 1 } : {}),
+                                   delay: A.takeLiftMs + A.takeFlyMs,
                                    duration: A.takeSlideMs, ease: 'Sine.easeInOut' });
         });
         // Doplněný vagon se řadí na konec vlaku: po odebrání má vlak ids.length − 1 vagonů.
         (data.refill || []).forEach((id, k) => {
             const col2 = 3 + ride.pos - 1 - (ids.length - 1 + k);
             if (col2 < 0) return;
-            const s = _gtrCarImg(t, getCardTex(id), t.deckX, 0, true);
-            ride.sprites.push(s);
-            ride.cars.set(id, s);
-            gameScene.tweens.add({ targets: s, x: t.col(col2), alpha: col2 < 3 ? 0.55 : 1,
-                                   delay: A.takeLiftMs + A.takeFlyMs, duration: A.takeSlideMs, ease: 'Sine.easeOut' });
+            _gtrDealCar(t, ride, id, col2, A.takeLiftMs + A.takeFlyMs + A.takeDealAt + k * A.dealGapMs, A.dealMs);
         });
-        gameScene.time.delayedCall(gtrTakeMs(), () => _gtrRideDone(ride));
+        gameScene.time.delayedCall(gtrTakeMs(data), () => _gtrRideDone(ride));
     } else {
         const n = state.gtrStationCount || 1;
         const r = trainStrip(currentLayout(), n).rect;

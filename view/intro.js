@@ -117,11 +117,12 @@ function _drawIntroStack(x, y, tex, n, scale, label) {
 // Velká vlaková loupež: balíček stanic a balíček vagonů (kde leží, říká introGtrDeckPos
 // ve view/train.js). Stanice se kreslí první – na celém stole přes ně vagony leží.
 function _drawIntroGtrDecks(s, shuffling) {
-    if (!(s.gtrStCount > 0 && s.gtrCarCount > 0) || s.gtrMoving) return;
+    _drawIntroGtrLay(s);   // rozdaná trať a vlak (view/train.js)
+    if (s.gtrMoving) return;
     const P = introGtrDeckPos();
-    if (!shuffling('shuffle_gtr_st'))
+    if (s.gtrStCount > 0 && !shuffling('shuffle_gtr_st'))
         _drawIntroStack(P.st.x, P.st.y, GTR_ST_BACK, s.gtrStCount, P.st.scale);
-    if (!shuffling('shuffle_gtr_cars'))
+    if (s.gtrCarCount > 0 && !shuffling('shuffle_gtr_cars'))
         _drawIntroStack(P.cars.x, P.cars.y, GTR_CAR_BACK, s.gtrCarCount, P.cars.scale);
 }
 

@@ -150,6 +150,7 @@ socket.on('intro_phase', (data) => {
             gtrStCount: data.gtrStCount || 0,
             gtrCarCount: data.gtrCarCount || 0,
             gtrMoving: false,
+            gtrLay: null,        // rozdaná trať a vlak (playIntroGtrLayout, view/train.js)
         };
         // Navazující hra: přeživší mají svou postavu na stole hned (s tolika životy,
         // kolik jim zbylo z minulé hry) – ještě bez šerifovy hvězdy, role se teprve rozdají.
@@ -447,6 +448,11 @@ socket.on('intro_phase', (data) => {
         if (st) _introState.gtrStCount = n; else _introState.gtrCarCount = n;
         _introShuffleDeck(sub, st ? P.st : P.cars, st ? GTR_ST_BACK : GTR_CAR_BACK, Math.max(1, n));
         renderUI();
+    }
+
+    // …a souběžně s rozdáváním rukou se z nich rozdá trať a vlak.
+    else if (sub === 'gtr_layout') {
+        playIntroGtrLayout(data);
     }
 
     // Rozšíření High Noon / A Fistful of Cards / Divoký západ, 1. beat: balíček leží
