@@ -191,6 +191,25 @@ test('Bedna: v obraně za 2 žetony jako Vedle!; na 1 žetonu už ne', () => {
     assert.equal(A.adCrateOk(g, 1), false);
 });
 
+test('Bedna: v Ruské ruletě nahradí odhoz Vedle!; na 1 žetonu už zásah', () => {
+    const g = mkAd([{ role: 'Sheriff' }, {}]);
+    const crate = armed(g, 0, 'Bedna', 3);
+    give(g, 1, CardType.MISSED, { name: 'Vedle!' });
+    g.activeFistful = rd('cards.fistful.json').find(c => c.key === 'RUSKA_RULETA');
+    g._ffEntering = 'RUSKA_RULETA';
+    g._beginTurn();
+    assert.equal(g.phase, 'ROULETTE_DISCARD');
+    assert.equal(g.pendingRoulette.playerIdx, 0);
+    assert.equal(A.adCrateOk(g, 1), false, 'jen hráč na řadě');
+    assert.equal(decideBotAction(g, 0).event, 'ad_crate', 'bot jinak nic odhodit nemůže');
+    assert.equal(g.adCrate(0), true);
+    assert.equal(crate.adLoads, 1);
+    assert.equal(g.pendingRoulette.playerIdx, 1);
+    g.rouletteDiscard(1, { cardId: g.players[1].hand[0].id });
+    assert.equal(g.phase, 'DYNAMITE_DAMAGE', 'Bedna už nemá na zaplacení');
+    assert.equal(g.pendingDynamiteDamage.playerIdx, 0);
+});
+
 test('Bedna: už ve fázi BARREL_DRAW (místo snímání); proti Slabovi tam ne', () => {
     const g = mkAd([{}, {}]);
     armed(g, 1, 'Bedna', 2);

@@ -59,6 +59,8 @@ vybavení) uzavřela celé rozšíření.
 - **Redakce**: `gearDeck` se skrývá (jeho pořadí je příští nabídka obchodu), `gearRow`,
   `gearPile`, `player.gear` i `player.nuggets` jsou VEŘEJNÉ — pravidla říkají „pokládejte
   viditelně před sebe".
+- **Vyřazenému hráči valouny propadají** (`_loseNuggets`), i když odchází duch / Duch. Stínu
+  vydělané valouny mezi jeho tahy zůstávají (jeho odchod není vyřazení).
 - **Loader assetů** (`EXPANSION_LOADERS.zlata_horecka` v [game.js](../../game.js)) stahuje rub
   balíčku (`zh_back`, jediný `critical` – je vidět hned v intru) a líce karet pod klíčem
   **`zh_art_<art>`**, NE `zh_<effect>`: ten od `create()` drží RenderTextura se štítkem

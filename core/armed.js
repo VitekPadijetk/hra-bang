@@ -379,12 +379,18 @@ function adMuted(p) {
 function adCrateCard(p) {
     return adCardsInPlay(p).find(c => c.type === 'Bedna') || null;
 }
-function adCrateOk(state, idx) {
+// Má hráč nabitou Bednu, která teď vůbec působí? (Bez ohledu na fázi – ptá se i Ruská
+// ruleta, rouletteHasCard v core/playability.js.)
+function adCrateReady(state, p) {
     if (!adOn(state)) return false;
-    const p = state.players && state.players[idx];
     if (!p || !isInPlay(p) || adMuted(p) || boardDeadFor(state)) return false;
     const crate = adCrateCard(p);
-    if (!crate || adLoadsOf(crate) < adCardCost(crate)) return false;
+    return !!crate && adLoadsOf(crate) >= adCardCost(crate);
+}
+function adCrateOk(state, idx) {
+    if (!adCrateReady(state, state.players && state.players[idx])) return false;
+    // Fistful – Ruská ruleta: Bedna „účinkuje jako Vedle!", takže nahradí odhoz karty.
+    if (state.phase === 'ROULETTE_DISCARD') return state.pendingRoulette?.playerIdx === idx;
     let origIdx;
     if (state.phase === 'RESPOND') {
         const pr = state.pendingResponse;
@@ -831,7 +837,7 @@ if (typeof module !== 'undefined' && module.exports) {
                        adSources, adPayable, adPayOk, adUpgradeCost, adUpgradeMax, adUpgradeOk,
                        AD_USE_KINDS, adUseOk, adBellLive, adBandolierExtra, adReloadOk,
                        AD_WEAPON_EFFECTS, adWeaponOf, adWeaponSpecialOk, adMuted,
-                       adCrateCard, adCrateOk, adQuickTargets, adQuickExtraOk,
+                       adCrateCard, adCrateReady, adCrateOk, adQuickTargets, adQuickExtraOk,
                        AD_MEXICALI_COST, adMexicaliOk,
                        adPlaceTargetsFrom, AD_USE_AIMED, adUseTargets, adUseTargetOk,
                        adLockPickTargets, adBoardTargets, adArrowTargets, adArrowOk, adRustOk,

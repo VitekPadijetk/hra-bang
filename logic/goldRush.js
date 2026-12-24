@@ -142,6 +142,14 @@ const GoldRushMixin = {
         return true;
     },
 
+    // Vyřazenému hráči valouny propadají (rozhodl uživatel). Volá handlePlayerDeath a odchod
+    // ducha / Ducha. Stín (Stínoví pistolníci) je mezi svými tahy NEztrácí: jeho odchod
+    // vyřazením není – přijde jen o to, co měl při tom prvním, skutečném.
+    _loseNuggets(playerIdx) {
+        const p = this.players[playerIdx];
+        if (p && p.nuggets > 0) this._payNuggets(playerIdx, p.nuggets);
+    },
+
     // ── Trychtýř „hráč právě ztratil 1 život" (rozhodnutí R5) ────────────────
     // Zisk valounu ÚTOČNÍKA stačí věšet na `handleDamage`, ale REAKCE OBĚTI (Boty,
     // Talisman, Simeon Picos) platí na ztrátu života z JAKÉHOKOLI zdroje – a mimo

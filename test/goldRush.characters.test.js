@@ -91,8 +91,11 @@ test('Simeon Picos: valoun za KAŽDÝ ztracený život, včetně posledního', (
     assert.equal(g.players[1].nuggets, 1, 'útočník má svůj valoun za způsobené zranění');
     // Poslední život: Boty a Talisman by se neuplatnily, Simeon ano (jeho text výjimku nemá).
     g.players[0].health = 1;
+    const ev = [];
+    g.logEvent = (t, d) => { if (t === 'nuggets' && d.who === g.players[0].name) ev.push(d.gain ?? -d.pay); };
     g.handleDamage(0, 1);
-    assert.equal(g.players[0].nuggets, 2);
+    assert.deepEqual(ev, [1, -2], 'valoun dostal, ale vyřazením mu všechny propadly');
+    assert.equal(g.players[0].nuggets, 0);
 });
 
 test('Simeon Picos: valoun i mimo handleDamage (dynamit)', () => {

@@ -80,6 +80,9 @@ if (typeof require === 'function') {
     if (typeof adArmOk === 'undefined') {
         globalThis.adArmOk = require('./armed.js').adArmOk;
     }
+    if (typeof adCrateReady === 'undefined') {
+        globalThis.adCrateReady = require('./armed.js').adCrateReady;
+    }
     if (typeof adReloadOk === 'undefined') {
         globalThis.adReloadOk = require('./armed.js').adReloadOk;
     }
@@ -819,7 +822,8 @@ function rouletteDiscardable(state, me, card, fromBoard) {
 function rouletteHasCard(state, p) {
     if (!p) return false;
     return (p.hand || []).some(c => rouletteDiscardable(state, p, c, false)) ||
-           (p.board || []).some(c => rouletteDiscardable(state, p, c, true));
+           (p.board || []).some(c => rouletteDiscardable(state, p, c, true)) ||
+           adCrateReady(state, p);   // Bedna (Ozbrojení) za 2 ⛁ účinkuje jako Vedle!
 }
 
 // Kolik kontrolních sejmutí smí hráč v Ruské ruletě zkusit místo odhozu karty (FAQ Q13:

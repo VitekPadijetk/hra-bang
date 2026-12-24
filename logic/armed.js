@@ -718,6 +718,11 @@ const ArmedMixin = {
         const crate = adCrateCard(p);
         this._adTake(crate, adCardCost(crate));
         this.logEvent('ad_use', { who: p.name, card: 'Bedna', msg: 'účinkuje jako Vedle!' });
+        // Fistful – Ruská ruleta: žetony nahradily odhoz karty, na řadu jde další.
+        if (this.phase === "ROULETTE_DISCARD") {
+            this._rouletteAdvanceAfterDiscard();
+            return true;
+        }
         if (this.phase === "BARREL_DRAW") {
             const pb = this.pendingBarrelCheck;
             this.logEvent('respond', { who: p.name, wi: playerIdx, card: 'Bedna', outcome: 'vedle' });

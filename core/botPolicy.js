@@ -187,6 +187,9 @@ if (typeof require === 'function') {
     if (typeof isBlueCard === 'undefined') {
         globalThis.isBlueCard = require('./cardRules.js').isBlueCard;
     }
+    if (typeof daltonsCardOk === 'undefined') {
+        globalThis.daltonsCardOk = require('./cardRules.js').daltonsCardOk;
+    }
     if (typeof pendingActor === 'undefined') {
         globalThis.pendingActor = require('./pending.js').pendingActor;
     }
@@ -1558,17 +1561,17 @@ function ricochetWorthDefending(state, ric) {
     return !!card && boardCardValue(card) >= 2;
 }
 
-// Daltonové (High Noon): kterou ze SVÝCH modrých karet bot odhodí. Modrá = výzbroj +
-// karty na stole kromě zelených; jde ta s nejnižší hodnotou pro majitele, takže Dynamit
+// Daltonové (High Noon): kterou ze SVÝCH modrých karet bot odhodí (co se počítá,
+// říká daltonsCardOk); jde ta s nejnižší hodnotou pro majitele, takže Dynamit
 // (−3) a Vězení (−2) odletí jako první – což je i takticky správně.
 function daltonsDiscard(p) {
     let best = null, bestVal = Infinity;
     (p.board || []).forEach((c, i) => {
-        if (c.green) return;
+        if (!daltonsCardOk(c)) return;
         const v = boardCardValue(c);
         if (v < bestVal) { bestVal = v; best = { area: 'board', cardIdx: i }; }
     });
-    if (p.weapon && p.weapon.id !== -1 && weaponValue(p.weapon) < bestVal) {
+    if (daltonsCardOk(p.weapon) && weaponValue(p.weapon) < bestVal) {
         best = { area: 'weapon', cardIdx: null };
     }
     return best || { area: 'board', cardIdx: 0 };
@@ -2985,6 +2988,8 @@ function _decideBotActionRun(state, myIndex, beliefs) {
                 const worst = opts.reduce((a, b) => keepScore(b) < keepScore(a) ? b : a);
                 return { event: 'roulette_discard', payload: { cardId: worst.id, fromBoard: false } };
             }
+            // Bedna (Ozbrojení): 2 žetony místo zelené karty.
+            if (adCrateOk(state, myIndex)) return { event: 'ad_crate', payload: {} };
             const green = (me.board || []).find(c => rouletteDiscardable(state, me, c, true));
             if (green) return { event: 'roulette_discard', payload: { cardId: green.id, fromBoard: true } };
             return null;

@@ -276,12 +276,11 @@ const HighNoonMixin = {
         return this._advanceDaltons();
     },
 
-    // Kolik modrých karet má hráč vyloženo. Modrá = výzbroj + karty na stole kromě
-    // zelených (Dodge City). Vězení i Dynamit se počítají (FAQ H4).
+    // Kolik modrých karet má hráč vyloženo. Co se počítá, říká daltonsCardOk
+    // (core/cardRules.js). Vězení i Dynamit ano (FAQ H4); zelené, oranžové a vagony ne.
     _daltonsBlueCount(p) {
         if (!p) return 0;
-        const w = (p.weapon && p.weapon.id !== -1) ? 1 : 0;
-        return w + (p.board || []).filter(c => !c.green).length;
+        return [p.weapon, ...(p.board || [])].filter(daltonsCardOk).length;
     },
 
     // Postaví výběr pro dalšího hráče ve frontě (hráče bez modré karty přeskočí).
@@ -400,6 +399,7 @@ const HighNoonMixin = {
         // hráčem – a odchodem ze hry jde pod balíček vybavení stejně jako při vyřazení
         // (Vulture Sam ho nedostává). Bez toho by zůstalo ležet před mrtvým napořád.
         this._gearDropAll(idx, { leaveAnim: true });
+        this._loseNuggets(idx);
 
         this.players.forEach((p, i) => {
             if (i === idx || p.health <= 0) return;

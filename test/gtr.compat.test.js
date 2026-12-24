@@ -10,6 +10,7 @@ const path = require('node:path');
 const { mkGame, mkCard, give, board, CardType, Suits } = require('./_helpers.js');
 const T = require('../core/trainRobbery.js');
 const { computeDistance } = require('../core/distance.js');
+const { decideBotAction } = require('../core/botPolicy.js');
 const { Card } = require('../logic.js');
 
 const rd = (f) => JSON.parse(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'));
@@ -131,22 +132,29 @@ test('High Noon – Kocovina: schopnosti nových postav neplatí (Zippy, Sancho,
     assert.equal(T.gtrZippyOk(g, 2), true);
 });
 
-test('High Noon – Daltonové: vagon je modrá karta, smí se odhodit a jde pod balíček vagonů', () => {
+test('High Noon – Daltonové: vagon ani oranžová karta se odhodit nesmí, jen modrá', () => {
     const g = gtrGame(3, { exp: { high_noon: true } });
     g.highNoonCardData = hnData;
     g._setupEventDeck(g.options);
     g.gtrTrain.pos = 1;   // šerifův posun nedojede na konečnou
     const car = carTo(g, 0, 'GTR_DINING');
+    const orange = board(g, 0, 'Bedna'); orange.dangerous = true;
+    const blue = board(g, 0, CardType.BARREL);
+    carTo(g, 1, 'GTR_PRIVATE');   // hráč 1 má jen vagon → přeskočí se
     g.eventDeck = [hnData.find(c => c.key === 'DALTONOVE')];
     g._sheriffTurns = 1;
     g.currentPlayerIndex = 0;
     assert.equal(g._beginTurn(), true, 'start tahu se pozastaví na Daltonech');
     assert.equal(g.phase, 'SELECTING_TARGET_CARD');
     assert.equal(g.pendingSelection.attackerIdx, 0);
-    g.resolveCardSelection(0, 'board', 0);
-    assert.ok(!g.players[0].board.includes(car));
-    assert.ok(onRailDeck(g, car), 'vagon pod balíčkem vagonů');
-    nowhereElse(g, car);
+    const at = (c) => g.players[0].board.indexOf(c);
+    g.resolveCardSelection(0, 'board', at(car));
+    g.resolveCardSelection(0, 'board', at(orange));
+    assert.equal(g.pendingSelection.attackerIdx, 0, 'neplatný klik výběr neposune');
+    assert.deepEqual(decideBotAction(g, 0).payload.cardIdx, at(blue), 'bot vybere modrou');
+    g.resolveCardSelection(0, 'board', at(blue));
+    assert.deepEqual(g.players[0].board, [car, orange]);
+    assert.notEqual(g.phase, 'SELECTING_TARGET_CARD', 'hráč jen s vagonem se přeskočí');
 });
 
 // ── A Fistful of Cards ───────────────────────────────────────────────────────

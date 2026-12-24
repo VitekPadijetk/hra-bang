@@ -171,6 +171,7 @@ const CombatMixin = {
         // že `player.gear` je vlastní pole vedle `board` (rozhodnutí R3) – tady se jen
         // uklidí, ať karty nezůstanou viset u vyřazeného hráče. Viz logic/goldRush.js.
         this._gearDropAll(deadIdx);
+        this._loseNuggets(deadIdx);
 
         // Dodge City – reakce na vyřazení JINÉ postavy (nezáleží, kdo zabil):
         // Greg Digger +2 životy (do maxima), Herb Hunter lízne 2 karty (kill-reward fronta).

@@ -217,7 +217,7 @@ Pravidla: „S vagony se zachází jako s kartami ve hře s modrým okrajem."
 
 | Predikát | Vagon | Kdo se ptá |
 |---|---|---|
-| `isBlueCard(card)` | **ano** (`card.railcar`) | stanice Deathwood, Služební/Spací vůz („jiná modrá karta včetně vagonu"), Daltonové (HN), Tuco the Franciscan (mini-rozšíření Nejhledanější), dobití za modrou (Ozbrojení) |
+| `isBlueCard(card)` | **ano** (`card.railcar`) | stanice Deathwood, Služební/Spací vůz („jiná modrá karta včetně vagonu"), Tuco the Franciscan (mini-rozšíření Nejhledanější), dobití za modrou (Ozbrojení) |
 | „leží na stole" (cíl Paniky/Cat Balou/Biče/Squaw, Vulture Sam, Pat Brennan, Laso, Belle Star, Soudce) | ano | beze změny, vagon leží v `p.board` |
 | `isGtrRailcar(card)` (nový, core/cardRules.js) | ano | hromádka (§2.5), „nikdy do ruky", stanice, Vagon s uhlím / Salonní vůz |
 | `isBrownCard` | ne | Ms. Abigail, Lee Van Kliff, Pytel peněz |
@@ -790,7 +790,7 @@ Letící karty startují ve velikosti zdroje a dosedají ve velikosti cíle
 | Rozšíření / karta | Chování |
 |---|---|
 | **Dodge City** | Pat Brennan ukradne vagon do hry (`_gtrTake`); José Delgado vagon nikdy (není v ruce); Belle Star vypíná cizí vagony; Apache Kid: Ironhorse nemá barvu, takže ho zasáhne; Elena Fuente stanici Dodgeville nezaplatí (R8); Chuck Wengam s Vagonem duchů a nulou životů schopnost nepoužije (nesmí ztratit život); Vera Custer smí kopírovat nové postavy |
-| **High Noon** | Kocovina: schopnosti nových postav neplatí (ani Zippy, Sancho, Benny); Požehnání/Prokletí: barvy stanic a sejmutí přes `_effSuit`; Daltonové: vagon je modrá karta, smí se odhodit (jde pod balíček vagonů); Město duchů: duch smí ve svém tahu vagon vzít, Tombrock nezaplatí; událost se odkryje **před** posunem vlaku (R2) |
+| **High Noon** | Kocovina: schopnosti nových postav neplatí (ani Zippy, Sancho, Benny); Požehnání/Prokletí: barvy stanic a sejmutí přes `_effSuit`; Daltonové: vagon odhodit NEJDE (výjimka, rozhodl uživatel 24. 12.); Město duchů: duch smí ve svém tahu vagon vzít, Tombrock nezaplatí; událost se odkryje **před** posunem vlaku (R2) |
 | **Fistful** | Soudce: vzít vagon smí (není to vyložení karty z ruky, R10); Laso: vagony bez efektu; Vendeta: na tahu navíc se vlak neposouvá (R3); Odražená střela: smí zničit vagon (jde pod balíček vagonů); Opuštěný důl: Mapa kouká na dobírací balíček (R19); Léčka: vagony se počítají od jedničky dál jako Mustang/Hledí (konvence hry, docs/pravidla/fistful-udalosti.md); Odstřelovač: dvě karty BANG! → Soukromý vůz chrání (`sniperTargetOk`) |
 | **Divoký západ** | Sacagaway: nic nového; Zuřivá Doroty / Lee Van Kliff: tabulka `GTR_KINDS` (vzor `AD_KINDS`) říká, co smí poručit a zopakovat (Výhybka, Vlaková loupež, Příští stanice ano; Plnou parou vpřed a Vodojem ne, R13); Lady Růže: pole se sedadlem do `SEAT_KEYS`; Hřbitov / Helena: vagony zůstávají ležet |
 | **Zlatá horečka** | vybavení není karta ve hře (stanice, Výhybka, Vlaková loupež, Cirkusácký vagon ho nevidí); Ironhorse nikdo nezpůsobil, takže valoun způsobiteli nikdo; stín (Stínoví pistolníci) Tombrock nezaplatí |

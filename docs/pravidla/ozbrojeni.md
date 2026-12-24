@@ -64,6 +64,7 @@ postavy 55–62 (`ARMED_CHARACTERS`).
   `adBuntline`, `adReturn`, `adMary`, `adAbby`). Colorado Bill se proto ptá na `vos.bangCard`.
 - **Zrušení výstřelu jde trychtýřem `_adShotCanceled`** (Barel, Vedle!, Útěk, Bedna).
   Bedna se v obraně používá klikem na kartu na stole (bug V), tlačítko není.
+  V Ruské ruletě (Fistful) nahradí odhoz Vedle! (`adCrateReady`, `_rouletteAdvanceAfterDiscard`).
 - **Big Fifty drží `_adMuted` na cíli** – `hasAbility` pak nic nepovolí. Každý nový konec
   obrany musí volat `_adShotEnd()` (konec `handleResponse` je vytažený do `_respondAdvance`).
 - **Buntline** odhazuje fází Brokovnice (`SHOTGUN_DISCARD` s `label`), žádné `AD_DISCARD`.

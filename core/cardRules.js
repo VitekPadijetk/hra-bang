@@ -79,11 +79,19 @@ const BLUE_CARD_TYPES = ["Zbraň", "Barel", "Vybavení", "Dynamit", "Vězení",
 // oranžový okraj. Věta, která jmenuje modrou kartu (dobití žetonem za zahrání, José
 // Delgado), oranžovou nezahrnuje (rozhodnutí R-U2 a R2 plánu).
 // Velká vlaková loupež: „S vagony se zachází jako s kartami ve hře s modrým okrajem"
-// (stanice Deathwood, Služební/Spací vůz, Daltonové…). Vagon do ruky nikdy nejde, takže
+// (stanice Deathwood, Služební/Spací vůz…; výjimkou jsou Daltonové, viz daltonsCardOk). Vagon do ruky nikdy nejde, takže
 // José Delgado ani dobití za zahranou modrou ho z ruky nikdy neuvidí.
 function isBlueCard(card) {
     if (isGtrRailcar(card)) return true;
     return !!card && !card.green && !card.dangerous && BLUE_CARD_TYPES.includes(card.type);
+}
+
+// High Noon – Daltonové: smí se tahle vyložená karta odhodit? Jen skutečná MODRÁ (i zbraň,
+// Vězení a Dynamit) – ne zelená, ne oranžová (Nebezpečná) a výjimkou z pravidla „vagon je
+// modrá karta" ani vagon (rozhodl uživatel). Ptá se server, klient i bot.
+function daltonsCardOk(card) {
+    return !!card && !card._isColt && card.id !== -1 &&
+        !card.green && !card.dangerous && !card.railcar;
 }
 
 // Velká vlaková loupež: karta vagonu (balíček vagonů, nikdy do ruky ani do odhozu).
@@ -104,5 +112,5 @@ function isBrownCard(card) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { getActionForCard, isBlueCard, isDangerousCard, isBrownCard, isGtrRailcar, BLUE_CARD_TYPES, GTR_BLUE_TYPES };
+    module.exports = { getActionForCard, isBlueCard, daltonsCardOk, isDangerousCard, isBrownCard, isGtrRailcar, BLUE_CARD_TYPES, GTR_BLUE_TYPES };
 }

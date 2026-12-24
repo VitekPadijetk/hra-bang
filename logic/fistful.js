@@ -670,11 +670,18 @@ const FistfulMixin = {
 
         src.splice(i, 1);
         this.deck.discard(card);
-        this.pendingRoulette.freePass = 0;   // odhoz kolečko posouvá k závěru (viz _rouletteDeadlock)
         this.logEvent('event', { card: 'Ruská ruleta', who: p.name, msg: `odhazuje ${card.name}` });
         this.checkSuzyLafayette(p);
         if (!fromBoard) this._mollyPlayedOutOfTurn(playerIdx, false);
         const boardIdx = fromBoard ? 1 + i : null;
+        this._rouletteAdvanceAfterDiscard();
+        return { card, fromBoard, boardIdx };
+    },
+
+    // Hráč na řadě se „ubránil" (odhozená karta, nebo žetony z Bedny – logic/armed.js):
+    // nejdřív doběhnou odložené akce, pak jde na řadu další.
+    _rouletteAdvanceAfterDiscard() {
+        this.pendingRoulette.freePass = 0;   // odhoz kolečko posouvá k závěru (viz _rouletteDeadlock)
         // Frontu je nutné pročistit DŘÍV, než se podle její délky rozhoduje – jinak by
         // `length > 0` prošlo, `_processSpecialQueue` by nic nerozeběhlo a kolečko by se
         // nikdy neposunulo (viz „nejdřív doběhne efekt zahrané karty" v CLAUDE.md).
@@ -685,7 +692,6 @@ const FistfulMixin = {
         } else {
             this._continueRoulette();
         }
-        return { card, fromBoard, boardIdx };
     },
 
     // ── Vendeta: „Na konci svého tahu hráč sejme kartu: při ♥ hraje ještě jeden ──

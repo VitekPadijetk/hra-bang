@@ -708,15 +708,12 @@ const PlayMixin = {
         const target = this.players[sel.targetIdx];
 
         // High Noon – Daltonové: hráč odhazuje MODROU kartu ze SVÉHO stolu. Z ruky se
-        // nebere a zelené karty (Dodge City) modré nejsou. Neplatný klik radši ignoruj,
+        // nebere a zelené, oranžové ani vagony se nepočítají (daltonsCardOk). Neplatný klik radši ignoruj,
         // ať se výběr neposune na dalšího hráče, aniž by tenhle něco odhodil.
         if (sel.isDaltons) {
-            if (targetCardArea === 'weapon') {
-                if (!target.weapon || target.weapon.id === -1) return;
-            } else if (targetCardArea !== 'board' || !target.board[targetCardIdx] ||
-                       target.board[targetCardIdx].green) {
-                return;
-            }
+            const _dc = targetCardArea === 'weapon' ? target.weapon
+                : targetCardArea === 'board' ? target.board[targetCardIdx] : null;
+            if (!daltonsCardOk(_dc)) return;
         }
 
         // Údolí stínů – Henry Block (F7): kdo mu kartu bere nebo odhazuje, je NEJDŘÍV cílem

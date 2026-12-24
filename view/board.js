@@ -2361,7 +2361,11 @@ function drawMyArea(ctx) {
         const adCharPay = !adCharPlace && adPaySourceOk(null);
         // Fáze A3: Squaw / Bič na sebe (vlastní Vězení, Dynamit) – klik na vlastní postavu.
         const adSelfAim = !adCharPlace && !adCharPay && adAimRole(myIndex);
-        const charNeedsCursor = (selectedState.action === "PLAY_BLUE" && selectedState.cardIndex !== null)
+        // S nulou životů (Duch, duch Města duchů) leží portrét PŘESNĚ na kartě životů a kliky
+        // jí bere – „schytat zásah" by nešlo potvrdit a hra by visela. Klik proto převezme.
+        const charTakesLives = !!_myLivesClick && myHealthSlot === 0 &&
+            !adCharPlace && !adCharPay && !adSelfAim && !gearSelfPick;
+        const charNeedsCursor = charTakesLives || (selectedState.action === "PLAY_BLUE" && selectedState.cardIndex !== null)
             || selectedState.action === 'SHOOT'
             || healSelfMode || lvkSelfMode || gearSelfValid || placeSelfMode || adCharPlace || adCharPay || adSelfAim
             || (['Panika!', 'Cat Balou'].includes(selectedState.action) && me.board.length > 0);
@@ -2370,7 +2374,10 @@ function drawMyArea(ctx) {
         charImg.on('pointerover', () => startCardZoom(getCharTex(me.character), 'char:' + myIndex));
         charImg.on('pointerout', scheduleZoomFade);
 
-        if (adCharPlace) {
+        if (charTakesLives) {
+            charImg.setTint(_myLivesTint);
+            charImg.on('pointerdown', _myLivesClick);
+        } else if (adCharPlace) {
             charImg.setTint(0x88ff88);
             charImg.on('pointerdown', () => {
                 if (App.blockInput) return;
@@ -2599,7 +2606,7 @@ function drawMyArea(ctx) {
             // Krytý vůz / Kankán na sebe. Aktivovaná zelená karta sama cílem být nemůže.
             const canTarget = isPickingMyBoard && !card._isColt &&
                 !(selectedState.greenCardId != null && card.id === selectedState.greenCardId) &&
-                !(isDaltonsMine && card.green);   // Daltonové: zelené karty modré nejsou
+                !(isDaltonsMine && !daltonsCardOk(card));   // Daltonové: jen skutečné modré karty
             let bSprite = gameScene.add.image(bx, by, tex).setScale(scaleMe);
             gameScene.cardsSprites.add(bSprite);
             myBoardSprites.push({ sprite: bSprite, card, i });
@@ -2810,11 +2817,11 @@ function drawMyArea(ctx) {
             });
         }
 
-        // High Noon – Daltonové: zvýrazni MODRÉ karty (výzbroj + nezelené na stole) a
-        // pošli výběr serveru. Colt .45 není karta, zelené karty modré nejsou.
+        // High Noon – Daltonové: zvýrazni MODRÉ karty (daltonsCardOk – bez zelených,
+        // oranžových, vagonů a Coltu .45) a pošli výběr serveru.
         if (isDaltonsMine) {
             myBoardSprites.forEach(({ sprite, card, i }) => {
-                if (card._isColt || card.green) return;
+                if (card._isColt || !daltonsCardOk(card)) return;
                 sprite.setTint(0xffff44);
                 sprite.on('pointerdown', () => {
                     const hasRealWeapon = me.weapon && me.weapon.id !== -1;

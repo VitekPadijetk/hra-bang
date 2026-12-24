@@ -76,9 +76,10 @@ Recykluje se sekvenční výběr Rvačky, jen `attackerIdx === targetIdx`: hrá�
    (`sourceCardType: CAT_BALOU`, `ignoreDistance`, `isDaltons`) a fázi `SELECTING_TARGET_CARD`.
    Vrací `true` → start tahu se pozastaví.
 2. `resolveCardSelection` (logic/play.js) má pro `isDaltons` **vlastní validaci**: z ruky
-   se nebere a zelené karty (Dodge City) modré nejsou – neplatný klik se ignoruje, aby se
+   se nebere a vybrat jde jen karta, kterou pustí `daltonsCardOk` (core/cardRules.js) – neplatný klik se ignoruje, aby se
    výběr neposunul na dalšího hráče, aniž by tenhle něco odhodil. **Modrá = výzbroj +
-   karty na stole kromě zelených**; Vězení i Dynamit se počítají (FAQ H4).
+   karty na stole kromě zelených, oranžových (Nebezpečných) a vagonů** – vagon je jinak modrá
+   karta, Daltonové jsou výjimka (rozhodl uživatel); Vězení i Dynamit se počítají (FAQ H4).
 3. Po odhozu `_resumeDaltons` pustí na řadu dalšího ve frontě; po posledním dokončí start
    tahu (`_resumeBeginTurn` → Pravé poledne → kontroly Dynamit/Vězení). Kdyby odhoz naplnil
    frontu odložených akcí (Suzy Lafayette), doběhne přes `_continueAfterQueue('BEGIN_TURN')`.

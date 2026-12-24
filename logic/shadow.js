@@ -17,7 +17,8 @@
 //     (core/distance.js), kterým se ptá klient i bot;
 //   • odchod NENÍ vyřazení (FAQ Q09): Vulture Sam nic nedostane, Greg Digger ani Herb
 //     Hunter se nespustí. Při PRVNÍM vyřazení naopak platí všechna pravidla – to běží
-//     beze změny v handlePlayerDeath. Valouny si hráč nechává (nikde se nenulují).
+//     beze změny v handlePlayerDeath. Valouny vydělané jako stín mu při odchodu zůstávají,
+//     propadnou jen při skutečném vyřazení (_loseNuggets).
 //
 // Stínový odpadlík: odpadlík se na začátku každého svého stínového tahu přidá k SLABŠÍ
 // straně – té, které leží odhaleno víc karet rolí (bez něj samého; šerif se počítá vždy).

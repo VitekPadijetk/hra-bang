@@ -1867,7 +1867,8 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
     // i ještě před snímáním na Barel). Vyčerpaná Bedna odletí do odhozu.
     on('ad_crate', () => {
         withRoom((room, p, gs) => {
-            const idx = gs.phase === 'BARREL_DRAW' ? gs.pendingBarrelCheck?.targetIdx : gs.pendingResponse?.targetIdx;
+            const idx = gs.phase === 'ROULETTE_DISCARD' ? gs.pendingRoulette?.playerIdx
+                : gs.phase === 'BARREL_DRAW' ? gs.pendingBarrelCheck?.targetIdx : gs.pendingResponse?.targetIdx;
             if (idx === undefined || idx === null) return;
             const before = adSnapshot(gs);
             if (!gs.adCrate(idx)) { broadcastRoom(room); return; }

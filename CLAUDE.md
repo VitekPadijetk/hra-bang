@@ -375,7 +375,7 @@ Pojistky, na které se narazí i bez hledání:
 - **Vagon nikdy do odhozu ani do ruky**: `Deck.discard` ho sám pošle pod balíček vagonů,
   krádež bere přes `_gtrTake`, vyložení jde jen `_gtrPlaceCar`. `_gtrNormalize` je jen síť.
 - **Vlakem hýbe jen `_gtrAdvance`**; dvojice stanice–vagon se počítá z `pos`, nepamatuje.
-- **Vagon je modrá karta** (`isBlueCard`), ale kartou z balíčku není (José Delgado, ceník bota).
+- **Vagon je modrá karta** (`isBlueCard`; Daltonové ho ale neberou, `daltonsCardOk`), ale kartou z balíčku není (José Delgado, ceník bota).
 - **Během konečné a Nejhledanějšího se výhra nevyhodnocuje** (`_gtrDeferWin`); vyřazení
   Ironhorsem nemá zabijáka.
 - **Vagon duchů = Duch z Údolí stínů** přes `hasDuchCard` – žádný druhý mechanismus.

@@ -223,7 +223,10 @@ if (typeof pendingActor === 'undefined' && typeof require === 'function') {
 if (typeof phaseDescriptor === 'undefined' && typeof require === 'function') {
     globalThis.phaseDescriptor = require('./core/phases.js').phaseDescriptor;
 }
-// „Je to modrá karta?" (José Delgado) – jediný zdroj pravdy pro server, klient i bota.
+// „Smí se odhodit Daltonům?" a „je to modrá karta?" (José Delgado) – jediný zdroj pravdy pro server, klient i bota.
+if (typeof daltonsCardOk === 'undefined' && typeof require === 'function') {
+    globalThis.daltonsCardOk = require('./core/cardRules.js').daltonsCardOk;
+}
 if (typeof isBlueCard === 'undefined' && typeof require === 'function') {
     globalThis.isBlueCard = require('./core/cardRules.js').isBlueCard;
 }
