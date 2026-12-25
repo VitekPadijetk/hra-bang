@@ -709,6 +709,7 @@ const FistfulMixin = {
     // Ukončení tahu smrtí Vendetu nespouští (hráč už není ve hře).
     _vendettaCheck() {
         if (!this.hasEvent('VENDETA') || this._vendettaDone || this.winner) return false;
+        if (this._gtrExpressDone) return false;   // po tahu z Expresního vozu už žádný další není
         const p = this.getCurrentPlayer();
         if (!p || !isInPlay(p)) return false;
         this._vendettaDone = true;

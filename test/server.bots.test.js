@@ -619,11 +619,13 @@ test('Zlatá horečka: s plnou kapsou valounů se protočí nákupy i fáze z vy
                 if (displaced) gs.gearDeck.push(displaced);
             });
             gs.players.forEach(p => ctx.createBot(room, p.name));
+            let topped = null;
             const guard = pumpToWinner(ctx, room, () => {
                 // Kapsa se doplňuje průběžně – nákup je akce ve fázi PLAY, takže stačí
                 // hlídat, aby na ni bot vždycky měl. Jen prvních 60 tahů: s nekonečnou
                 // kapsou léčí Batoh (fáze 3) bez konce a souboj 1 na 1 by nikdy neskončil.
-                if (gs.turnId <= 60) gs.players.forEach(p => { if (p.nuggets < 6) p.nuggets = 6; });
+                // A jen JEDNOU za tah: jinak by Jacky Murieta v jediném tahu střílel donekonečna.
+                if (gs.turnId <= 60 && gs.turnId !== topped && (topped = gs.turnId, true)) gs.players.forEach(p => { if (p.nuggets < 6) p.nuggets = 6; });
                 if (gs.phase === 'BOOTS_DRAW') bootsSeen++;
                 if (gs.luckyDukeState?.via === 'Podkova') pickSeen++;
                 bought += gs.players.filter(p => (p.gear || []).length).length;

@@ -501,7 +501,7 @@ test('redakce skryje pořadí všech tří balíčků událostí, odkryté karty
 
 // ── Redakce stavu: Divoký západ – Sacagaway ─────────────────────────────────
 // „Všichni hráči hrají s odhalenými kartami v ruce (vyjma svých rolí)." Jediná událost,
-// která sahá do redakce. Ruce projdou; role, pořadí balíčků, odložené identity a
+// která sahá do redakce. Ruce projdou; role, pořadí balíčků a
 // Clausova řada se skrývají dál. Pravidla se tím nemění o řádek (FAQ Q17: z ruky se
 // pořád bere náhodně) – mění se jen to, co je vidět.
 test('Sacagaway: ruce soupeřů projdou redakcí, role ne', () => {
@@ -515,6 +515,17 @@ test('Sacagaway: ruce soupeřů projdou redakcí, role ne', () => {
     assert.equal(gsA.players[2].hand[0]._placeholder, undefined);
     assert.equal(gsA.players[2].role, null, 'roli soupeře pořád nevidí');
     gsA.deck.cards.forEach(c => assert.equal(c.name, undefined, 'pořadí balíčku zůstává skryté'));
+});
+
+test('Nová identita: odložená druhá postava je veřejná (FAQ High Noonu Q11), role ne', () => {
+    const { ctx, addSocket, emits } = setup();
+    ['s1', 's2', 's3'].forEach(addSocket);
+    const room = mkPlaying(ctx);
+    room.gameState.players[2]._secondChar = 'Rose Doolan';
+    ctx.broadcastRoom(room);
+    const gsA = payloadFor(emits, 's1');
+    assert.equal(gsA.players[2]._secondChar, 'Rose Doolan');
+    assert.equal(gsA.players[2].role, null);
 });
 
 test('Sacagaway: odkryté ruce vidí i divák', () => {

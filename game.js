@@ -541,6 +541,26 @@ function _zoomInfoBox(texKey) {
     return gameScene.add.container(960, ZOOM_INFO_TOP, use ? [g, main, use] : [g, main]).setDepth(901).setAlpha(0);
 }
 
+// Nová identita (High Noon): vedle zvětšené postavy hráče (klíč 'char:N') jeho druhá,
+// odložená postava – menší, s popiskem a s textem schopnosti. Null = hráč žádnou nemá.
+function _zoomSecondChar(key, img) {
+    const m = /^char:(\d+)$/.exec(String(key));
+    const name = m && state?.players?.[Number(m[1])]?._secondChar;
+    const row = name && (gameScene.cache.json.get('characters_data') || []).find(c => c.name === name);
+    const tex = row && 'char_' + row.id;
+    if (!tex || !gameScene.textures.exists(tex)) return null;
+    const small = gameScene.make.image({ add: false, key: tex }).setScale(img.scale * 0.6);
+    const label = (text, y, originY, size, color) => gameScene.make.text({ add: false, text, style: {
+        fontFamily: THEME.fontUI, fontSize: size + 'px', color, align: 'center', wordWrap: { width: 380 },
+        backgroundColor: 'rgba(20,13,6,0.9)', padding: { x: 14, y: 8 } } }).setOrigin(0.5, originY).setY(y);
+    const half = small.displayHeight / 2;
+    const parts = [small, label('Druhá postava (Nová identita)', -half - 10, 1, 22, '#ffd98a')];
+    const info = zoomCardInfo(tex, (k) => gameScene.cache.json.get(k));
+    if (info) parts.push(label(info.text, half + 10, 0, 21, '#ffffff'));
+    return gameScene.add.container(960 + img.displayWidth / 2 + 40 + Math.max(small.displayWidth / 2, 204), img.y - 40, parts)
+        .setDepth(901).setAlpha(0);
+}
+
 function startCardZoom(texKey, key = null) {
     if (_zoomSuppressed(key)) return;
     // Dotyk: odpočet startuje jen se drženým prstem (tapnutí zoom nespustí).
@@ -563,12 +583,15 @@ function startCardZoom(texKey, key = null) {
         const targetScale = Math.min(1700 / 325, 880 / 500) * 0.92;
         const info = _zoomInfoBox(texKey);
         const img = gameScene.add.image(960, info ? ZOOM_CARD_Y : 540, texKey)
-            .setDepth(900).setAlpha(0).setScale(targetScale * 0.85)
+            .setDepth(900).setAlpha(0).setScale(targetScale)
             .setInteractive();
+        const second = _zoomSecondChar(key, img);   // rozměry bere z cílové velikosti
+        img.setScale(targetScale * 0.85);
         img._zoomKey = key;   // ať guard uzná i kurzor nad samotným zoom-obrazem
-        _zoomObjects = info ? [img, info] : [img];
+        const extras = [info, second].filter(Boolean);
+        _zoomObjects = [img, ...extras];
         _zoomVisible = true;
-        if (info) gameScene.tweens.add({ targets: info, alpha: 1, duration: 500, ease: 'Power2' });
+        if (extras.length) gameScene.tweens.add({ targets: extras, alpha: 1, duration: 500, ease: 'Power2' });
         if (_zoomTween) _zoomTween.stop();
         _zoomTween = gameScene.tweens.add({
             targets: img, alpha: 1, scale: targetScale,
@@ -610,12 +633,11 @@ function fadeOutZoom(img) {
     _zoomKey = null;
     if (!img?.active) { _zoomObjects = []; return; }
     if (_zoomTween) { _zoomTween.stop(); _zoomTween = null; }
-    const info = _zoomObjects[1];
-    if (info?.active) {
-        gameScene.tweens.killTweensOf(info);
-        gameScene.tweens.add({ targets: info, alpha: 0, duration: 200, ease: 'Power2',
-            onComplete: () => { if (info.active) info.destroy(); } });
-    }
+    _zoomObjects.slice(1).filter(o => o?.active).forEach(o => {   // popis, druhá postava
+        gameScene.tweens.killTweensOf(o);
+        gameScene.tweens.add({ targets: o, alpha: 0, duration: 200, ease: 'Power2',
+            onComplete: () => { if (o.active) o.destroy(); } });
+    });
     gameScene.tweens.add({
         targets: img, alpha: 0, scale: img.scale * 0.85,
         duration: 300, ease: 'Power2',

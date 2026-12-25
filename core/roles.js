@@ -93,6 +93,10 @@ function healthForCharacter(charName, role) {
     return { base, max: role === "Sheriff" ? base + 1 : base };
 }
 
+// Šerif má život navíc, ale kartu navíc NE. Pravidla Dynamite Boxu (Albi) výslovně: „I když
+// Šerif hraje s jedním nábojem navíc, na začátku hry dostane pouze tolik karet, kolik nábojů
+// je na jeho postavě."
+//
 // Kolik karet dostane postava na začátku hry. Pravidlo zní „tolik, kolik má životů",
 // takže se to skoro vždy rovná `base` – JEDINOU výjimkou je Big Spencer (Divoký západ),
 // který má 9 životů, ale začíná s 5 kartami. Ptá se tím logic/setup.js (skutečné

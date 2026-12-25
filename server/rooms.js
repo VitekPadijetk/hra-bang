@@ -64,8 +64,8 @@ module.exports = function installRoomService(ctx) {
 
         // Divoký západ – Sacagaway: „Všichni hráči hrají s odhalenými kartami v ruce
         // (vyjma svých rolí)." Jediná událost, která sahá do redakce: ruce se nenahrazují
-        // placeholdery, VŠECHNO ostatní se skrývá dál (role, pořadí obou balíčků, odložené
-        // identity, Clausova odkrytá řada). Platí i pro diváka běžné hry – karta říká
+        // placeholdery, VŠECHNO ostatní se skrývá dál (role, pořadí obou balíčků,
+        // Clausova odkrytá řada). Platí i pro diváka běžné hry – karta říká
         // „všichni hráči", je to veřejná informace u stolu.
         // Z ruky se přesto pořád bere NÁHODNĚ (FAQ Q17) – pravidla se nemění ani o řádek,
         // odkrytá ruka mění jen to, co je vidět.
@@ -96,7 +96,8 @@ module.exports = function installRoomService(ctx) {
                 role: roleVisible ? p.role : null,
                 hand: (handsOpen || i === revealIdx) ? p.hand : (p.hand || []).map(() => HIDDEN_CARD),
                 _lawCardId: null,
-                _secondChar: null,   // odložená identita je lícem dolů (klient ji nečte)
+                // `_secondChar` (Nová identita) je VEŘEJNÁ – oficiální FAQ High Noonu Q11;
+                // klient ji ukazuje vedle zvětšené postavy (_zoomSecondChar, game.js).
             };
         });
         // Z balíčku klient čte jen délku (výška hromádky). Pořadí = příští líznutí.

@@ -1443,7 +1443,8 @@ a push, a po renderu prosba o ověření v prohlížeči.
 
 ### Uživatel
 
-- **Konečná nemíchá všechny stanice a vagony, dobírá z vrchu balíčků** (2026-12-24,
+- *(Zrušeno 2026-12-25: konečná zase míchá všechno podle pravidel.)*
+  **Konečná nemíchá všechny stanice a vagony, dobírá z vrchu balíčků** (2026-12-24,
   hlášení): projeté jdou lícem nahoru pod balíček, míchá se teprve, když balíček dojde.
 - **Osobní vůz: „od libovolného hráče", tedy i od sebe** (2026-12-22, pro V3): platí
   český art, hráč si smí vzít i vlastní kartu ve hře (§4).

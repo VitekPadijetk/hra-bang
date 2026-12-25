@@ -318,3 +318,33 @@ test('Benny Brawler: na konečné má šanci vzít vagon, i když už v tahu bra
     assert.equal(g.takeRailcar(0, { carIdx: 0, pay: [pay[2]] }), true);
     assert.equal(g.players[0].board.filter(c => c.railcar).length, n0 + 2);
 });
+
+// ── Tah navíc z Expresního vozu je poslední ────────────────────────────────────
+// „Po dodatečném tahu […] nemůžete získat žádný další tah navíc."
+test('v tahu navíc z Expresního vozu už žádný další nejde získat (Vendeta, Don Bell, Zlatá horečka)', () => {
+    const mk = (char) => {
+        const g = gtrGame([null, null, null, null], { 0: ['GTR_EXPRESS'] });
+        g._goldRush = true;
+        g.activateGreenCard(0, carOf(g, 0, 'GTR_EXPRESS').id, null);
+        assert.equal(g._gtrExpressDone, true);
+        g.players[0].character = char;   // Don Bell by jinak snímal už na konci prvního tahu
+        g.phase = 'PLAY';
+        return g;
+    };
+    const v = mk(null);
+    v.activeFistful = { key: 'VENDETA' };
+    v.nextTurn();
+    assert.equal(v.currentPlayerIndex, 1, 'Vendeta se nesnímá');
+
+    const b = mk('Don Bell');
+    b.nextTurn();
+    assert.equal(b.currentPlayerIndex, 1, 'Don Bell taky ne');
+
+    const z = mk(null);
+    z.players[0].health = 2;
+    z.players[0]._gearExtraTurn = true;
+    z.nextTurn();
+    assert.equal(z.currentPlayerIndex, 1, 'karta Zlatá horečka tah navíc nedá');
+    assert.equal(z.players[0].health, z.players[0].maxHealth, 'ale doléčí');
+    assert.equal(z.players[0]._gearExtraTurn, false);
+});

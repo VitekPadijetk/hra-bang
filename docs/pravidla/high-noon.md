@@ -167,7 +167,7 @@ karty té barvy **z ruky**. Co už leží na stole, je ve hře (bylo zahráno d�
   (ostatní barvy v překryvu zašednou) i bot; bez zrcadel by bot posílal odmítanou volbu
   donekonečna.
 
-**Nová identita** — každý hráč má druhou postavu lícem dolů; na začátku svého tahu si ji
+**Nová identita** — každý hráč má druhou, odloženou postavu; na začátku svého tahu si ji
 smí vzít místo současné a klesnout na 2 životy (odložená se vymění, příště se smí vrátit).
 
 - Karty rozdá `_dealSecondIdentities()` **až po výběru postav** (volá se z obou míst, kde
@@ -186,6 +186,8 @@ smí vzít místo současné a klesnout na 2 životy (odložená se vymění, p�
   `renderNewIdentityOverlay` (view/screens.js) až je `App.niReveal.ready`.
   Dojezd rozhodnutí jde všem jako `new_identity_result` (časování `niResultMs`,
   boti čekají přes `room._niBlockUntil`).
+- **Druhá postava je veřejná** (FAQ Q11, rozhodl uživatel 2026-12-25): redakce ji pouští
+  a `_zoomSecondChar` (game.js) ji ukáže menší vpravo vedle zvětšené postavy hráče.
 - Dojezd **ANO** je dvoufázový, ať je vidět výměna rolí karet: stará postava se na svém
   místě překlopí na rub (rub = karta životů) a sjede na slot odložené identity
   (`App.niHideChar` ji po tu dobu v `drawMyArea` nekreslí), **teprve pak** nová postava

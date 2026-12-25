@@ -104,24 +104,9 @@ const TrainRobberyMixin = {
         return card;
     },
 
-    // Nová řada stanic z balíčku stanic (vrch = začátek pole). Projeté stanice leží dole
-    // lícem nahoru (`_gtrFaceUp`, vzor balíčku vagonů): jakmile na ně přijde řada, zbytek
-    // balíčku se zamíchá a dorozdá se z něj. Vrací, kolikátá stanice byla první po
-    // zamíchání (null = nemíchalo se).
+    // Nová řada stanic z vrchu balíčku stanic (vrch = začátek pole).
     _gtrDealStations() {
-        const pile = this.gtrStationPile;
-        const row = [];
-        let shuffled = null;
-        while (row.length < this.gtrStationCount && pile.length) {
-            if (pile[0]._gtrFaceUp) {
-                pile.forEach(s => { delete s._gtrFaceUp; });
-                this.deck.shuffleArray(pile);
-                shuffled = row.length;
-            }
-            row.push(pile.shift());
-        }
-        this.gtrStations = row;
-        return shuffled;
+        this.gtrStations = this.gtrStationPile.splice(0, this.gtrStationCount);
     },
 
     // Hák balíčku vagonů: vrácený vagon hned doplní vlak (R6 – „jakmile budou nějaké
@@ -137,10 +122,10 @@ const TrainRobberyMixin = {
     // k dispozici, začněte je připojovat k jedoucímu vlaku, dokud jich nebude plný
     // počet" (R6) – nový vagon přibude na KONEC vlaku.
     // Vrací, kolikátý přidaný vagon přišel jako první po zamíchání balíčku (null = nemíchalo
-    // se) – animace podle toho míchání ukáže. Během restartu (`_gtrNoRefill`) čeká.
+    // se) – animace podle toho míchání ukáže.
     _gtrRefill() {
         const t = this.gtrTrain;
-        if (!t || !this.deck || this._gtrNoRefill) return null;
+        if (!t || !this.deck) return null;
         const had = t.cars.length;
         let shuffled = null;
         while (t.cars.length < GTR_TRAIN_CARS) {
@@ -1652,23 +1637,21 @@ const TrainRobberyMixin = {
         return true;
     },
 
-    // Projeté stanice jdou pod balíček stanic a vagony z vlaku pod balíček vagonů, nová řada
-    // i nový vlak se rozdají z vrchu. Zamíchá se, až když balíček dojde (rozhodl uživatel,
-    // hlášení 121 – pravidla míchají pokaždé všechno). Lokomotiva se otočí na druhou stranu.
+    // Podle pravidel se zamíchají VŠECHNY stanice a všechny vagony z vlaku i z balíčku (ne
+    // ty, které leží před hráči) a nová řada i vlak se rozdají z vrchu. Lokomotiva se otočí
+    // na druhou stranu. `stShuffle` / `carShuffle` = 0: míchá se před první kartou.
     _gtrRestart() {
         const t = this.gtrTrain;
         if (!t) return;
-        this.gtrStations.forEach(s => { s._gtrFaceUp = true; this.gtrStationPile.push(s); });
-        const stShuffle = this._gtrDealStations();
-        // Hák balíčku vagonů by jinak vagony, které tam teprve dáváme, hned bral zpátky.
-        this._gtrNoRefill = true;
-        t.cars.forEach(c => this.deck.railcarToBottom(c));
+        this.gtrStationPile.push(...this.gtrStations);
+        this.deck.shuffleArray(this.gtrStationPile);
+        this._gtrDealStations();
+        this.deck.reshuffleRailcars(t.cars);
         t.cars = [];
-        delete this._gtrNoRefill;
         t.pos = 0;
         t.loco = gtrOtherSide(t.loco);
-        const carShuffle = this._gtrRefill();
-        this._gtrAnimPush({ type: 'gtr_restart', loco: t.loco, n: this.gtrStationCount, stShuffle, carShuffle,
+        this._gtrRefill();
+        this._gtrAnimPush({ type: 'gtr_restart', loco: t.loco, n: this.gtrStationCount, stShuffle: 0, carShuffle: 0,
                             stations: this.gtrStations.map(st => st.key), cars: t.cars.map(c => c.id) });
         this.logEvent('gtr', {
             act: 'restart', loco: t.loco,

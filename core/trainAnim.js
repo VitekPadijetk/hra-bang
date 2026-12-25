@@ -15,10 +15,9 @@
 //   gtr_restart – po konečné (hlášení 121, časy gtrRestartTimes): ① stanice se shrnou na
 //                 jednu hromádku a ta zajede pod balíček stanic, ② totéž vagony pod
 //                 balíček vagonů, ③ lokomotiva se zvětší doprostřed, otočí se na druhou
-//                 stranu a dosedne na začátek trati, ④ z balíčku se po jedné rozdají
-//                 stanice (jako v Hokynářství), ⑤ pak vagony. Dojde-li balíček uprostřed,
-//                 zamíchá se a dorozdá se zbytek (`stShuffle` / `carShuffle` = kolikátá
-//                 karta je první po zamíchání). Kompaktní stůl kroky se stanicemi nemá.
+//                 stranu a dosedne na začátek trati, ④ balíček stanic se zamíchá a po
+//                 jedné se rozdají (jako v Hokynářství), ⑤ totéž vagony (`stShuffle` /
+//                 `carShuffle` = před kolikátou kartou se míchá; po konečné vždy 0). Kompaktní stůl kroky se stanicemi nemá.
 //   gtr_take    – ① ořez vagonu se zvedne a přejde v celou kartu, ② karta přeletí do
 //                 pásu vyložených karet hráče, ③ vagony za ním se dosunou o sloupec
 //                 a z balíčku vagonů se rozdá nový (refill) – letí rubem a otočí se.

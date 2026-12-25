@@ -12,20 +12,21 @@ v `server/rooms.js`, kterým prochází každý `roomPayload`.
 - **Skryje se**: role ostatních, jejich ruce (nahradí je `{ id: null, _placeholder: true }`,
   takže **délka ruky zůstává** — jen podle ní se kreslí vějíř rubů), pořadí balíčku
   (`deck.cards` → stejný počet zástupných karet), pořadí VŠECH TŘÍ balíčků událostí
-  (`eventDeck`/`ffDeck`/`wwsDeck`), odložené identity (`_secondChar`), **vynucená karta Práva
+  (`eventDeck`/`ffDeck`/`wwsDeck`), **vynucená karta Práva
   západu** (`_lawCardId` — ukázala se veřejně cinematikou `law_reveal` a pak leží v ruce
   rubem nahoru jako každá jiná) a **odkrytá řada Clause the Saint** (`clausState` vidí
   jen on; ostatním z ní zbývá počet karet a `picked`).
 - **Veřejné zůstává**: šerifova role (zná ji celý stůl), role vyřazených (odhalí se při
   smrti — duch má `health 0`, takže spadne pod stejnou podmínku, a **vrácený Mrtvý muž**
   přes `_roleRevealed`, protože ten už žije), **všechny role ve hře pro 3** (`gs.mode3p` —
-  leží lícem nahoru), odhoz, vyložené karty, zbraně, životy, postavy, **odkryté karty
+  leží lícem nahoru), odhoz, vyložené karty, zbraně, životy, postavy (i odložená druhá postava `_secondChar` – Nová
+  identita, FAQ High Noonu Q11), **odkryté karty
   událostí** (`eventPile`/`ffPile`/`wwsPile`) a `charChoices` (podle jejich počtu pozná
   `pendingActor` fázi výběru postav i na klientovi).
 - **Divoký západ – Sacagaway je JEDINÁ karta, která do redakce sahá.** „Všichni hráči
   hrají s odhalenými kartami v ruce (vyjma svých rolí)": dokud platí, ruce se
   placeholdery **nenahrazují** (`eventActive(gs, 'SACAGAWAY')`) – a to i divákovi běžné
-  hry, protože je to veřejná informace u stolu. Role, pořadí balíčků, odložené identity
+  hry, protože je to veřejná informace u stolu. Role, pořadí balíčků
   i Clausova řada se skrývají dál. **Pravidla se tím nemění o řádek**: z ruky se pořád
   bere náhodně (FAQ Q17), `resolveCardSelection` zůstává beze změny. Detail cinematik
   (vlna přetáčení vějířů, gesto „ruka lícem dolů + zamíchání" před krádeží) je

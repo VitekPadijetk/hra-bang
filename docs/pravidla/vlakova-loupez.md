@@ -64,11 +64,11 @@ mini-rozšíření.
 - **Odložený vagon leží dole LÍCEM NAHORU** (`card._gtrFaceUp`, rozhodl uživatel podle
   vybavení Zlaté horečky; pravidla ho dávají lícem dolů). Jakmile je lícový vagon navrchu,
   `drawRailcar` celý balíček otočí a zamíchá (`reshuffleRailcars` příznak shodí). Pole zůstává jedno, `railcars[0]` je pořád spodek.
-- **Konečná nemíchá všechno, ale dobírá z vrchu** (hlášení 121, odchylka od pravidel, která
-  po každé konečné míchají): projeté stanice a vagony z vlaku jdou lícem nahoru pod svůj
-  balíček (`_gtrRestart`, `_gtrDealStations`, `_gtrFaceUp` i u stanic) a nové se
-  rozdají shora. Teprve když dojdou, zbytek se zamíchá a dorozdá – kde k tomu došlo, nesou
-  `stShuffle` / `carShuffle` v `gtr_restart` a `refillShuffle` v `gtr_take`.
+- **Konečná míchá všechno** (podle pravidel, rozhodl uživatel 2026-12-25; ruší hlášení 121):
+  `_gtrRestart` zamíchá všechny stanice i všechny vagony z vlaku a z balíčku (ne ty před
+  hráči) a rozdá z vrchu. V `gtr_restart` je proto `stShuffle` / `carShuffle` vždy 0
+  (míchá se před první kartou). Mezi konečnými platí `_gtrFaceUp` výš, míchání při
+  doplnění nese `refillShuffle` v `gtr_take`.
 - **Krádež bere vagon na stůl, ne do ruky**: hlavní cesty (Panika/Ragtime/Krytý vůz
   v `resolveCardSelection`, Pat Brennan, Vulture Sam, Squaw, Osobní vůz) volají
   **`_gtrTake(p, card)`** místo `hand.push`, animace dostane `toBoard: true`.
@@ -132,7 +132,9 @@ mini-rozšíření.
   vozu, `gtrPay` platba Spacího vozu). Co je platné, říká jediný predikát **`gtrUseOk`**.
   Smí se hned v tahu, kdy ho hráč získal (R11). Fáze `GTR_CATTLE`, `GTR_MAIL`, `GTR_LOUNGE`,
   Cirkusácký vagon znovu používá výběr karty jako Daltonové (`_gtrCircus`), Vagon s uhlím
-  `gtrRailOnly`, Expresní vůz bránu v `nextTurn` (`_gtrExpressCheck` → tah navíc;
+  `gtrRailOnly`, Expresní vůz bránu v `nextTurn` (`_gtrExpressCheck` → tah navíc; v něm už
+  žádný další tah navíc nejde získat – `_gtrExpressDone` hlídá i Vendetu, Dona Bella a kartu
+  Zlatá horečka, ta jen doléčí a ukončí tah;
   Suzy Lafayette si po odhozu ruky napřed lízne, pokračování `GTR_EXPRESS`).
 - **Obranné vagony** (Zavazadlový jako Vedle!/BANG!, Služební, Spací 1×/tah) jdou akcí
   `respond_to_card { boardCardId: platba, gtrVia: vagon }`; nabídku dává `gtrReactOptions`.

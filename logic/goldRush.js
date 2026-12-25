@@ -618,6 +618,9 @@ const GoldRushMixin = {
         if (!isInPlay(p) || p._ghost || this.winner) return false;
         const healed = this._heal(p, p.maxHealth);
         this.logEvent('gear', { act: 'zlata_horecka', who: p.name, heal: healed });
+        // Velká vlaková loupež – Expresní vůz: „po dodatečném tahu nemůžete získat žádný
+        // další tah navíc". Karta hráče doléčí a ukončí tah, dál ale hraje soused.
+        if (this._gtrExpressDone) return false;
         this._vendettaExtraTurn('Zlatá horečka');
         return true;
     },
@@ -974,6 +977,7 @@ const GoldRushMixin = {
     //   Q13 – duch (Město duchů) je na konci svého tahu vyřazen, takže se neuplatní vůbec.
     _donBellCheck() {
         if (!this._goldRushOn() || this._donBellDone || this.winner) return false;
+        if (this._gtrExpressDone) return false;   // po tahu z Expresního vozu už žádný další není
         const p = this.getCurrentPlayer();
         if (!p || !isInPlay(p) || !hasAbility(p, "Don Bell")) return false;
         if (p._ghost) return false;                             // FAQ Q13
