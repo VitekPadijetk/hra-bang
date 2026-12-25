@@ -47,7 +47,7 @@ otáčejí ve stejný okamžik.
 `fistful.events.test.js`, `fistful.characters.test.js`, `fistful.draw.test.js`,
 `fistful.peyote.test.js`, `fistful.mine.test.js`, `fistful.turn.test.js`,
 `fistful.roulette.test.js`, `fistful.attacks.test.js` + zátěžové hry jen botů
-(`server.bots.test.js`, „balíček samých X" pro každou rizikovou kartu).
+(`bots.events.load.test.js`, „balíček samých X" pro každou rizikovou kartu).
 
 ### Invariant „bot se nikdy nezasekne" a jak ho hlídají testy
 
@@ -60,7 +60,7 @@ strukturální testy to hlídají, aniž by musela zátěž trefit tu správnou 
 - „každou akci, kterou bot umí poslat, obsluhuje nějaký handler" (`test/server.handlers.test.js`),
 - „každá herní akce bota je v guardu" (`test/server.guard.test.js`).
 
-K tomu „matice rozšíření × 3–8 hráčů" (`test/server.bots.test.js`) – všech osm kombinací
+K tomu „matice rozšíření × 3–8 hráčů" (`test/bots.matrix.load.test.js`) – všech osm kombinací
 `dodge_city × high_noon × fistful` pro každý počet hráčů.
 
 ## Start tahu (Fistful): Mrtvý muž, Fistful of Cards, Pokrevní bratři
@@ -270,7 +270,7 @@ kdykoli `shuffleCount === 0`. Bez toho by klient přehrál míchací cinematiku,
 nikdy nestala (a boti by se o ni podrželi).
 
 Testy: `test/fistful.mine.test.js` + „20 her jen botů s balíčkem samých Opuštěných
-dolů" (`test/server.bots.test.js`).
+dolů" (`test/bots.events.load.test.js`).
 
 
 ## Peyote (Fistful): hádání barvy místo fáze lízání

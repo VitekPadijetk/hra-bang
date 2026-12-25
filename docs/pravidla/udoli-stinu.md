@@ -269,11 +269,11 @@ Brennan od Henryho nelížou nikdy (balíček je zadarmo). K tomu `keepScore` pr
 
 **Zátěž** je ve vlastním souboru **`test/vos.load.test.js`** (sdílený harness
 `buildCtx`/`pumpToWinner` v `test/_botHarness.js`), aby běžela souběžně
-s `test/server.bots.test.js`. Obsahuje sady F1–F8 (namnožená data jednotlivých fází, stoly
+s ostatní zátěží; sada F9 je ve `test/vos.sweep.load.test.js`. Obsahuje sady F1–F8 (namnožená data jednotlivých fází, stoly
 plné jedné postavy) a „balíček samých X" pro **každý** z 15 druhů, který hlídá obecné
 invarianty: žádné okno ani rozdělaná akce nezůstane viset mimo svou fázi, vyřazený
 nezůstane na tahu, žádná karta se nezdvojí a Duch nezíská život. Údolí stínů je navíc
-čtvrtý rozměr hlavní matice „rozšíření × 3–8 hráčů" v `test/server.bots.test.js`.
+čtvrtý rozměr hlavní matice „rozšíření × 3–8 hráčů" v `test/bots.matrix.load.test.js`.
 **Zátěž pumpuje hru synchronně, ale timeouty serveru spouští po každé akci**
 (`mock.timers` v `pumpToWinner`) – server drží Paniku, Cat Balou, Krytý vůz i Kankán mimo
 odhoz, dokud je tam nedoveze animace, a bez toho karty ze hry postupně mizely. Kde bot

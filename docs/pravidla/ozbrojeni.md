@@ -155,7 +155,7 @@ R13; každý druh tam musí být – hlídá strukturální test v `test/ad.load
   namnožené karty hotových fází (A1–A3) samo i se vším, „balíček samých X" pro Bombu,
   Stepního běžce a Rez/Bič/Paklíč, partie s postavami natvrdo (A2–A6) a **skutečný balíček
   se skutečným výběrem postav** pro 3–8 hráčů, v páru s každým ostatním rozšířením a se
-  všemi naráz. Matice v `test/server.bots.test.js` se kvůli délce běhu nezdvojnásobuje
+  všemi naráz. Matice v `test/bots.matrix.load.test.js` se kvůli délce běhu nezdvojnásobuje
   (stejně jako u Divokého západu).
 - **Bot** v 2500 partiích skutečného balíčku nepotřeboval nouzovou akci ani jednou;
   úspěšnost postav rozšíření (0,35–0,48 při průměru 0,39) je v mezích šumu a síly postav

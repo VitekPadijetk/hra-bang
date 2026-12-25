@@ -1,7 +1,7 @@
 // Sdílený harness pro zátěž „hra jen botů": ctx serveru s no-op broadcasty a pumpa,
-// která hru synchronně dohraje. Používá ho test/server.bots.test.js i zátěž Údolí
-// stínů (test/vos.load.test.js) – ta běží ve vlastním souboru, aby se spouštěla
-// souběžně s ostatními (node --test pouští soubory paralelně).
+// která hru synchronně dohraje. Používá ho test/server.bots.test.js i zátěž
+// test/*.load.test.js – ta je rozdělená po tématech do víc souborů, aby běžela
+// souběžně (node --test pouští soubory paralelně).
 // Není to *.test.js, takže ho runner nebere jako testovací soubor – jen se requiruje.
 const { mock } = require('node:test');
 const assert = require('node:assert/strict');

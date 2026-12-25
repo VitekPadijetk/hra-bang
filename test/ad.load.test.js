@@ -311,7 +311,7 @@ test('Ozbrojení a nebezpeční (A6): Al Preacher a Ms. Abigail – hra jen bot�
 
 // Fáze A7: celé rozšíření tak, jak jde do ostré hry – skutečný balíček (každá karta jednou,
 // AD_CARDS_READY = všech 28) a skutečný výběr postav (AD_READY = všech 8), bez natvrdo
-// přidělených postav. Matice „rozšíření × 3–8 hráčů" (test/server.bots.test.js) se kvůli
+// přidělených postav. Matice „rozšíření × 3–8 hráčů" (test/bots.matrix.load.test.js) se kvůli
 // délce běhu nezdvojnásobuje; místo toho tu jede O&N samo pro 3–8 hráčů, v páru s každým
 // ostatním rozšířením a se všemi naráz.
 test('Ozbrojení a nebezpeční (A7): skutečný balíček a výběr postav × ostatní rozšíření × 3–8 hráčů', () => {

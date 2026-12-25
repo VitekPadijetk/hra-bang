@@ -260,11 +260,13 @@ a vypadla by jako první.
 - Testuje se **`GameState`, `core/*`** (čistá logika) a **`server/*`** (factory s fake `io` – `test/server.*.test.js`), ne render.
 - `test/_helpers.js`: `mkGame`/`mkCard`/`give`/`board`/`topDeck`. **Hru stav build ručně** (ne `setupGame` — míchá; ne `setupDebugGame` — `isDebug=true` vypne vyhodnocení výhry).
 - Pravidla pro 3 hráče jsou v `test/threePlayer.test.js`; zátěžové hry jen botů
-  (`test/server.bots.test.js`) jedou **3–8 hráčů** ve všech kombinacích rozšíření
+  (`test/*.load.test.js`) jedou **3–8 hráčů** ve všech kombinacích rozšíření
   (test „matice rozšíření × 3–8 hráčů") a k tomu varianty „balíček samých X" pro
-  každou rizikovou kartu událostí. Zátěž Údolí stínů je ve vlastním souboru
-  `test/vos.load.test.js`, aby běžela souběžně (`node --test` pouští soubory paralelně
-  a délku sady určuje nejdelší soubor); oba sdílí harness `test/_botHarness.js`
+  každou rizikovou kartu událostí. Zátěž je rozdělená po tématech (`bots.matrix`,
+  `bots.events`, `bots.wws`, `bots.characters`, `vos`, `vos.sweep`, `ad`, `gtr`…), protože
+  `node --test` pouští soubory paralelně a délku sady určuje **nejdelší soubor** – novou
+  zátěž proto nepřidávej do toho nejdelšího. Služba botů (sockety, plánování tahů) je
+  v `test/server.bots.test.js`; všechny sdílí harness `test/_botHarness.js`
   (`buildCtx`, `pumpToWinner`).
 - **Tři strukturální testy hlídají, že se hra jen botů nemůže zaseknout** na chybějícím
   zrcadle – viz „Invariant ‚bot se nikdy nezasekne'" výš. Když přidáváš pravidlo s vlastní
