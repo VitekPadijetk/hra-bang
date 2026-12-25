@@ -2192,7 +2192,8 @@ function clientCardKinds() {
     const dodge = !!state?.options?.expansions?.dodge_city;
     const vos = !!state?.options?.expansions?.udoli_stinu;
     const ad = !!state?.options?.expansions?.ozbrojeni;
-    const sig = (dodge ? 'd' : '') + (vos ? 'v' : '') + (ad ? 'a' : '');
+    const gtr = !!state?.options?.expansions?.vlakova_loupez;
+    const sig = (dodge ? 'd' : '') + (vos ? 'v' : '') + (ad ? 'a' : '') + (gtr ? 'g' : '');
     if (App._cardKinds && App._cardKindsSig === sig) return App._cardKinds;
     const base = gameScene?.cache?.json?.get('cards_data') || [];
     const dc = dodge ? (gameScene?.cache?.json?.get('cards_dodge_city_data') || []) : [];
@@ -2200,9 +2201,11 @@ function clientCardKinds() {
     const vs = vos ? vosReadyCards(gameScene?.cache?.json?.get('cards_udoli_stinu_data') || []) : [];
     // Ozbrojení a nebezpeční: taky jen hotové druhy (`_deckDataFor` → adReadyCards).
     const as = ad ? adReadyCards(gameScene?.cache?.json?.get('cards_ozbrojeni_data') || []) : [];
+    // Velká vlaková loupež: hrací karty, stejně jako server (`_deckDataFor` → gtrReadyCards).
+    const gs = gtr ? gtrReadyCards(gameScene?.cache?.json?.get('cards_vlakova_loupez_data')?.cards || []) : [];
     if (!base.length) return [];
     App._cardKindsSig = sig;
-    App._cardKinds = distinctCardKinds(base.concat(dc, vs, as));
+    App._cardKinds = distinctCardKinds(base.concat(dc, vs, as, gs));
     return App._cardKinds;
 }
 

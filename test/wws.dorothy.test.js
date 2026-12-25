@@ -347,3 +347,33 @@ test('pendingActor ve fázi DOROTHY_TARGET čeká na POROUČEJÍCÍHO', () => {
     g.dorothyCommand(0, 'Bang!', 1);
     assert.deepEqual(pendingActor(g), { idx: 0, kind: 'DOROTHY_TARGET' });
 });
+
+// Klient staví katalog druhů z Phaser cache (clientCardKinds, game.js), server z dat balíčku
+// (_deckDataFor). Rozejdou-li se, hráč kartu poručit nemůže, i když by ji server pustil –
+// stalo se to kartám Velké vlakové loupeže.
+test('klient nabízí tytéž druhy karet jako server – pro každou kombinaci rozšíření', () => {
+    const fs = require('node:fs'), path = require('node:path');
+    const root = path.join(__dirname, '..');
+    const rd = (f) => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8'));
+    const cache = { cards_data: rd('cards.json'), cards_dodge_city_data: rd('cards.dodge_city.json'),
+        cards_udoli_stinu_data: rd('cards.udoli_stinu.json'), cards_ozbrojeni_data: rd('cards.ozbrojeni.json'),
+        cards_vlakova_loupez_data: rd('cards.vlakova_loupez.json') };
+    const src = fs.readFileSync(path.join(root, 'game.js'), 'utf8').replace(/\r\n/g, '\n')
+        .match(/function clientCardKinds\(\) \{[\s\S]*?\n\}/)[0];
+    const make = new Function('state', 'App', 'gameScene', 'vosReadyCards', 'adReadyCards', 'gtrReadyCards',
+        'distinctCardKinds', src + '\nreturn clientCardKinds;');
+    const App = {};   // sdílená mezi kombinacemi – hlídá i podpis cache
+    const EXPS = ['dodge_city', 'udoli_stinu', 'ozbrojeni', 'vlakova_loupez'];
+    for (let m = 0; m < 1 << EXPS.length; m++) {
+        const options = { expansions: Object.fromEntries(EXPS.map((e, i) => [e, !!(m & (1 << i))])) };
+        const g = mkGame([{}, {}]);
+        g.options = options;
+        Object.assign(g, { cardData: cache.cards_data, dodgeCityCardData: cache.cards_dodge_city_data,
+            vosCardData: cache.cards_udoli_stinu_data, adCardData: cache.cards_ozbrojeni_data,
+            gtrData: cache.cards_vlakova_loupez_data });
+        const client = make({ options }, App, { cache: { json: { get: k => cache[k] } } },
+            require('../core/valley.js').vosReadyCards, require('../core/armed.js').adReadyCards,
+            require('../core/trainRobbery.js').gtrReadyCards, require('../logic/entities.js').distinctCardKinds)();
+        assert.deepEqual(client.map(c => c.name), g._dorothyKinds().map(c => c.name), JSON.stringify(options));
+    }
+});

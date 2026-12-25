@@ -1225,10 +1225,13 @@ const DOROTHY_AIMED = ['SHOOT', 'Panika!', 'Cat Balou', 'Duel', 'Vězení', 'Ch�
 // Akce, jejichž cílem smí být i sám poručený (jeho vlastní stůl / on sám).
 const DOROTHY_SELF_OK = ['Squaw', 'Bomba'];
 
-function dorothyAction(state, commandedIdx, card) {
+// `sim` (volitelný, i u dorothyTargets a dorothyPlayerOk) = hotový dorothyAsIf(state,
+// commandedIdx). Kopie celého stavu je drahá a nabídka se ptá na každý druh karty × hráče,
+// takže si ji dorothyOffer postaví jednou za hráče. Jen ke čtení.
+function dorothyAction(state, commandedIdx, card, sim = null) {
     const p = state.players[commandedIdx];
     if (!p || !card) return null;
-    return turnActionForCard(dorothyAsIf(state, commandedIdx), p, commandedIdx, card);
+    return turnActionForCard(sim || dorothyAsIf(state, commandedIdx), p, commandedIdx, card);
 }
 
 function dorothyNeedsTarget(state, commandedIdx, card) {
@@ -1239,10 +1242,10 @@ function dorothyNeedsTarget(state, commandedIdx, card) {
 // poroučející (R5), ale seznam počítá server a posílá ho v `pendingDorothy.targets`,
 // aby se klient s pravidly nemohl rozejít. Prázdné pole u necílené karty znamená
 // „cíl není potřeba", u cílené „takhle to poručit nejde".
-function dorothyTargets(state, commandedIdx, card) {
-    const action = dorothyAction(state, commandedIdx, card);
+function dorothyTargets(state, commandedIdx, card, sim = null) {
+    sim = sim || dorothyAsIf(state, commandedIdx);
+    const action = dorothyAction(state, commandedIdx, card, sim);
     if (!DOROTHY_AIMED.includes(action)) return [];
-    const sim = dorothyAsIf(state, commandedIdx);
     const hasCards = (q) => (q.hand || []).length > 0 ||
         (q.weapon && q.weapon.id !== -1) || (q.board || []).length > 0;
     const out = [];
@@ -1294,16 +1297,16 @@ function dorothyTargets(state, commandedIdx, card) {
 
 // Smí se TENHLE druh karty poručit TOMUHLE hráči? (FAQ Q04: akce musí být pro něj
 // proveditelná – nejde poručit výstřel mimo jeho dostřel.)
-function dorothyPlayerOk(state, myIndex, card, commandedIdx) {
+function dorothyPlayerOk(state, myIndex, card, commandedIdx, sim = null) {
     if (commandedIdx === myIndex) return false;   // „vybrat hráče" = jiného než sebe
     const p = state.players && state.players[commandedIdx];
     if (!p || !isInPlay(p)) return false;
     if (!dorothyCommandable(card)) return false;
     if (dorothyDone(state, card.name, commandedIdx)) return false;
-    const sim = dorothyAsIf(state, commandedIdx);
+    sim = sim || dorothyAsIf(state, commandedIdx);
     if (cardPlayability(sim, sim.players[commandedIdx], commandedIdx, card) !== true) return false;
-    if (DOROTHY_AIMED.includes(dorothyAction(state, commandedIdx, card)) &&
-        dorothyTargets(state, commandedIdx, card).length === 0) return false;
+    if (DOROTHY_AIMED.includes(dorothyAction(state, commandedIdx, card, sim)) &&
+        dorothyTargets(state, commandedIdx, card, sim).length === 0) return false;
     return true;
 }
 
@@ -1313,11 +1316,12 @@ function dorothyPlayerOk(state, myIndex, card, commandedIdx) {
 function dorothyOffer(state, myIndex, kinds) {
     if (!dorothyReady(state, myIndex)) return null;
     const out = [];
+    const sims = (state.players || []).map((p, j) => j === myIndex ? null : dorothyAsIf(state, j));
     (kinds || []).forEach(card => {
         if (!dorothyCommandable(card)) return;
         const players = [];
         (state.players || []).forEach((p, j) => {
-            if (dorothyPlayerOk(state, myIndex, card, j)) players.push(j);
+            if (dorothyPlayerOk(state, myIndex, card, j, sims[j])) players.push(j);
         });
         if (players.length) out.push({ card, players });
     });
