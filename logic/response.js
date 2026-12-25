@@ -238,8 +238,7 @@ const ResponseMixin = {
             this._releaseMollyDeferred();   // Duel skončil → uvolni Mollyiny odložené náhrady
             this._processSpecialQueue();
         } else if (_mass) {
-            this._advanceMassAttack(playerIdx, pr.originatorIdx, pr.sourceCard);
-            this._processSpecialQueue();
+            if (this._advanceMassAttack(playerIdx, pr.originatorIdx, pr.sourceCard)) this._processSpecialQueue();
         } else {
             // Dvojitá rána: záchrana zrušila JEDEN ze dvou ztracených životů – druhý se
             // kliká (a na posledním životě se proti němu zase smí zachraňovat). Líznutí za
@@ -567,8 +566,7 @@ const ResponseMixin = {
             }
         }
         else if (this.pendingResponse.sourceCard === CardType.GATLING || this.pendingResponse.sourceCard === CardType.INDIANS) {
-            this._advanceMassAttack(playerIdx, this.pendingResponse.originatorIdx, this.pendingResponse.sourceCard);
-            this._processSpecialQueue();
+            if (this._advanceMassAttack(playerIdx, this.pendingResponse.originatorIdx, this.pendingResponse.sourceCard)) this._processSpecialQueue();
         }
         else {
             this.pendingResponse.active = false;

@@ -407,8 +407,7 @@ const ChecksMixin = {
                     this.waitForMissed(check.playerIdx, check.attackerIdx, check.sourceCard, check.bangEffect, check.sourceCardName, check.ricochet, needed - 1, check.vos || null);
                 } else {
                     if (check.sourceCard === CardType.GATLING || check.sourceCard === CardType.INDIANS) {
-                        this._advanceMassAttack(check.playerIdx, check.attackerIdx, check.sourceCard);
-                        this._processSpecialQueue();
+                        if (this._advanceMassAttack(check.playerIdx, check.attackerIdx, check.sourceCard)) this._processSpecialQueue();
                     } else {
                         // Ozbrojení a nebezpeční: Barel/Jourdonnais výstřel zrušil (plán §2.10).
                         this._adShotCanceled({ targetIdx: check.playerIdx, originatorIdx: check.attackerIdx, vos: check.vos });

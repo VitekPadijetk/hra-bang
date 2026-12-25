@@ -422,7 +422,8 @@ const ArmedMixin = {
     },
 
     // Další cíl Šípu (volá _advanceMassAttack i okno úniku). Přeskočí, kdo mezitím
-    // vypadl, Ducha a Apache Kida; po posledním se vrací do PLAY.
+    // vypadl, Ducha a Apache Kida; po posledním se vrací do PLAY. Vrací totéž co
+    // _advanceMassAttack: `true` = odpovídá další cíl, `false` = doběhl a frontu už pustil.
     _adArrowNext(originatorIdx) {
         const a = this._adArrow;
         while (a && a.queue.length) {
@@ -438,13 +439,14 @@ const ArmedMixin = {
             this.missesRequired = 1;
             this.missesPlayed = 0;
             this.phase = "RESPOND";
-            return;
+            return true;
         }
         this._adArrow = null;
         this._chronShotDone();
         if (this.pendingResponse) this.pendingResponse.active = false;
         this.phase = "PLAY";
         this._processSpecialQueue();
+        return false;
     },
 
     // ── Postavy A3 ──────────────────────────────────────────────────────────────
@@ -740,8 +742,7 @@ const ArmedMixin = {
             this._adShotCanceled({ targetIdx: pb.targetIdx, originatorIdx: pb.attackerIdx, vos: pb.vos });
             this._adShotEnd();
             if (pb.sourceCard === CardType.GATLING || pb.sourceCard === CardType.INDIANS) {
-                this._advanceMassAttack(pb.targetIdx, pb.attackerIdx, pb.sourceCard);
-                this._processSpecialQueue();
+                if (this._advanceMassAttack(pb.targetIdx, pb.attackerIdx, pb.sourceCard)) this._processSpecialQueue();
             } else {
                 this.phase = "PLAY";
                 if (!this._afterFistfulHit()) this._processSpecialQueue();

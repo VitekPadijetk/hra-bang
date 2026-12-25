@@ -253,8 +253,7 @@ const DodgeCityMixin = {
                 this._massAttackSuit = this._effSuit(card);   // Apache Kid: kárová Houfnice ho míjí
                 this._massAttackName = card.name;        // UI: ohrožuje tě Houfnice, ne Kulomet
                 this._massAttackCardId = card.id;        // K zemi! si Houfnici smí vzít
-                this._advanceMassAttack(playerIdx, playerIdx, CardType.GATLING, true);
-                this._processSpecialQueue();
+                if (this._advanceMassAttack(playerIdx, playerIdx, CardType.GATLING, true)) this._processSpecialQueue();
                 return;
             }
             const targetIdx = target?.targetIdx;

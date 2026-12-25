@@ -631,8 +631,7 @@ const PlayMixin = {
             this.missesPlayed = 0;
             this._massAttackSuit = this._effSuit(card);   // Apache Kid: kárový hromadný útok ho míjí
             this._massAttackName = card.name;   // UI: skutečná karta (Houfnice ≠ Kulomet)
-            this._advanceMassAttack(attIdx, attIdx, card.type);
-            this._processSpecialQueue();
+            if (this._advanceMassAttack(attIdx, attIdx, card.type)) this._processSpecialQueue();
             return;
         }
         this._processSpecialQueue();
@@ -804,9 +803,13 @@ const PlayMixin = {
 
     // `start` = první volání útoku (zahrání karty): Sgt. Blaze si tu bere volbu, koho
     // vyjmout (`_massAttackSkip`, platí do konce útoku).
+    // Vrací `true`, když útok pokračuje (odpovídá další cíl), a `false`, když doběhl – to už
+    // si frontu odložených akcí pustil SÁM. Volající ji proto smí spustit jen po `true`:
+    // druhé spuštění by přepsalo fázi, kterou to první právě založilo (Limonádový Jim
+    // přišel o nabídku, když si po něm líznul Bart Cassidy).
     _advanceMassAttack(currentPlayerIdx, originatorIdx, sourceCard, start = false) {
         // Ozbrojení a nebezpeční – Šíp jede po cestě Indiánů, jen se svým seznamem cílů.
-        if (sourceCard === CardType.INDIANS && this._adArrow) { this._adArrowNext(originatorIdx); return; }
+        if (sourceCard === CardType.INDIANS && this._adArrow) return this._adArrowNext(originatorIdx);
         if (start) this._massAttackSkip = this._blazeTake();
         let nextTarget = (currentPlayerIdx + 1) % this.players.length;
         let loopCount = 0;
@@ -833,7 +836,7 @@ const PlayMixin = {
             this.pendingResponse.active = false;
             this.phase = "PLAY";
             this._processSpecialQueue();
-            return;
+            return false;
         }
 
         const target = this.players[nextTarget];
@@ -880,6 +883,7 @@ const PlayMixin = {
             this.missesPlayed = 0;
             this.phase = "RESPOND";
         }
+        return true;
     },
 
     // `missesNeeded` = explicitní počet karet Vedle! (Odstřelovač 2, zbytek po úspěšném
