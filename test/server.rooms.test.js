@@ -430,6 +430,31 @@ test('redakce: divák vidí jen veřejné, u hry jen botů vidí všechno', () =
     assert.equal(specBot.payload.gameState.players[2].role, 'Renegade', 'není komu podvádět');
 });
 
+// Katalogy karet (cards*.json) visí na GameState kvůli stavbě balíčků. Klient je ze stavu
+// nečte, a přitom dělaly ~42 KB z každého room_update. Seznam se bere z lifecycle.js, takže
+// nový katalog, na který se v roomPayload zapomene, shodí tenhle test.
+test('payload: katalogy karet se klientovi neposílají (ani po výhře, v debugu a divákovi)', () => {
+    const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'server', 'lifecycle.js'), 'utf8');
+    const keys = [...new Set([...src.matchAll(/gs\.(\w*[dD]ata) = \1;/g)].map(m => m[1]))];
+    assert.ok(keys.length >= 9, 'katalogy v lifecycle.js se našly');
+    for (const mode of ['normal', 'winner', 'debug']) {
+        const { ctx, addSocket, emits } = setup();
+        ['s1', 's2', 's3'].forEach(addSocket);
+        const room = mkPlaying(ctx);
+        const gs = room.gameState;
+        keys.forEach(k => { gs[k] = [{ id: 1, name: 'KATALOG' }]; });
+        if (mode === 'winner') gs.winner = 'Bandité vyhráli!';
+        if (mode === 'debug') gs.isDebug = true;
+        ctx.broadcastRoom(room);
+        const spec = emits.filter(e => e.scope === 'to:' + room.id + '_spectators' && e.ev === 'room_update').pop();
+        for (const p of [payloadFor(emits, 's1'), spec.payload.gameState]) {
+            assert.deepEqual(keys.filter(k => k in p), [], mode);
+            assert.ok(p.players.length, 'zbytek stavu zůstal');
+        }
+        assert.ok(keys.every(k => Array.isArray(gs[k])), 'skutečný stav katalogy má dál');
+    }
+});
+
 // ── Rozpuštění místnosti (closeRoom) ───────────────────────────────────────────
 // Intro sekvence, odložený broadcast i tick botů jsou naplánované timeouty, které si
 // drží referenci na `room`. Po pouhém rooms.delete běžely dál a emitovaly hráčům, kteří

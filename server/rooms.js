@@ -166,6 +166,12 @@ module.exports = function installRoomService(ctx) {
                  _vosSaveAnim: null };
     }
 
+    // Katalogy karet (data z cards*.json, ze kterých se staví balíčky) visí na GameState, ale
+    // klient je má z vlastních souborů a ze stavu je nečte. Bez vynechání by s KAŽDÝM
+    // broadcastem cestovalo ~42 KB navíc. Nový katalog na gs musí přibýt i sem (hlídá test).
+    const CATALOG_KEYS = ['cardData', 'dodgeCityCardData', 'highNoonCardData', 'fistfulCardData',
+                          'wwsCardData', 'gearCardData', 'vosCardData', 'adCardData', 'gtrData'];
+
     function roomPayload(room, viewerIdx = null, revealAll = false) {
         const gs = room.gameState;
         // V debugu posíláme klientovi i seznam karet (pro galerii / dávání karet) –
@@ -177,7 +183,8 @@ module.exports = function installRoomService(ctx) {
                 // vyložit (žetony na stole), i když jejich efekt ještě nefunguje (fáze A0).
                 { _cardData: cardData.concat(dodgeCityCardData || [], vosReadyCards(vosCardData),
                                              adDebugCards(ctx.adCardData)) })
-            : redactState(gs, viewerIdx, revealAll);
+            : { ...redactState(gs, viewerIdx, revealAll) };   // kopie – redakce umí vrátit i živé gs
+        for (const k of CATALOG_KEYS) delete base[k];
         return {
             roomId: room.id, roomName: room.name, roomPhase: room.phase,
             leaderSocketId: room.leaderSocketId, maxPlayers: room.maxPlayers,

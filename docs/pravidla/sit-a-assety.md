@@ -62,6 +62,12 @@ Dvě místa, kde na to musí kód myslet:
   soukromá — ruka je v tu chvíli otočená lícem dolů a zamíchaná, takže identitu opravdu
   nikdo nezná.
 
+**Katalogy karet do broadcastu nepatří.** `gs.cardData`, `gs.gtrData` a další data
+z `cards*.json` visí na `GameState` kvůli stavbě balíčků, ale klient je má z vlastních
+souborů. Dělaly ~42 KB z každého `room_update` (základní hra 57 → 13 KB, po kompresi
+13,5 → 2,7 KB), takže je `roomPayload` vynechává (`CATALOG_KEYS`). Nový katalog musí
+přibýt i tam – hlídá to test, který seznam čte z `server/lifecycle.js`.
+
 Pokryto testy v `test/server.rooms.test.js` (sekce „Redakce stavu").
 
 ## Bandwidth: assety jsou WebP, ne PNG
