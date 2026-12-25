@@ -249,3 +249,21 @@ vybavení) uzavřela celé rozšíření.
 - `CardType.EQUIPMENT = 'Vybavení'` už nesou **Hledí a Mustang**, takže karty Zlaté horečky
   se v kódu jmenují **`gear`** (`player.gear`), ne „vybavení".
 
+## Celý stůl: obchod v pásu
+
+V režimu „celý stůl" (rozlozeni.md) leží rub i tři nabídky uprostřed stolu a okno
+`renderGearShopOverlay` se neotevírá. Kreslí to [view/shop.js](../../view/shop.js) podle
+`L.shopBand` (`tableBand`, core/layout.js); kompaktní stůl zůstal beze změny.
+
+- **Klik nabídku jen vybere** (`App.gearPick`), kupuje tlačítko pod obchodem – podržení
+  prstu pro zvětšení začíná stejným stiskem jako klik. Láhev a Komplic tam mají způsoby
+  zahrání, nekoupitelná karta důvod. Výběr ruší `gearPickSync` před kreslením desky.
+- **Donutit odhodit** je tlačítko na rubu balíčku vybavení.
+- **Kde leží rub, říká `gearDeckSlot()` i s měřítkem** (`scale`) – v pásu je menší než
+  `scaleDeck` a při hokynářství se nezvedá (pás se tou dobou nekreslí).
+- **Animace nákupu**: `gear_acquire` nese `rowIdx` a `refill`; karta letí ze svého slotu
+  a nová z rubu. Do příchodu stavu drží výměnu `App.gearRowSwap` (za nákupem může běžet
+  ještě celý Rum). Wanted čeká na cíl u kupujícího (`to: 'aim'`, na kompaktním stole se
+  nepřehrává).
+- **Intro**: balíček se míchá rovnou na svém místě (`introGearDeckPos`) a nabídka se z něj
+  rozdá (`row` v beatu `shuffle_gear`).

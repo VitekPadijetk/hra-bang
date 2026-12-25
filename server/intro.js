@@ -291,13 +291,15 @@ module.exports = function installIntroService(ctx) {
     }
 
     // Zlatá horečka: balíček vybavení se jen zamíchá – jediný beat. Kartu „vespod" nemá
-    // a obchod (3 karty lícem vzhůru) na stole neleží, otevírá se oknem (view/screens.js).
+    // a nabídka obchodu (`row`, veřejná) se z něj rozdá jen na celém stole (view/shop.js);
+    // na kompaktním se otevírá oknem (view/screens.js).
     // Počet je ten, který pak ukazuje deska (drawGearPile: balíček + odhozené pod ním),
     // aby hromádka při přechodu do hry neposkočila.
     const gearIntroCount = (gs) => (gs.gearDeck?.length || 0) + (gs.gearPile?.length || 0);
     function gearDeckBeat(room, count, at) {
         if (!count) return 0;
-        setTimeout(() => emitIntro(room, { sub: 'shuffle_gear', gearCount: count }), at);
+        const row = (room.gameState?.gearRow || []).map(c => (c ? { id: c.id, effect: c.effect } : null));
+        setTimeout(() => emitIntro(room, { sub: 'shuffle_gear', gearCount: count, row }), at);
         return shuffleDurationMs(count) + SHUFFLE_PAD_MS;
     }
 

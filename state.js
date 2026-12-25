@@ -195,6 +195,11 @@ const App = {
     // Zavírá se sama, jakmile fáze opustí PLAY – jinak by okno spolklo klik ve chvíli,
     // kdy hráč musí něco rozhodnout (výběr cíle, obrana, lízání).
     gearShop: false,
+    // Obchod na celém stole (view/shop.js): ID nabídky, kterou má hráč vybranou (pod
+    // obchodem jsou k ní tlačítka), a právě vyměňované sloty nabídky – { [rowIdx]:
+    // { oldId, card } }: koupená karta už odlétá, ale stav s novou ještě nedorazil.
+    gearPick: null,
+    gearRowSwap: {},
     // Velká vlaková loupež: otevřené okno „Vlak" (renderGtrTrainOverlay, view/train.js) –
     // rozpracované braní vagonu { carIdx, advance, pay: [cardId…] }, nebo null. Okno je jen
     // v kompaktním režimu a jen k výběru vagonu – platí se na stole (gtrTableRole).

@@ -1543,7 +1543,7 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
             const bought = gs.gearBuy(idx, rowIdx, { mode: d && d.mode });
             // Karta vyletí z balíčku vybavení na místo před hráčem (hnědá pak pod
             // balíček) – PŘED cinematikou efektu (Rum), ať jde v pořadí, jak se to stalo.
-            if (bought) ctx.emitGearAcquire?.(room, gs, idx, bought);
+            if (bought) ctx.emitGearAcquire?.(room, gs, idx, bought, Number(rowIdx));
             // Rum: otočené karty se ukážou celému stolu (jsou veřejné – leží v odhozu).
             // Stav dorazí až za cinematikou (fronta animací), boti o stejnou dobu počkají.
             const rum = gs._gearRumReveal;

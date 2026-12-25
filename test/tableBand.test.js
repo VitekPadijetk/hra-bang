@@ -225,3 +225,51 @@ test('celý stůl na mobilu: oddálení na ~0,81 a karty pásu v plné velikosti
         assert.equal(B.rect.x0, 24, 'přes celou šířku i při 4 hráčích');
     }
 });
+
+// ── Obchod Zlaté horečky v pásu (rub + 3 nabídky, sám nebo vedle vlaku) ─────────
+function shopRects(B) {
+    const S = B.shop;
+    return [['rub vybavení', box(S.deck.x, S.deck.y, S.cardW, S.cardH)],
+            ...S.row.map((p, i) => [`nabídka ${i}`, box(p.x, p.y, S.cardW, S.cardH)])];
+}
+[['PC', DSK, SHAPES], ['mobil', MOB, MOB_SHAPES]].forEach(([prof, P, shapes]) => {
+    test(`celý stůl (${prof}): obchod nic nepřekrývá, sám ani vedle vlaku (3–8 hráčů)`, () => {
+        shapes.forEach(([name, vw, vh]) => {
+            for (let total = 3; total <= 8; total++) [0, total].forEach(n => {
+                const tag = `${name}, ${total} hráčů, ${n} stanic`;
+                const B0 = tableBand(P, total, n, null, true);
+                const st = computeStage(vw, vh, B0.D);
+                const L = withTableBand(resolveLayout(P, st), total, n, st, true);
+                global.App = { stage: st, layout: L };
+                const B = n ? L.gtrBand : { shop: L.shopBand };
+                assert.equal(!!L.gtrBand, n > 0, 'gtrBand jen s vlakem');
+                assert.equal(L.tableShift, B0.D);
+                assert.ok(1080 / (1080 + B0.D) >= 0.8, `${tag}: moc velké oddálení`);
+                assert.ok(L.shopBand.scale >= 0.25, `${tag}: karty jsou moc malé (${L.shopBand.scale})`);
+                const g = gearSlot(L);
+                assert.deepEqual([g.x, g.y, g.scale], [L.shopBand.deck.x, L.shopBand.deck.y, L.shopBand.scale]);
+                const shop = shopRects(B), table = tableRects(L, total);
+                const others = [...table, ['balíčky', pilesRect(L)], ['žetony', adSupplySlot(L).rect], ...(n ? bandRects(B) : [])];
+                for (let mask = 1; mask < 8; mask++) {
+                    const slots = eventPileSlots(L, !!(mask & 1), !!(mask & 2), !!(mask & 4));
+                    ['hn', 'ff', 'wws'].filter(k => slots[k]).forEach(k => others.push([`události ${k} (${mask})`, slotRect(L, slots[k])]));
+                }
+                shop.forEach(([what, r], i) => {
+                    assert.ok(r.x0 >= st.left && r.x1 <= st.right && r.y0 >= st.top, `${tag}: ${what} mimo jeviště`);
+                    others.forEach(([w2, q]) => assert.ok(!overlaps(r, q), `${tag}: ${what} × ${w2}`));
+                    shop.forEach(([w2, q], j) => { if (i !== j) assert.ok(!overlaps(r, q), `${tag}: ${what} × ${w2}`); });
+                });
+                // Vlak vedle obchodu pořád mine soupeře i balíčky.
+                if (n) bandRects(B).forEach(([what, r]) => others.slice(0, table.length + 1)
+                    .forEach(([w2, q]) => assert.ok(!overlaps(r, q), `${tag}: ${what} × ${w2}`)));
+                global.state = null; global.myIndex = null; delete global.App;
+            });
+        });
+    });
+});
+
+test('celý stůl: bez vlaku i obchodu pás není a obchod nemění pás samotného vlaku', () => {
+    assert.equal(tableBand(DSK, 5, 0, null, false), null);
+    assert.equal(withTableBand(DSK, 5, 0, null, false), DSK);
+    assert.equal(tableBand(DSK, 5, 5, null).shop, null);
+});

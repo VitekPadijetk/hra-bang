@@ -110,10 +110,10 @@ Testy: `boardBand` v `test/layout.test.js` (pixelová identita do kapacity, kons
 půdorys nad ní) a v `test/positions.test.js` invariant „pás nedosáhne na balíčky ani na
 souseda" pro **2–8 hráčů, každé sedadlo a 1–14 karet**.
 
-## Celý stůl (Velká vlaková loupež)
+## Celý stůl (vlak a obchod Zlaté horečky)
 
 Na PC je výchozí režim „celý stůl" (`localStorage.bangTableMode`, `pickTableMode`):
-vlak leží uprostřed stolu celými kartami. Místo vznikne posunem **kotev** horní skupiny
+vlak a obchod Zlaté horečky leží uprostřed stolu celými kartami. Místo vznikne posunem **kotev** horní skupiny
 soupeřů (`y < TABLE_SHIFT_Y`) o `L.tableShift` nahoru – všechno ostatní se od kotvy
 odvozuje – a jeviště o stejné `D` naroste nahoru (`computeStage(vw, vh, extraTop)`,
 `top = −dy`). Scéna se tak rovnoměrně oddálí a žádné souřadnice se nemění.
@@ -132,6 +132,9 @@ Pasti:
   ní a balíčky (vrch 455) přes celou šířku jeviště. Velikost řady se nemění (na širokém
   telefonu jeviště i zešíří, takže smí karty jen zvětšit). Balíčky událostí zůstávají
   podle mobilního profilu. `D` = 252, oddálení 0,81 pro 3–8 hráčů.
+- **`gtrBand` je jen s vlakem, `shopBand` jen s obchodem** – pás je i bez vlaku (samotná
+  Zlatá horečka), takže „je celý stůl?" se nikdy neptej přes `gtrBand`. Obchod je řada
+  4 karet napravo od vlaku; ve 4 hráčích vedle vlaku 2×2 (pás je tam úzký).
 - Geometrii a invarianty drží `tableBand`/`withTableBand` (core/layout.js) a
   `test/tableBand.test.js` (PC i mobil). Plán: [vlakova-loupez-plan.md](../vlakova-loupez-plan.md) §2.13 A.
 

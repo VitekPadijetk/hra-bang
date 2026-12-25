@@ -88,6 +88,10 @@ const GEAR_ANIM = {
     underFlyMs:   300,   // let k balíčku vybavení
     underSlideMs: 200,   // zasunutí pod balíček
     bufMs:         60,   // rezerva, ať stav nedorazí přesně na hranu dosednutí
+    // Celý stůl: nová nabídka vyletí z rubu do uvolněného slotu souběžně s nákupem
+    // (delay + let se musí vejít do buyMs, jinak by stav přišel dřív).
+    refillDelayMs: 110,
+    refillMs:     320,
 };
 
 // Let pod balíček vybavení (vyřazení, odchod ducha / stínu, použitá hnědá karta).
@@ -97,7 +101,8 @@ function gearUnderMs() {
 
 // Celý let koupené karty. `to` = 'gear' (zůstane ležet před hráčem) | 'under' (jde pod
 // balíček – hnědý rám, nebo černý, který už Josh McCloud má) | 'hold' (hnědá, která
-// čeká na volbu: dosedne a leží u hráče, pod balíček ji pošle až gear_release).
+// čeká na volbu: dosedne a leží u hráče, pod balíček ji pošle až gear_release) |
+// 'aim' (Wanted čeká na cíl u kupujícího – jen celý stůl).
 function gearAcquireMs(to) {
     const D = GEAR_ANIM;
     return D.buyMs + (to === 'under' ? D.showMs + gearUnderMs() : 0) + D.bufMs;

@@ -157,7 +157,8 @@ const LAYOUT_DESKTOP = {
     // aktivní kartu na 1280, pravý soupeř začíná na 1551 – mezi tím je volno). Obchod
     // sám se na desku nekreslí: 3 karty lícem vzhůru + rub by se do žádného volného
     // pásma nevešly, takže se otevírá klikem na tenhle rub jako překryvné okno
-    // (view/screens.js `renderGearShopOverlay`).
+    // (view/screens.js `renderGearShopOverlay`). Platí pro kompaktní stůl; na celém
+    // stole leží rub i nabídka v pásu (`shopBand`, tableBand níž).
     gearPileX: 1385,
     // Údolí stínů – Poker: řada vyložených karet uprostřed stolu (pokerRow). Leží přes
     // balíčky, ale mimo soupeře: shora ji omezuje druhá řada stolu horního soupeře (363),
@@ -626,9 +627,12 @@ function eventPileSlots(L, hnOn, ffOn, wwsOn) {
 // Zlatá horečka: kde na stole leží rub balíčku vybavení. Na rozdíl od balíčků událostí
 // nemá „aktivní" kartu – nabídka obchodu se otevírá překryvným oknem. Zvedá se přesně
 // jako balíčky (řada rozdaných karet hokynářství sahá při 8 hráčích až na x 1429).
+// V režimu „celý stůl" leží rub i nabídka v pásu uprostřed stolu (`shopBand`, tableBand).
 function gearSlot(L) {
     const P = L || LAYOUT_DESKTOP;
-    return { x: P.gearPileX, y: P.pileY };
+    const B = P.shopBand;
+    if (B) return { x: B.deck.x, y: B.deck.y, scale: B.scale };
+    return { x: P.gearPileX, y: P.pileY, scale: P.scaleDeck };
 }
 
 // Ozbrojení a nebezpeční: zásoba žetonů nabití – pyramida až 6 kostiček (3-2-1) a pod ní
@@ -689,7 +693,7 @@ function trainStrip(L, n) {
     };
 }
 
-// ── Velká vlaková loupež: „celý stůl" (plán §2.13 A) ─────────────────────────
+// ── „Celý stůl": vlak a obchod Zlaté horečky v pásu (plán vlaku §2.13 A) ─────────────────────────
 // Vlak leží uprostřed stolu jako ve fyzické hře: řada CELÝCH karet stanic a pod ní řada
 // karet vlaku (lokomotiva + vagony), vagon překrývá spodní třetinu stanice (cena nahoře
 // zůstane vidět). Místo pro pás vznikne tak, že se soupeři s kotvou nad TABLE_SHIFT_Y
@@ -707,7 +711,8 @@ const TABLE_LOW_START = { 3: 455, 4: 455, 5: 420, 6: 445, 7: 445, 8: 455 };
 const TABLE_NARROW    = { 4: [400, 1520] };
 // `pileStack`: plný dobírací balíček se všemi rozšířeními (~200 karet po 0,25 px, hromádka
 // roste od středu nahoru) vyčnívá nad svůj střed o tolik – pás se musí vejít nad něj.
-const GTR_BAND = { scaleMax: 0.3, pad: 8, overlap: 2 / 3, margin: 8, edge: 24, pileStack: 26 };
+// `shopGap`: mezera mezi vlakem a obchodem Zlaté horečky.
+const GTR_BAND = { scaleMax: 0.3, pad: 8, overlap: 2 / 3, margin: 8, edge: 24, pileStack: 26, shopGap: 24 };
 
 // Je v tomhle profilu režim „celý stůl" k dispozici? V okruhu (PC) i v kompaktní řadě
 // (mobil, jen na přání – výchozí je tam jízdní řád, R23). Na mobilu se posune CELÁ řada
@@ -715,10 +720,14 @@ const GTR_BAND = { scaleMax: 0.3, pad: 8, overlap: 2 / 3, margin: 8, edge: 24, p
 // a balíčky přes celou šířku jeviště, i při 4 hráčích.
 function tableBandSupported(L) { return !!L && (L.oppMode === 'ring' || L.oppMode === 'compact'); }
 
-// Pás pro `total` hráčů a `n` stanic na jevišti `st`. null = není co kreslit.
+// Pás pro `total` hráčů a `n` stanic (0 = bez vlaku) na jevišti `st`; `shop` = leží v něm
+// i obchod Zlaté horečky (rub + 3 nabídky) napravo od vlaku. null = není co kreslit.
 // Vrací i `D` – o kolik se horní skupina posune a jeviště naroste.
-function tableBand(L, total, n, st) {
-    if (!tableBandSupported(L) || !(n > 0) || !(total >= 2)) return null;
+// Obchod je řada 4 karet; jen ve 4 hráčích vedle vlaku (úzký pás mezi bočními soupeři)
+// se skládá 2×2, jinak by se karty celého pásu zmenšily skoro o třetinu.
+function tableBand(L, total, n, st, shop = false) {
+    if (!(n > 0)) n = 0;
+    if (!tableBandSupported(L) || !(n || shop) || !(total >= 2)) return null;
     const S = st || STAGE_BASE;
     const compact = L.oppMode === 'compact';
     // Kompaktní řada končí na oppTop + oppBandH (440) bez ohledu na počet hráčů.
@@ -733,22 +742,38 @@ function tableBand(L, total, n, st) {
     // řady, aby se nepřekrývaly (hlášení 118). Šířka ze ZÁKLADNÍ šířky
     // jeviště, ať `D` (a tím jeviště) nezávisí na jevišti samém.
     const bx0 = narrow ? narrow[0] : GTR_BAND.edge, bx1 = narrow ? narrow[1] : STAGE_BASE_W - GTR_BAND.edge;
-    const cols = n + 6;
-    const colW = Math.min(CARD_ART_W * GTR_BAND.scaleMax + GTR_BAND.pad, (bx1 - bx0) / cols);
+    const cols = n ? n + 6 : 0;
+    const shopCols = !shop ? 0 : (n && narrow ? 2 : 4), shopRows = shopCols === 2 ? 2 : 1;
+    const gap = n && shop ? GTR_BAND.shopGap : 0;
+    const colW = Math.min(CARD_ART_W * GTR_BAND.scaleMax + GTR_BAND.pad, (bx1 - bx0 - gap) / (cols + shopCols));
     const scale = (colW - GTR_BAND.pad) / CARD_ART_W;
     const cardW = CARD_ART_W * scale, cardH = CARD_ART_H * scale;
     const trainOff = Math.round(cardH * GTR_BAND.overlap);
-    const h = cardH + trainOff + 2 * GTR_BAND.margin;
+    const trainH = n ? cardH + trainOff : 0;
+    const shopH = shop ? shopRows * cardH + (shopRows - 1) * GTR_BAND.pad : 0;
+    const h = Math.max(trainH, shopH) + 2 * GTR_BAND.margin;
     let D = Math.max(0, Math.ceil(h - (low - topEnd)));
     D += D % 2;
     const y0 = topEnd - D, y1 = low;
-    const stY = y0 + ((y1 - y0) - h) / 2 + GTR_BAND.margin + cardH / 2;
+    const midY = (y0 + y1) / 2;
+    const stY = midY - trainH / 2 + cardH / 2;
     const center = narrow ? (x0 + x1) / 2 : (L.centerX || 960);
-    const stX = center - cols * colW / 2 + colW / 2;
+    const bandLeft = center - (cols * colW + gap + shopCols * colW) / 2;
+    const stX = bandLeft + colW / 2;
     const deckX = stX + colW;
     const left = deckX + colW / 2;          // levá hrana 1. čekajícího sloupce
+    // Obchod: 0 = rub balíčku vybavení, 1–3 = nabídka (po řádcích).
+    const shopX = bandLeft + cols * colW + gap;
+    const cell = (k) => ({
+        x: shopX + colW * (k % shopCols + 0.5),
+        y: midY - shopH / 2 + cardH / 2 + Math.floor(k / shopCols) * (cardH + GTR_BAND.pad),
+    });
+    const shopBand = !shop ? null : {
+        scale, cardW, cardH, deck: cell(0), row: [cell(1), cell(2), cell(3)],
+        rect: { x0: shopX, x1: shopX + shopCols * colW, y0: midY - shopH / 2, y1: midY + shopH / 2 },
+    };
     return {
-        kind: 'band', D, rect: { x0, x1, y0, y1 },
+        kind: 'band', D, shop: shopBand, rect: { x0, x1, y0, y1 },
         cols: n + 4, colW, left, scale, cardW, cardH,
         // Sloupce jako u trainStrip: 0–2 čekající, 3…3+n−1 stanice, 3+n konečná.
         col: (c) => left + colW * (c + 0.5),
@@ -763,14 +788,17 @@ function tableBand(L, total, n, st) {
 // Levé sloupce událostí se oproti mobilnímu vzoru přisunou o 10 px k sobě a od kraje:
 // na 4:3 se čtyřmi hráči by jinak Divoký západ ležel na stole levého soupeře.
 // `D` se počítá ze základní šířky, takže ho applyStage (game.js) zná dřív než jeviště.
-function withTableBand(L, total, n, stage) {
-    const B0 = tableBand(L, total, n, null);
+// `gtrBand` je jen s vlakem, `shopBand` jen s obchodem Zlaté horečky.
+function withTableBand(L, total, n, stage, shop = false) {
+    const B0 = tableBand(L, total, n, null, shop);
     if (!B0) return L;
     // Mobil má balíčky událostí vedle sebe už ve svém profilu – zůstávají, jak jsou.
     const out = L.oppMode === 'compact' ? { ...L, tableShift: B0.D }
         : { ...L, tableShift: B0.D, eventStack: 'horizontal',
             ffPileX: 760, ffActiveX: 650, wwsPileX: 550, wwsActiveX: 450 };
-    out.gtrBand = tableBand(out, total, n, stage);
+    const B = tableBand(out, total, n, stage, shop);
+    if (n > 0) out.gtrBand = B;
+    if (B.shop) out.shopBand = B.shop;
     return out;
 }
 

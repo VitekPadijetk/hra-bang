@@ -253,7 +253,7 @@ Nastavení **„Stůl"** je čistě zobrazovací a osobní (`bangTableMode` v lo
   Balíček stanic (`stX`) leží vlevo od balíčku vagonů (`deckX`), nepřekrývají se; nad
   dobíracím balíčkem zbývá `GTR_BAND.pileStack` na jeho plnou výšku. Kolej, rámeček,
   sloupec „konečná" ani průhlednost karet v pásu nejsou (hlášení 118–120).
-  Obchod Zlaté horečky v pásu (S1) zatím není – obchod zůstává oknem.
+  Napravo od vlaku leží obchod Zlaté horečky (view/shop.js, zlata-horecka.md „Celý stůl").
 - **B. Kompaktní** (výchozí na mobilu): pás z ořezů spodního pruhu karet (`GTR_TRAIN_CROP`,
   `trainStrip`), na mobilu jízdní řád; celé karty v okně „Vlak" (`renderGtrTrainOverlay`,
   hloubka `TRAIN_DEPTH`).

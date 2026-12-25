@@ -616,17 +616,23 @@ module.exports = function installAnimService(ctx) {
     // cinematiky efektu karty (Rum, Hokynářství).
     // Hnědá karta, která ještě čeká na volbu (cíl / způsob – gearHeldCard), dosedne
     // ('hold') a zůstane ležet u hráče; pod balíček ji pošle až emitGearRelease (bug Z).
-    function emitGearAcquire(room, gs, playerIdx, card) {
+    // `rowIdx` = slot obchodu, ze kterého se koupilo (jen gear_buy): na celém stole karta
+    // letí z něj a hned se doplní (`refill`). Wanted čekající na cíl se pak pošle jako
+    // 'aim' – kompaktní stůl ho nepřehrává, na celém si karta lehne ke kupujícímu.
+    function emitGearAcquire(room, gs, playerIdx, card, rowIdx = null) {
         if (!card || !gs) return;
-        if (gs.pendingGearTarget?.card?.id === card.id) return;
+        const aiming = gs.pendingGearTarget?.card?.id === card.id;
+        if (aiming && rowIdx == null) return;
         const owner = (gs.players || []).findIndex(p => (p?.gear || []).some(c => c.id === card.id));
         const held = gearHeldCard(gs)?.id === card.id;
-        const to = owner !== -1 ? 'gear' : (held ? 'hold' : 'under');
+        const to = aiming ? 'aim' : (owner !== -1 ? 'gear' : (held ? 'hold' : 'under'));
+        const next = rowIdx == null ? null : gs.gearRow?.[rowIdx];
         emitAnim(room, {
             type: 'gear_acquire', playerIdx, to,
             card: { id: card.id, effect: card.effect },
             toIdx: owner === -1 ? playerIdx : owner,
             slot: owner === -1 ? null : gs.players[owner].gear.findIndex(c => c.id === card.id),
+            ...(rowIdx == null ? {} : { rowIdx, refill: next ? { id: next.id, effect: next.effect } : null }),
         });
         room._revealBlockUntil = Math.max(room._revealBlockUntil || 0, Date.now() + gearAcquireMs(to));
     }

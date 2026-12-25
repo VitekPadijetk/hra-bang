@@ -618,12 +618,9 @@ function renderGearShopOverlay() {
         img.on('pointerout', () => { img.setScale(SCALE); if (!ok) img.setTint(0x777777); });
         img.on('pointerdown', () => {
             if (!ok || modes) return;
-            socket.emit('gear_buy', { rowIdx: i });
             // Okno se zavře: koupená karta vyletí z balíčku vybavení na desce na místo
             // před hráčem (gear_acquire) a okno v hloubce GEAR_DEPTH by ten let zakrylo.
-            App.gearShop = false;
-            App.blockInput = true;
-            renderUI();
+            gearBuyClick(i);
         });
 
         // Důvod, který platí pro celou kartu (není tah, málo valounů, Právo západu…),
@@ -640,11 +637,7 @@ function renderGearShopOverlay() {
                 const { bg } = themeButton(gameScene, cx, cy + 500 * SCALE / 2 + 32 + k * 42, 310, 36, txt, {
                     ...themeToggleStyle(mOk), fontSize: mOk ? '19px' : '16px',
                     onClick: () => {
-                        if (!mOk || App.blockInput) return;
-                        socket.emit('gear_buy', { rowIdx: i, mode });
-                        App.gearShop = false;   // let karty z balíčku (viz klik na kartu výš)
-                        App.blockInput = true;
-                        renderUI();
+                        if (mOk) gearBuyClick(i, mode);
                     },
                 });
                 bg.setDepth(GEAR_DEPTH + 4);

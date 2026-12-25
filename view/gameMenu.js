@@ -54,13 +54,13 @@ function _gmSettings() {
     const opt = (act, arg, on, label) =>
         `<button class="bu-btn block${on ? ' primary' : ''}" data-act="${act}" data-arg="${arg}">${on ? '✓ ' : ''}${label}</button>`;
     const tableNote = mobile
-        ? 'Celý stůl: vlak leží celými kartami pod řadou soupeřů a celý stůl se zmenší – na malém displeji budou karty drobné, celé je ukáže podržení prstu. Kompaktní: jízdní řád, celé karty v okně „Vlak".'
-        : 'Celý stůl: vlak leží uprostřed stolu celými kartami a zbytek stolu se o kus zmenší. Kompaktní: jen pás vlaku, celé karty v okně „Vlak".';
+        ? 'Celý stůl: vlak i obchod Zlaté horečky leží celými kartami pod řadou soupeřů a celý stůl se zmenší – na malém displeji budou karty drobné, celé je ukáže podržení prstu. Kompaktní: jízdní řád, celé karty v okně „Vlak", obchod v okně.'
+        : 'Celý stůl: vlak i obchod Zlaté horečky leží uprostřed stolu celými kartami a zbytek stolu se o kus zmenší. Kompaktní: jen pás vlaku, celé karty v okně „Vlak", obchod v okně.';
     return '<div class="bu-scrim" data-act="gmCloseScrim"><div class="bu-dialog bu-gm" role="dialog" aria-label="Nastavení">' +
         '<div class="bu-dialog-title">Nastavení</div>' +
         '<div class="bu-dialog-note">Rozložení</div>' +
         `<div class="bu-gm-list">${opt('gmLayout', 'normal', !mobile, '🖥 PC rozložení')}${opt('gmLayout', 'big', mobile, '📱 Mobilní rozložení')}</div>` +
-        '<div class="bu-dialog-note">Stůl (Velká vlaková loupež)</div>' +
+        '<div class="bu-dialog-note">Stůl (vlak a obchod Zlaté horečky)</div>' +
         `<div class="bu-gm-list">${opt('gmTable', 'full', full, '🚂 Celý stůl')}${opt('gmTable', 'compact', !full, '▭ Kompaktní stůl')}</div>` +
         `<div class="bu-dialog-note">${tableNote}</div>` +
         '<button class="bu-btn quiet block" data-act="gmBack">Zpět</button></div></div>';

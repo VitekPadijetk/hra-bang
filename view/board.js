@@ -6017,9 +6017,13 @@ function drawEventPile(ctx, which) {
 //
 // Rub vybavení (`zh_back`) dotahuje loader rozšíření; do té doby ho zastoupí rub
 // hrací karty (gearBackTex v game.js).
+//
+// Na CELÉM STOLE leží rub i nabídka v pásu a žádné okno není (drawGearShopBand,
+// view/shop.js).
 function drawGearPile(ctx) {
     const { scaleDeck } = ctx;
     if (!state || !goldRushOn(state)) return;
+    if (currentLayout().shopBand) { drawGearShopBand(currentLayout().shopBand); return; }
     const slot = gearDeckSlot();
     const backTex = gearBackTex();
     // Do hromádky se počítají i odhozené karty – leží lícem vzhůru POD balíčkem

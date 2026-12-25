@@ -316,7 +316,7 @@ function setUiMode(mode) {
     _relayoutStage();
 }
 
-// ── Režim stolu (Velká vlaková loupež, plán §2.13): 'full' = celý stůl, 'compact' ──
+// ── Režim stolu (vlak a obchod Zlaté horečky, plán vlaku §2.13): 'full' = celý stůl, 'compact' ──
 // Čistě zobrazovací a osobní volba (server ji nezná), v localStorage.bangTableMode.
 // Bez volby platí pickTableMode: na PC celý stůl, na mobilu kompaktní.
 function tableModeStored() {
@@ -338,15 +338,21 @@ function _relayoutStage() {
 }
 // Pás „celého stolu" pro aktuální stav (null = nic se nekreslí / kompaktní režim).
 function _tableBandFor(L, st) {
-    if (typeof state === 'undefined' || !state || !state.gtrTrain || !gtrOn(state)) return null;
-    if (pickTableMode(tableModeStored(), L) !== 'full') return null;
-    const n = state.gtrStationCount || (state.gtrStations || []).length;
-    return tableBand(L, (state.players || []).length, n, st);
+    const c = _tableContent();
+    if (!c || pickTableMode(tableModeStored(), L) !== 'full') return null;
+    return tableBand(L, c.total, c.n, st, c.shop);
+}
+// Co v pásu leží: počet stanic (0 = bez vlaku) a obchod Zlaté horečky. null = nic.
+function _tableContent() {
+    if (typeof state === 'undefined' || !state) return null;
+    const n = state.gtrTrain && gtrOn(state) ? (state.gtrStationCount || (state.gtrStations || []).length) : 0;
+    const shop = goldRushOn(state) && Array.isArray(state.gearRow);
+    return n || shop ? { total: (state.players || []).length, n, shop } : null;
 }
 // Na čem pás závisí – když se to změní (nová hra, jiný počet hráčů), přepočítá se jeviště.
 function _tableKey() {
-    if (typeof state === 'undefined' || !state || !state.gtrTrain) return '';
-    return `${tableModeStored() || ''}|${(state.players || []).length}|${state.gtrStationCount || 0}`;
+    const c = _tableContent();
+    return c ? `${tableModeStored() || ''}|${c.total}|${c.n}|${c.shop ? 1 : 0}` : '';
 }
 
 // Zeptat se na rozložení hned po startu? (core/layout.js shouldAskLayout drží pravidla.)
@@ -366,7 +372,7 @@ function shouldAskLayoutNow() {
 // Vrací true, když se rozměr jeviště nebo profil opravdu změnil.
 function applyStage() {
     const profile = detectLayoutProfile();
-    // Režim „celý stůl": pás vlaku potřebuje nad stolem `D` px navíc (core/layout.js
+    // Režim „celý stůl": pás s vlakem / obchodem potřebuje nad stolem `D` px navíc (core/layout.js
     // tableBand) – jeviště o ně naroste a celá scéna se oddálí.
     const band0 = _tableBandFor(getLayout(profile), null);
     const stage = computeStage(window.innerWidth, window.innerHeight, band0 ? band0.D : 0);
@@ -380,7 +386,7 @@ function applyStage() {
     // v řadě stolu, kotvy soupeřů) se odvodí od skutečné šířky, ne od pevných 1920.
     let L = resolveLayout(getLayout(profile), stage);
     // Horní skupina soupeřů o `D` výš, balíčky událostí vedle sebe a geometrie pásu.
-    if (band0) L = withTableBand(L, state.players.length, state.gtrStationCount || 1, stage);
+    if (band0) { const c = _tableContent(); L = withTableBand(L, c.total, c.n, stage, c.shop); }
     App.layout = L;
     // setGameSize je metoda určená přesně pro škálovací režimy typu FIT (na rozdíl od
     // resize, které patří k NONE/RESIZE). Voláme ji jen při skutečné změně.
@@ -2992,13 +2998,14 @@ function buildGearTextures(scene) {
     });
 }
 
-// Zlatá horečka: kde na stole leží rub balíčku vybavení. Obchod sám se nekreslí –
-// otevírá se klikem na rub jako překryvné okno (renderGearShopOverlay ve view/screens.js),
+// Zlatá horečka: kde na stole leží rub balíčku vybavení (a v jakém měřítku). Na celém
+// stole je v pásu vedle nabídky (view/shop.js) a při hokynářství se nezvedá (pás se tou
+// dobou nekreslí). Na kompaktním stole se obchod sám nekreslí – otevírá se klikem na rub jako překryvné okno (renderGearShopOverlay ve view/screens.js),
 // protože 3 karty lícem vzhůru + rub se do žádného volného pásma desky nevejdou.
 // Zvedá se při hokynářství přesně jako balíčky (řada rozdaných karet jde až k x 1429).
 function gearDeckSlot() {
-    const s = gearSlot(currentLayout());
-    return { x: s.x, y: s.y - (App.storePileLiftY || 0) };
+    const L = currentLayout(), s = gearSlot(L);
+    return { x: s.x, y: s.y - (L.shopBand ? 0 : (App.storePileLiftY || 0)), scale: s.scale };
 }
 
 function buildCardTextures(scene, cardList) {
@@ -3483,7 +3490,8 @@ function renderUI() {
     // odhodit vybavení": mimo můj tah není na co kliknout, takže by zvýraznění cizích
     // karet jen viselo a nabízelo akci, kterou server odmítne. Obojí se musí srovnat
     // PŘED deskou, jinak by se jeden snímek kreslila podle už neplatného režimu.
-    if (App.gearShop && state.phase !== "PLAY") App.gearShop = false;
+    // Na celém stole okno není – nabídka leží na stole (view/shop.js).
+    if (App.gearShop && (state.phase !== "PLAY" || currentLayout().shopBand)) App.gearShop = false;
     // Velká vlaková loupež: okno „Vlak" platí stejné pravidlo (view/train.js).
     // Výjimkou je konečná: šance vzít vagon (fáze GTR_EOTL_TAKE) okno otevře SAMA (R21),
     // a Vodojem drží okno jen, dokud je karta vybraná.
@@ -3497,6 +3505,7 @@ function renderUI() {
         App.gtrTrain = { carIdx: null, advance: false, pay: [] };
     }
     gtrTrainSync();
+    gearPickSync();
     // …a rozdělané volby na stole patří jen své fázi / kartě (Výhybka, Vlaková loupež).
     if (selectedState?.action !== 'GTR_SWITCH' || state.phase !== 'PLAY') App.gtrSwitch = null;
     if (state.phase !== 'GTR_ROBBERY') App.gtrRobPick = null;

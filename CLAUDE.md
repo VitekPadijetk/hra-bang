@@ -98,6 +98,7 @@ přečti si tam jeho řádek.
 | `view/menuDom.js` + `menu.css` | Nové HTML menu ([docs/menu-ui-plan.md](docs/menu-ui-plan.md)); `view/menu.js` = staré Phaser menu. |
 | `view/gameMenu.js` | Herní menu ☰ a pauza. |
 | `view/train.js` | Velká vlaková loupež: textury vlaku, pás vlaku na stole (mobil: jízdní řád), výběry klikem na stole (platba, Výhybka, Vlaková loupež), okno „Vlak“ a animace jízdy/braní. |
+| `view/shop.js` | Zlatá horečka na „celém stole": rub a nabídka obchodu v pásu, výběr a nákup, doplnění slotu, intro. |
 | `chat.js` / `chronicle.js` | Chat a Kronika – DOM panely zprava, vzájemně se vylučují. |
 
 ### Čisté helpery (`core/`) — izomorfní, testované, bez Phaseru/DOM

@@ -1391,7 +1391,10 @@ a push, a po renderu prosba o ověření v prohlížeči.
   zopakoval – Revolver s nožem pod Zúčtováním a Právem západu (seed 2501, 3719) a mimo
   vlak smyčka duchů Města duchů s Lady Růží (seed 6072). Po opravě 12 000 her bez
   problému; podrobně docs/pravidla/vlakova-loupez.md, „Testy a zátěž".
-- Zůstává otevřené: obchod Zlaté horečky v pásu „celého stolu" (S1) – obchod je dál oknem.
+- **S1 hotové (2026-12-25):** obchod Zlaté horečky leží v pásu „celého stolu", s vlakem
+  i bez něj ([view/shop.js](../view/shop.js)). Odchylky od §2.13 A: klik nabídku jen vybere
+  a koupí až tlačítko pod ní (na dotyku začíná zvětšení karty stejným stiskem), nekoupitelná
+  karta se nezašeďuje (důvod řekne výběr), u 4 hráčů vedle vlaku je obchod 2×2.
 
 ---
 

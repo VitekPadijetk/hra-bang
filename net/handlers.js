@@ -145,6 +145,7 @@ socket.on('intro_phase', (data) => {
             // (shuffle_gear) a na konci sjede na svou herní pozici.
             gearCount: data.gearCount || 0,
             gearMoving: false,
+            gearRow: [],         // rozdaná nabídka obchodu (jen celý stůl, view/shop.js)
             // Velká vlaková loupež: balíček stanic a balíček vagonů (shuffle_gtr_st /
             // shuffle_gtr_cars). Kde leží, říká introGtrDeckPos (view/train.js).
             gtrStCount: data.gtrStCount || 0,
@@ -432,10 +433,12 @@ socket.on('intro_phase', (data) => {
     }
 
     // Zlatá horečka: balíček vybavení se zamíchá hned za hracími kartami. Jediný beat –
-    // kartu „vespod" nemá a obchod na stole neleží (otevírá se oknem).
+    // kartu „vespod" nemá. Na celém stole se míchá na svém místě v pásu a pak se z něj
+    // rozdá nabídka obchodu; na kompaktním obchod na stole neleží (otevírá se oknem).
     else if (sub === 'shuffle_gear') {
         _introState.gearCount = data.gearCount || 0;
-        _introShuffleDeck('shuffle_gear', INTRO_GEAR_DECK, 'zh_back', Math.max(1, data.gearCount || 0));
+        _introShuffleDeck('shuffle_gear', introGearDeckPos(), 'zh_back', Math.max(1, data.gearCount || 0),
+            () => playIntroGearRow(data.row || []));
         renderUI();
     }
 
@@ -669,7 +672,9 @@ socket.on('intro_phase', (data) => {
                         evMovers('hn', INTRO_HN_DECK, _introState.hnCount, 'hn_back');
                         evMovers('ff', INTRO_FF_DECK, _introState.ffCount, 'ff_back');
                         evMovers('wws', INTRO_WWS_DECK, _introState.wwsCount, 'wws_back');
-                        evMovers('gear', INTRO_GEAR_DECK, _introState.gearCount, 'zh_back');
+                        // Na celém stole už balíček vybavení na svém místě leží.
+                        if (!currentLayout().shopBand)
+                            evMovers('gear', INTRO_GEAR_DECK, _introState.gearCount, 'zh_back');
                         _introGtrDecksAway();
                         renderUI(); // skryje statický intro balíček
                         gameScene.tweens.add({
@@ -868,7 +873,7 @@ function _gearFaceTex(effect) {
 function _flyGearUnderDeck(it, o, onDone) {
     const slot = gearDeckSlot();
     _flyUnderPile(_gearFaceTex(it.effect), it.from,
-        { x: slot.x, y: _gearPileTopY(slot), scale: currentLayout().scaleDeck, back: gearBackTex() },
+        { x: slot.x, y: _gearPileTopY(slot), scale: slot.scale, back: gearBackTex() },
         { ...o, flyMs: GEAR_ANIM.underFlyMs, slideMs: GEAR_ANIM.underSlideMs }, onDone);
 }
 // Společný pohyb „karta pod balíček" (vybavení i vagony, view/train.js gtrFlyUnder):
@@ -3291,11 +3296,17 @@ function startLawReveal(data) {
 // vybraný cíl. Objeví se tam až s příchodem stavu (letící sprite na něj počká).
 // Hnědá karta (`to: 'under'`) se hned použije: chvíli leží u kupujícího a pak se
 // zasune pod balíček – stejně jako vybavení vyřazeného. Časování: core/goldRushAnim.js.
+// Na celém stole nabídka leží na stole, takže koupená karta (`rowIdx`) vyletí lícem
+// nahoru ze svého slotu a z rubu ho hned doplní nová (playGearRefill, view/shop.js).
+// Wanted tam čeká na cíl u kupujícího (`to: 'aim'`) a k cíli letí od něj; na kompaktním
+// stole se `aim` nepřehrává.
 function playGearAcquire(data) {
     if (!gameScene || !state) return;
     const card = data.card || {};
     const under = data.to === 'under';
     const toIdx = under ? data.playerIdx : data.toIdx;
+    const shopSlot = currentLayout().shopBand?.row[data.rowIdx] || null;
+    if (data.to === 'aim' && !shopSlot) return;
     if (!state.players?.[toIdx]) return;
     const pile = gearDeckSlot();
     const fromY = _gearPileTopY(pile);
@@ -3303,19 +3314,35 @@ function playGearAcquire(data) {
     const dest = getGearCardPos(toIdx, k);
     const ang = _renderSideAngle(toIdx), sc = _renderSideScale(toIdx);
     const tex = _gearFaceTex(card.effect);
-    const geo = { flip: true, startAngle: 0, endAngle: ang, startScale: currentLayout().scaleDeck,
+    const geo = { flip: true, startAngle: 0, endAngle: ang, startScale: pile.scale,
                   endScale: sc, duration: GEAR_ANIM.buyMs };
+    // Odkud karta letí: ze slotu obchodu nebo od kupujícího, kde čekala na cíl (lícem
+    // nahoru), jinak z rubu balíčku s překlopením.
+    let src = null;
+    if (shopSlot) src = { x: shopSlot.x, y: shopSlot.y, ang: 0, sc: pile.scale };
+    else if (data.to === 'gear' && App.gearHeld && App.gearHeld.cardId === card.id) {
+        const h = App.gearHeld;
+        src = { x: h.pos.x, y: h.pos.y, ang: h.ang, sc: h.sc };
+        releaseGearHeld(card.id, null, true);
+    }
+    const fly = (o) => {
+        if (!src) { animateCardFlip(pile.x, fromY, dest.x, dest.y, gearBackTex(), tex, o); return; }
+        animateCard(src.x, src.y, dest.x, dest.y, tex, o.duration, o.onComplete || null,
+            { startAngle: src.ang, endAngle: ang, exactAngle: true, startScale: src.sc, endScale: sc,
+              holdUntil: o.holdUntil });
+    };
+    if (shopSlot) playGearRefill(data);
     // Hnědá, která čeká na volbu (cíl Panáku / režimu, způsob u Joshe): dosedne a leží
     // u hráče, dokud nevybere – viz holdGearCard.
-    if (data.to === 'hold') {
-        animateCardFlip(pile.x, fromY, dest.x, dest.y, gearBackTex(), tex, {
+    if (data.to === 'hold' || data.to === 'aim') {
+        fly({
             ...geo,
             onComplete: () => holdGearCard(card, data.playerIdx, dest, nearestAngle360(0, ang), sc),
         });
         return;
     }
     if (!under) {
-        animateCardFlip(pile.x, fromY, dest.x, dest.y, gearBackTex(), tex, {
+        fly({
             ...geo,
             holdUntil: () => (state?.players?.[toIdx]?.gear || []).some(c => c.id === card.id),
         });
@@ -3323,7 +3350,7 @@ function playGearAcquire(data) {
     }
     // Hnědá: po dosednutí ji drží statický sprite (letící zaniká hned v onComplete),
     // pak odjede pod balíček.
-    animateCardFlip(pile.x, fromY, dest.x, dest.y, gearBackTex(), tex, {
+    fly({
         ...geo,
         onComplete: () => {
             if (!gameScene) return;
@@ -3355,7 +3382,9 @@ function holdGearCard(card, playerIdx, pos, ang, sc) {
     const poll = () => {
         if (App.gearHeld !== held || !gameScene) return;
         const busy = (typeof animQueueBusy === 'function') && animQueueBusy();
-        if (!busy && gearHeldCard(state)?.id !== card.id) { releaseGearHeld(card.id); return; }
+        // (Wanted nedrží gearHeldCard, ale `pendingGearTarget.card`.)
+        const waiting = gearHeldCard(state) || state?.pendingGearTarget?.card;
+        if (!busy && waiting?.id !== card.id) { releaseGearHeld(card.id); return; }
         gameScene.time.delayedCall(120, poll);
     };
     gameScene.time.delayedCall(120, poll);
@@ -3966,7 +3995,8 @@ function _animDurationMs(data) {
     // Zlatá horečka – Rum: řada otočených karet uprostřed stolu, pak do odhozu.
     if (data.type === 'gear_rum') return rumRevealMs((data.cards || []).length, data.shuffle);
     // Zlatá horečka – koupená karta z balíčku vybavení (hnědá pak ještě pod balíček).
-    if (data.type === 'gear_acquire') return gearAcquireMs(data.to);
+    // Wanted čekající na cíl (`aim`) letí jen na celém stole.
+    if (data.type === 'gear_acquire') return data.to === 'aim' && !currentLayout().shopBand ? 0 : gearAcquireMs(data.to);
     if (data.type === 'gear_release') return gearReleaseMs();
     // Údolí stínů – Tornádo (předání karet), Poker (odhalení vyložených karet, výběr).
     // Stejný vzorec drží boty na serveru (flushVosAnim v server/anim.js).

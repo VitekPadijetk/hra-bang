@@ -210,6 +210,30 @@ test('emitGearAcquire/emitGearRelease: hnědá čekající na volbu leží u hr�
     assert.equal(anims().length, 2);
 });
 
+// Celý stůl: nabídka leží na stole, takže nákup nese slot a kartu, která ho doplní.
+test('emitGearAcquire: nákup z obchodu nese slot a doplněnou kartu, Wanted čeká jako aim', () => {
+    const { io, emits } = mkIo();
+    const ctx = { io, broadcastRoomDelayed() {} };
+    installAnimService(ctx);
+    const { gearAcquireMs, GEAR_ANIM } = require('../core/goldRushAnim.js');
+    const wanted = { id: 6002, effect: 'ZH_WANTED' };
+    const gs = { phase: 'GEAR_TARGET', players: [{ gear: [] }, { gear: [] }],
+                 gearRow: [null, { id: 6010, effect: 'ZH_RUM', cost: 3 }, null],
+                 pendingGearTarget: { playerIdx: 0, card: wanted } };
+    const room = { id: 'g1', players: [] };
+    const t0 = Date.now();
+    ctx.emitGearAcquire(room, gs, 0, wanted, 1);
+    const last = () => emits.filter(e => e.ev === 'card_animation' && e.scope === 'to:g1_spectators').at(-1).payload;
+    assert.deepEqual(last(), { type: 'gear_acquire', playerIdx: 0, to: 'aim', card: wanted, toIdx: 0, slot: null,
+        rowIdx: 1, refill: { id: 6010, effect: 'ZH_RUM' } });
+    assert.ok(room._revealBlockUntil >= t0 + gearAcquireMs('aim'));
+    // Balíček došel → slot zůstane prázdný.
+    ctx.emitGearAcquire(room, { players: gs.players, gearRow: [null, null, null] }, 0, { id: 6001, effect: 'ZH_RUM' }, 0);
+    assert.equal(last().refill, null);
+    assert.equal(last().to, 'under');
+    assert.ok(GEAR_ANIM.refillDelayMs + GEAR_ANIM.refillMs <= GEAR_ANIM.buyMs, 'doplnění se vejde do nákupu');
+});
+
 test('handleAutoEndTurn zavolá nextTurn jen když je pending a není vítěz', () => {
     const { io } = mkIo();
     const ctx = { io, broadcastRoomDelayed() {} };
