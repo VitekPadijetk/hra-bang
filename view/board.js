@@ -1129,6 +1129,9 @@ function drawOpponents(ctx) {
     const _shootAtPlayer = (!_selCard || bangAtPlayerOk(state, _selMe, myIndex, _selCard)) && adPayDone();
     // Mexicali Kid: zaplaceno → svítí hráči v dostřelu zbraně, klik vystřelí.
     const _adMexPick = !!selectedState.adMex && !App.blockInput && adPayDone() && adMexicaliOk(state, myIndex);
+    // Zlatá horečka – Jacky Murieta: zapnuté tlačítko → svítí hráči v dostřelu, klik zaplatí
+    // 2 valouny a vystřelí.
+    const _jackyPick = !!selectedState.jacky && !App.blockInput && jackyMurietaOk(state, myIndex);
     let oppIdx = 0;
     for (let i = 1; i < state.players.length; i++) {
         let actualIdx = (renderMyIndex + i) % state.players.length;
@@ -1325,7 +1328,8 @@ function drawOpponents(ctx) {
             const _gtrPrivHere = isShoot && selectedState.cardIndex != null && selectedState.greenCardId == null &&
                 !selectedState.doc && _selCard?.effect !== 'GTR_KNIFE_REVOLVER' &&
                 gtrPrivateShield(state, myIndex, actualIdx);
-            const _canHitHere = !_gtrPrivHere && computeCanHit(state, myIndex, actualIdx, selectedState.reach);
+            const _canHitHere = !_gtrPrivHere && computeCanHit(state, myIndex, actualIdx, selectedState.reach,
+                selectedState.doc ? { noBell: true } : null);   // Zvonice platí jen na karty
             const isJail = selectedState.action === 'Vězení';
             // Údolí stínů – Chřestýš / Odměna: před libovolného hráče (i šerifa), jen ne
             // dvakrát stejné jméno. Jediný zdroj pravdy je vosPlaceTargetOk (core/valley.js).
@@ -1341,11 +1345,13 @@ function drawOpponents(ctx) {
                 ? player.health > 0
                 : (canHeal(player)));   // duch (Město duchů) se léčit smí
             // Ozbrojení a nebezpeční – Mexicali Kid (zaplaceno, cíl v dostřelu zbraně).
-            const adMexTarget = _adMexPick && adQuickTargets(state, myIndex).includes(actualIdx);
+            const adMexTarget = _adMexPick && adQuickTargets(state, myIndex, true).includes(actualIdx);
+            // Zlatá horečka – Jacky Murieta: výstřel za 2 valouny (cíl v dostřelu zbraně).
+            const jackyTarget = _jackyPick && jackyTargets(state, myIndex).includes(actualIdx);
             // Fáze A3: Šíp, Squaw, Paklíč, Bič a Frankie Canton (cíl bez vzdálenosti).
             const adAimHere = adAimRole(actualIdx);
             const canActuallyTarget = (
-                adMexTarget || adAimHere ||
+                adMexTarget || jackyTarget || adAimHere ||
                 (isShoot && _shootAtPlayer && _canHitHere) ||
                 isDuel ||
                 (isJail && player.role !== "Sheriff" && !(player.board||[]).some(c => c.type === "Vězení")) ||
@@ -1386,6 +1392,14 @@ function drawOpponents(ctx) {
                 if (adMexTarget) {
                     if (App.blockInput) return;
                     socket.emit('ad_mexicali', { targetIdx: actualIdx, pay: selectedState.adPay || [] });
+                    selectedState = { cardIndex: null, action: null };
+                    App.blockInput = true;
+                    renderUI();
+                    return;
+                }
+                if (jackyTarget) {
+                    if (App.blockInput) return;
+                    socket.emit('jacky_murieta', { targetIdx: actualIdx });
                     selectedState = { cardIndex: null, action: null };
                     App.blockInput = true;
                     renderUI();
@@ -2226,7 +2240,8 @@ function drawMyArea(ctx) {
     // Velká vlaková loupež – Plnou parou vpřed: kolikrát proběhne efekt lokomotivy (0×/2×)
     // se volí se zahráním (R16) – přepínač ve slotu schopností, potvrzení klikem na odhoz.
     const _steamCan = !!_selHandCard && !_showdownCan && selectedState.action === 'PLAY_CARD' &&
-        _selHandCard.type === 'Plnou parou vpřed' && !!state.gtrTrain;
+        (_selHandCard.type === 'Plnou parou vpřed' ||
+         (_selHandCard.type === 'Pytel peněz' && gtrBagSpec(state)?.effect === 'GTR_FULL_STEAM')) && !!state.gtrTrain;
     // Fistful – Odražená střela: v obraně nejde o život, ale o konkrétní vyloženou kartu.
     const _ricoDefend = (state.phase === "RESPOND" && state.pendingResponse?.active &&
         state.pendingResponse.targetIdx === myIndex) ? (state.pendingResponse.ricochet || null) : null;
@@ -2664,7 +2679,7 @@ function drawMyArea(ctx) {
         // Fistful – Laso ruší karty na stole úplně stejně, jen všem naráz (_boardDead).
         const _origIdx = state.pendingResponse?.originatorIdx;
         const _belleIgnoresBoard = _origIdx != null &&
-            state.currentPlayerIndex === _origIdx &&
+            actingIdx(state) === _origIdx &&
             hasAbility(state.players[_origIdx], "Belle Star");
         const isRespondMiss = (state.phase === 'RESPOND' && state.pendingResponse?.active &&
             state.pendingResponse.targetIdx === myIndex && state.pendingResponse.requiredCard === 'Vedle!' &&
@@ -3356,8 +3371,16 @@ function drawMyArea(ctx) {
                 const _isSavePick = !isMySidActive && playable === true && !isStagedCard &&
                     state.phase === "SAVE_OFFER" && state.pendingSave?.saverIdx === myIndex;
                 if (_isSavePick) cSprite.setTint(0xffff44);
+                // Velká vlaková loupež: modrá karta z ruky, kterou jde zaplatit Služební / Spací
+                // vůz (obrana, Ruská ruleta, BANG! navíc). Kartou, která se brání sama, se neplatí.
+                const _gtrRx = state.gtrTrain && !App.blockInput && !isStagedCard && !isMySidActive && playable !== true
+                    ? gtrReactOptions(state, myIndex).find(o => o.payId === card.id) || null : null;
+                const _gtrSlHand = selectedState.action === 'GTR_SLEEPER_PAY' && selectedState.greenCardId != null &&
+                    !App.blockInput && gtrBlueSources(state, myIndex, selectedState.greenCardId).some(c => c.id === card.id);
+                const _gtrHandPay = !!_gtrRx || _gtrSlHand;
+                if (_gtrHandPay) cSprite.setTint(0xffff44);
                 // Kombinovaný flag: karta musí zůstat žlutá i po hover-out
-                const _keepHighlight = _isLastLifeBeer || _isResponsePlayable || _isRoulettePick ||
+                const _keepHighlight = _gtrHandPay || _isLastLifeBeer || _isResponsePlayable || _isRoulettePick ||
                                        _isGrinnerPick || _isValentinePick || _isDutchPick ||
                                        _isShotgunPick || _isLemonadePick || _isEvadePick || _isSavePick ||
                                        _aimPartner || _isLawForced;
@@ -3456,6 +3479,24 @@ function drawMyArea(ctx) {
                     // odeslat druhý klik (a zvýraznění zůstalo svítit až do příchodu stavu).
                     if (App.blockInput) return;
                     if (_gtrPaying) { if (_gtrHandRole) _gtrHandRole.onClick(); return; }
+                    if (_gtrSlHand) {   // Spací vůz: zaplaceno kartou z ruky → míření
+                        selectedState = { cardIndex: null, action: 'SHOOT', greenCardId: selectedState.greenCardId,
+                                          gtrExtra: { gtrPay: card.id } };
+                        renderUI();
+                        return;
+                    }
+                    if (_gtrRx) {
+                        const via = { gtrVia: _gtrRx.via };
+                        if (state.phase === 'ROULETTE_DISCARD') {
+                            socket.emit('roulette_discard', { cardId: card.id, fromBoard: true, ...via });
+                        } else {
+                            if (state.pendingResponse) state.pendingResponse.active = false;
+                            socket.emit('respond_to_card', { playerIdx: myIndex, cardIndex: null, boardCardId: card.id, ...via });
+                        }
+                        App.blockInput = true;
+                        renderUI();
+                        return;
+                    }
                     // Fistful – Právo západu: vynucenou kartou se platit ani vyměňovat nedá
                     // (server klik zahodí) – v režimech ceny na ni klik nedělá nic.
                     if (_lawProt && !isDAmain && _lawCostMode) return;
@@ -3817,6 +3858,8 @@ function drawMyArea(ctx) {
                 willOffer(state, me, myIndex) ||
                 // Ozbrojení a nebezpeční – Mexicali Kid: výstřel za 2 ⛁ (tlačítko schopnosti).
                 adMexicaliOk(state, myIndex) ||
+                // Zlatá horečka – Jacky Murieta: výstřel za 2 valouny.
+                jackyMurietaOk(state, myIndex) ||
                 // …a Bandalír, který jde zapnout (bug V) – BANG! nad limit bez něj nesvítí.
                 adBandArmOk(state, myIndex) ||
                 // Divoký západ – Flint Westwood (výměna karty za dvě) a Lee Van Kliff
@@ -3915,9 +3958,9 @@ function drawMyArea(ctx) {
 
         // Sid Ketchum záchrana při posledním životě (RESPOND nebo DYNAMITE_DAMAGE)
         {
-            const _aliveForSid = inPlayCount(state.players);   // duch se počítá (Město duchů)
+            // Ve dvou hráčích platí taky – „nemá efekt" se týká jen karty Pivo (FAQ Q25, Q26).
             const _sidLastLifeCtx = hasAbility(me, "Sid Ketchum") && me.health === 1 &&
-                me.hand.filter(c => !c._placeholder).length >= 2 && _aliveForSid > 2 &&
+                me.hand.filter(c => !c._placeholder).length >= 2 &&
                 ((state.phase === "RESPOND" && state.pendingResponse?.active && state.pendingResponse.targetIdx === myIndex
                   && !state.pendingResponse.ricochet) ||
                  (state.phase === "DYNAMITE_DAMAGE" && state.pendingDynamiteDamage?.playerIdx === myIndex) ||
@@ -4758,19 +4801,20 @@ function drawMyArea(ctx) {
                 }
             }
             // ── Zlatá horečka: postavy placené valouny (fáze 6) ───────────────
-            // Všechny tři jsou JEDEN klik bez míření, takže se nic nenabíjí – a ptají se
+            // Josh a Raddie jsou JEDEN klik bez míření; Jacky je přepínač – zapne míření
+            // a vystřelí až klik na cíl v dostřelu (drawOpponents). Ptají se
             // stejnými predikáty jako server i bot (core/goldRush.js), aby klient
             // nenabízel akci, kterou pravidla mlčky odmítnou.
             if (myPlayTurn && !_abilSlotUsed && jackyMurietaOk(state, myIndex)) {
                 _abilSlotUsed = true;
-                themeButton(gameScene, _abilX, BTN_Y, 340, 58, `JACKY: ${JACKY_COST} 💰 → BANG! navíc`, {
-                    fill: THEME.color.panelNum, fillHover: THEME.color.panelHiNum,
-                    stroke: THEME.color.goldNum, fontSize: '19px',
+                const _jOn = !!selectedState.jacky;
+                themeButton(gameScene, _abilX, BTN_Y, 340, 58,
+                    _jOn ? 'JACKY: zrušit ↩' : `💥 JACKY: BANG! (${JACKY_COST} 💰)`, {
+                    ...themeToggleStyle(_jOn), fontSize: '19px',
                     onClick: () => {
                         if (App.blockInput) return;
-                        selectedState = { cardIndex: null, action: null };
-                        App.blockInput = true;
-                        socket.emit('jacky_murieta', {});
+                        selectedState = _jOn ? { cardIndex: null, action: null }
+                                             : { cardIndex: null, action: null, jacky: true };
                         renderUI();
                     },
                 });
@@ -5945,7 +5989,8 @@ function drawEventPile(ctx, which) {
     const topY = baseY - (pile.length - 1) * pxPerCard / 2;
     for (let i = 0; i < pile.length; i++) {
         const card = pile[i];
-        const tex = prefix + card.art;
+        const facePrefix = eventTexPrefix(which, card);
+        const tex = facePrefix + card.art;
         if (!gameScene.textures.exists(tex)) continue;
         const isTop = i === pile.length - 1;
         const angle = isTop ? 0 : (((card.id * 2654435761) >>> 0) % 700) / 100 - 3.5;
@@ -5955,7 +6000,7 @@ function drawEventPile(ctx, which) {
         if (!isTop) continue;
         const zt = zuzanaTint(card);
         if (zt !== null) spr.setTint(zt);
-        const zoomKey = prefix + card.id;
+        const zoomKey = facePrefix + card.id;
         spr.setInteractive();
         spr._zoomKey = zoomKey;
         spr.on('pointerover', () => startCardZoom(tex, zoomKey));
@@ -6082,7 +6127,7 @@ function drawDrawPiles(ctx) {
     // místech. Odhoz nad limit karet na konci tahu sice pod dolem letí na balíček, ale
     // ten se klika z RUKY, takže se zvýraznění hromádek netýká.
     const _mine = !!state._mineTurn && state.phase === "DRAW" &&
-                  !!state.drawPhaseState?.isStartOfTurn;
+                  !!state.drawPhaseState?.isStartOfTurn && (state.deck.discardPile?.length || 0) > 0;
     // POZOR: setInteractive lze na sprite nastavit jen JEDNOU – opakované volání už
     // `useHandCursor` nepřepíše. Všechny důvody, proč má pravá hromádka ručičku, proto
     // musí být tady (níž se sprite jen tintuje a věší se na něj klik). DE_DECK = „odhoď
@@ -6289,7 +6334,8 @@ function drawDrawPiles(ctx) {
                 state.phase = "RESPOND";
             } else if (adPayNeed() > 0) {
                 socket.emit('play_card', { index: capturedIdx, up: selectedState.adUp, pay: selectedState.adPay || [] });
-            } else if (card?.type === 'Plnou parou vpřed') {
+            } else if (card?.type === 'Plnou parou vpřed' ||
+                       (card?.type === 'Pytel peněz' && gtrBagSpec(state)?.effect === 'GTR_FULL_STEAM')) {
                 // Velká vlaková loupež: volba efektu lokomotivy jde se zahráním (R16).
                 socket.emit('play_card', { index: capturedIdx, fullSteam: selectedState.gtrSteam === 'cancel' ? 'cancel' : 'double' });
             } else {

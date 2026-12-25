@@ -384,7 +384,25 @@ const ChecksMixin = {
 
                 // Úspěšný barel se počítá za JEDNU kartu Vedle! – u dvojnásobné obrany
                 // (Slab the Killer, Odstřelovač) tedy zbytek musí hráč ještě dohrát.
-                if (needed > 1 && (this.missesPlayed || 0) < 1 && check.sourceCard !== CardType.GATLING) {
+                // Jourdonnais se skutečným Barelem má pokusy dva a smí využít oba („he can use
+                // both of them") – první úspěch zaplatil jedno Vedle!, druhý sejme na další.
+                if (needed > 1 && (check.checksLeft || 0) > 1 && check.sourceCard !== CardType.GATLING) {
+                    this.missesPlayed = 0;
+                    this.pendingBarrelCheck = {
+                        active: true,
+                        targetIdx: check.playerIdx,
+                        attackerIdx: check.attackerIdx,
+                        checksLeft: check.checksLeft - 1,
+                        reason: check.reason === "JOURDONNAIS" ? "BARREL" : check.reason,
+                        sourceCard: check.sourceCard,
+                        sourceCardName: check.sourceCardName,
+                        bangEffect: check.bangEffect,
+                        ricochet: check.ricochet,
+                        missesNeeded: needed - 1,
+                        ...(check.vos ? { vos: check.vos } : {})
+                    };
+                    this.phase = "BARREL_DRAW";
+                } else if (needed > 1 && (this.missesPlayed || 0) < 1 && check.sourceCard !== CardType.GATLING) {
                     this.missesPlayed = 0;
                     this.waitForMissed(check.playerIdx, check.attackerIdx, check.sourceCard, check.bangEffect, check.sourceCardName, check.ricochet, needed - 1, check.vos || null);
                 } else {

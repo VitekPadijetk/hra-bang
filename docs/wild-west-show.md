@@ -207,7 +207,8 @@ Co navíc řeší (číslování Sciarrovo):
   odporují **absolutně**, vybere si jednu (nelíže novou); jinak se kombinují — příklady:
   Jesse Jones + Kit Carlson, Jesse Jones + Pedro Ramirez, Kit Carlson + Black Jack.
 - **Q32** Když Flint Westwood vezme Suzy Lafayette poslední kartu (nebo dvě), Suzy si za
-  prázdnou ruku lízne — a Flint tu líznutou kartu **nedostane**.
+  prázdnou ruku lízne — a Flint tu líznutou kartu **nedostane**. *U nás se ruka posuzuje až
+  po celé výměně: Suzy drží Flintovu kartu, takže si nelíže (rozhodl uživatel).*
 - **Q33** Flint Westwood nesmí schopnost použít proti hráči **s prázdnou rukou**.
 - **Q21** Hřbitov vrací hráče do hry **opakovaně**, dokud je karta ve hře.
 - **Q9 (Sciarra)** Big Spencer má vždy **5 karet na začátku** bez ohledu na roli; jako

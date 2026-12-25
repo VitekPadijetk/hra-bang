@@ -143,9 +143,9 @@ před braním nebo po něm, „ma non durante": ne mezi posunem zdarma a zaplace
 
 ## 7. Stanice
 
-**Česká jména se liší od mezinárodních.** České pravidlo z roku 2021 má navíc **prohozené
-ceny Yoomy a Virginian City** (Yooma = 2 karty). Dynamite Box to opravil a shoduje se
-s oficiálními obrázky stanic: **Yooma = 2–9, Virginian City = 2 libovolné karty**. V kódu
+**Česká jména se liší od mezinárodních.** Ceny dvou stanic se liší podle vydání: české karty
+(a pravidla 2021) mají **Yooma = 2 libovolné karty, Virginian City = 2–9**, Dynamite Box
+a anglické obrázky naopak. **Hrajeme podle českých artů** (rozhodl uživatel 2026-12-25). V kódu
 se proto stanice identifikuje **cenou**, ne jménem (plán §2.1). Jméno se tak dá opravit
 podle dodaného artu, aniž by se změnilo pravidlo.
 
@@ -162,8 +162,8 @@ podle dodaného artu, aniž by se změnilo pravidlo.
 | `DIAMONDS` | Oathman | Miner's Oath | „Odhoď károvou kartu." |
 | `HEARTS` | Santa Fe | San Tafe | „Odhoď srdcovou kartu." |
 | `LIFE` | Tombrock | Tombrock | „Uber si 1 život (nemůžeš takto ztratit svůj poslední)." |
-| `LOW` | Yooma (v pravidlech 2021 omylem Virginian City) | Yooma | „Odhoď kartu s hodnotou 2–9 (včetně obou mezních hodnot)." |
-| `TWO_ANY` | Virginian City (v pravidlech 2021 omylem Yooma) | Virginia Town | „Odhoď 2 libovolné karty." |
+| `LOW` | Virginian City (Dynamite Box: Yooma) | Yooma | „Odhoď kartu s hodnotou 2–9 (včetně obou mezních hodnot)." |
+| `TWO_ANY` | Yooma (Dynamite Box: Virginian City) | Virginia Town | „Odhoď 2 libovolné karty." |
 
 Prázdnou kartu na vlastní stanici plán nepoužívá.
 
@@ -277,7 +277,7 @@ Nejhledanějšího a Revolveru s nožem, takže na ně platí Lucky Duke, Požeh
 | Kde | Česky (Albi) | Mezinárodně (dV) | Platí u nás |
 |---|---|---|---|
 | strana lokomotivy při přípravě | sejmutím: ♣/♠ = Ironhorse | náhodně | česky (plán R1) |
-| jména stanic | vlastní (Callico, Cripple Crack, Silverado, …); pravidla 2021 omylem prohodila ceny Yoomy a Virginian City, Dynamite Box to opravil | Yooma = 2–9, Virginia Town = 2 karty | české jméno, stanice podle ceny |
+| jména stanic | vlastní (Callico, Cripple Crack, Silverado, …); Yooma = 2 karty, Virginian City = 2–9 (Dynamite Box naopak) | Yooma = 2–9, Virginia Town = 2 karty | česky podle artů |
 | Revolver s nožem, Vlaková loupež | Dynamite Box: nejsou karta BANG!, ale sdílí limit BANG! | jen „počítá se jako BANG! tahu" | česky (plán R13) |
 | platba Calamity Janet | výslovně smí (BANG! jako Vedle! a naopak) | neřešeno | česky |
 | Zavazadlový vůz proti Indiánům / v Duelu | výslovně ano (spolu se Spacím vozem) | jen Spací vůz | česky |

@@ -299,11 +299,11 @@ class Deck {
     // Všechno ostatní (zahrané i odhozené karty ve fázi 2, Dostavník/Krytý vůz/
     // hokynářství, kontrolní sejmutí, schopnosti postav, pozůstalost vyřazeného
     // i celé tahy ostatních hráčů) jede úplně normálně přes draw()/discard().
-    // Jestli se důl v tomhle tahu vůbec uplatní, rozhoduje `GameState._mineTurn`
-    // (logic/fistful.js) – nejsou-li v odhozu karty na celé lízání, tah jede bez dolu.
+    // Důlní tah drží `GameState._mineTurn` (logic/fistful.js); dojde-li odhoz, zbytek fáze 1
+    // se dobere z balíčku.
 
     // Fáze 1 pod dolem: karta se bere z odhozu (leží tam lícem nahoru, takže je veřejná).
-    // Nemíchá se – `_mineTurn` zaručuje, že je karet dost.
+    // Nemíchá se – prázdný odhoz řeší volající (`_mineDrawCard`).
     drawFromDiscard() { return this.discardPile.length ? this.discardPile.pop() : null; }
 
     // Fáze 3 pod dolem: odhozené karty jdou lícem dolů NAVRCH dobíracího balíčku, takže
@@ -341,6 +341,15 @@ class Deck {
         if (!this.railcars.length) return null;
         if (this.railcars[this.railcars.length - 1]._gtrFaceUp) this.reshuffleRailcars();
         return this.railcars.pop();
+    }
+    // Vytáhne vagon zpod balíčku podle ID (K zemi! bere Zavazadlový vůz, proti kterému
+    // obránce uhnul). Null, když tam není (mezitím doplnil vlak).
+    takeRailcar(id) {
+        const i = this.railcars.findIndex(c => c && c.id === id);
+        if (i === -1) return null;
+        const car = this.railcars.splice(i, 1)[0];
+        delete car._gtrFaceUp;
+        return car;
     }
     // Vrácený vagon může hned doplnit vlak, který měl méně než 3 vagony (R6). Hák
     // `_onRailcar` připojí GameState (`_gtrAttachDeck`, logic/trainRobbery.js) jako

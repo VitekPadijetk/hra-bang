@@ -91,7 +91,7 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
                 ? gs.players[data.sourceIdx].hand.map(c => c.id) : null;
             // Opuštěný důl (Fistful): z odhozu se líže jen ve FÁZI 1 (viz _mineDrawCard).
             // Zapamatuj si to PŘED líznutím – karta už z hromádky odešla.
-            const mineBefore = !!gs._mineTurn && !!ds?.isStartOfTurn;
+            const mineBefore = !!gs._mineTurn && !!ds?.isStartOfTurn && gs.deck.discardPile.length > 0;
             const phaseBefore = gs.phase, drawnBefore = ds?.cardsDrawn ?? -1;
             const handBefore = gs.players[playerIdx]?.hand.length ?? -1;
             gs.drawCard(data.source, data.sourceIdx, data.area, data.cardIdx);
@@ -618,7 +618,10 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
                     const bi = respPlayer?.board.findIndex(c => c.id === d.boardCardId) ?? -1;
                     const isWeap = bi === -1 && respPlayer?.weapon?.id === d.boardCardId;
                     const visBoardIdx = isWeap ? 0 : 1 + (bi >= 0 ? bi : 0);
-                    emitAnim(room, { type: 'board_to_discard', fromPlayerIdx: d.playerIdx, cardId: d.boardCardId, boardIdx: visBoardIdx });
+                    // (…a modrá karta z ruky, kterou se platí Služební / Spací vůz.)
+                    if (bi === -1 && !isWeap && (respPlayer?.hand || []).some(c => c && c.id === d.boardCardId)) {
+                        emitAnim(room, { type: 'hand_to_discard', fromPlayerIdx: d.playerIdx, cardId: d.boardCardId });
+                    } else emitAnim(room, { type: 'board_to_discard', fromPlayerIdx: d.playerIdx, cardId: d.boardCardId, boardIdx: visBoardIdx });
                 } else {
                     const card = respPlayer?.hand[d.cardIndex];
                     emitAnim(room, { type: 'hand_to_discard', fromPlayerIdx: d.playerIdx, cardId: card?.id });
@@ -2048,12 +2051,15 @@ module.exports = function registerGameHandlers(socket, ctx, withRoom) {
         });
     });
 
-    // Jacky Murieta: 2 valouny za BANG! navíc. Nehraje k tomu žádnou kartu, takže
-    // nikam nic neletí – stav stačí.
-    on('jacky_murieta', () => {
+    // Jacky Murieta: 2 valouny za výstřel na cíl v dostřelu. Nehraje k tomu žádnou kartu,
+    // takže nikam nic neletí – stav stačí.
+    on('jacky_murieta', (d) => {
         withRoom((room, p, gs) => {
-            gs.useJackyMurieta(gs.currentPlayerIndex);
-            broadcastRoom(room);
+            const idx = gs.currentPlayerIndex;
+            const targetIdx = d && d.targetIdx;
+            if (!gs.useJackyMurieta(idx, targetIdx)) { broadcastRoom(room); return; }
+            ctx.recordBehavior?.(room, { actorIdx: idx, targetIdx, kind: 'hostile' });
+            broadcastRoomDelayed(room);
         });
     });
 

@@ -277,7 +277,7 @@ test('strukturální: každý indexový klíč v logic/* je v tabulkách _swapSe
     const known = new Set([
         ...T.SEAT_KEYS, ...T.SEAT_LIST_KEYS, ...T.NOT_SEAT_KEYS, ...T.SEAT_SKIP_KEYS,
         // Lokální pomocníci a metody, které do stavu nikdy neuloží nic:
-        'findIndex', '_firstPlayerIndex', '_eventFlipperIdx', '_deadManReturnIdx',
+        'findIndex', 'actingIdx', '_firstPlayerIndex', '_eventFlipperIdx', '_deadManReturnIdx',
         'firstPlayerIndex', 'currentPlayerIdx', 'attIdx', 'tarIdx', 'pIdx', 'mainIdx',
         'firstIdx', 'selfIdx', 'deadManIdx', 'explicitKillerIdx',
     ]);

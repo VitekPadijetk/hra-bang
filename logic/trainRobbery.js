@@ -318,7 +318,12 @@ const TrainRobberyMixin = {
         // doběhne efekt"); Bart Cassidy za Tombrock taky z fronty.
         this.checkSuzyLafayette(p);
         // 5a. Šance na konečné využitá → krokovač konečné pokračuje (fronta napřed).
-        if (eotl) { this._gtrEotlQueueThen(); return true; }
+        // Benny Brawler si jich smí na konečné vzít víc – šance se nabídne znovu.
+        if (eotl) {
+            if (gtrTakeLimitOk(this, playerIdx)) this.pendingGtrEotl.step = 'chance';
+            this._gtrEotlQueueThen();
+            return true;
+        }
         // 5b. Posun zdarma dojel na konečnou → teď (šance vzít vagon už byla).
         if (this._gtrEotlDeferred) {
             const d = this._gtrEotlDeferred;
@@ -536,8 +541,9 @@ const TrainRobberyMixin = {
         this.pendingGtrEotl = {
             step: 'arrive', times, done: 0, ret: ctx.ret || 'PLAY',
             playerIdx: this.currentPlayerIndex, cause: ctx.cause || null,
-            // Posun zdarma uvnitř braní: vagon už si vzal, šance proběhla (§2.9 d).
-            chance: ctx.cause !== 'free',
+            // Posun zdarma uvnitř braní: vagon už si vzal, šance proběhla (§2.9 d) – leda že
+            // mu limit další dovolí (Benny Brawler).
+            chance: ctx.cause !== 'free' || gtrTakeLimitOk(this, this.currentPlayerIndex),
         };
         return this._gtrRunEotl();
     },
@@ -630,8 +636,16 @@ const TrainRobberyMixin = {
                                    msg: `odklání ${pr.sourceCardName || 'BANG!'} (odhazuje ${card.name})` });
         this.logEvent('shot_end', { who: p.name, wi: playerIdx, outcome: 'unik', note: 'Evan Babbit' });
         this.pendingResponse = null;
-        this._beginBangResolution(pr.originatorIdx, toIdx, pr.bangEffect, pr.sourceCardName, pr.ricochet, null, pr.vos);
         this.checkSuzyLafayette(p);
+        // Apache Kid (i Kalumet): barvu má pořád PŮVODNÍ karta – kárový BANG! ho mine.
+        if (this._apacheImmune(toIdx, this._effSuit(pr.vos.gtrBang), pr.originatorIdx)) {
+            this.logEvent('shot_end', { who: this.players[toIdx].name, wi: toIdx, outcome: 'zruseno', note: 'Apache Kid' });
+            this._adShotEnd();
+            this.phase = 'PLAY';
+            this._processSpecialQueue();
+            return true;
+        }
+        this._beginBangResolution(pr.originatorIdx, toIdx, pr.bangEffect, pr.sourceCardName, pr.ricochet, null, pr.vos);
         return true;
     },
 
@@ -785,10 +799,15 @@ const TrainRobberyMixin = {
         this.deck.discard(card);
         this._trackCard(idx, card.type);
         this._markBrownPlayed(idx, card);
-        const times = gtrFullSteamTimes(choice);
-        this.logEvent('gtr', { act: 'full_steam', who: p.name, wi: idx, times });
-        this._gtrAdvance(Math.max(1, this.gtrStationCount - t.pos), { cause: 'full_steam', times, ret: 'PLAY' });
+        this._gtrFullSteamGo(idx, choice);
         return false;
+    },
+
+    // Efekt bez karty (i kopie Pytlem peněz).
+    _gtrFullSteamGo(idx, choice) {
+        const times = gtrFullSteamTimes(choice);
+        this.logEvent('gtr', { act: 'full_steam', who: this.players[idx].name, wi: idx, times });
+        this._gtrAdvance(Math.max(1, this.gtrStationCount - this.gtrTrain.pos), { cause: 'full_steam', times, ret: 'PLAY' });
     },
 
     // Vodojem: libovolný vagon zdarma (`opts.gtrCar`, u Plošinového vozu / Vagonu duchů
@@ -820,9 +839,15 @@ const TrainRobberyMixin = {
         const target = this.players[targetIdx];
         this.logEvent('bang', { who: a.name, wi: attackerIdx, target: target.name, ti: targetIdx, card: card.name });
         this.deck.discard(a.hand.splice(cardIdx, 1)[0]);
+        this.checkSuzyLafayette(a);
+        this._gtrKnifeShot(attackerIdx, targetIdx, card);
+    },
+
+    // Výstřel Revolverem bez placení (i kopie Pytlem peněz – vrací se pak Pytel).
+    _gtrKnifeShot(attackerIdx, targetIdx, card) {
+        const target = this.players[targetIdx];
         this.currentAttacker = attackerIdx;
         this._gtrKnife = { ownerIdx: attackerIdx, cardId: card.id };
-        this.checkSuzyLafayette(a);
         // Ms. Abigail (hnědá J–A) – Revolver je 5♦, ale ptá se jednotně.
         const vos = this._adAbbyVos({ gtrCardId: card.id }, card);
         if (this._apacheImmune(targetIdx, this._effSuit(card), attackerIdx)) {
@@ -858,6 +883,11 @@ const TrainRobberyMixin = {
             return;
         }
         if (ev) this._gtrEvadedTake(ev.playerIdx, ev.cardId);
+    },
+
+    // K zemi!: výstřel si nese kartu, kterou ho někdo zahrál (`vos.gtrCardId`). Bez vlaku nic.
+    _gtrCardVos(vos, card) {
+        return this.gtrTrain && card && card.id != null ? { ...(vos || {}), gtrCardId: card.id } : vos;
     },
 
     // Obrana Kaktusem / K zemi! (handleResponse, karta už je v odhozu). Kaktus sejme
@@ -928,10 +958,13 @@ const TrainRobberyMixin = {
     _gtrEvadedTake(playerIdx, cardId) {
         const p = this.players[playerIdx];
         if (!p || !isInPlay(p)) return;
-        const card = this.deck.takeFromDiscard(cardId);
+        const card = this.deck.takeFromDiscard(cardId) || this.deck.takeRailcar(cardId);
         if (!card) return;
-        p.hand.push(card);
-        this._gtrAnimPush({ type: 'discard_to_hand', toPlayerIdx: playerIdx, cardId: card.id });
+        // Zavazadlový vůz leží po výstřelu pod balíčkem vagonů: vagon do ruky nesmí, takže
+        // se rovnou vyloží před obránce.
+        const where = this._gtrTake(p, card);
+        if (where === 'hand') this._gtrAnimPush({ type: 'discard_to_hand', toPlayerIdx: playerIdx, cardId: card.id });
+        else if (where === 'board') this._gtrAnimPush({ type: 'gtr_deal', carId: card.id, toIdx: playerIdx, boardIdx: p.board.length });
         this.logEvent('special', { who: p.name, card: 'K zemi!', msg: `bere si ${card.name}`, taken: card.name });
     },
 
@@ -943,14 +976,17 @@ const TrainRobberyMixin = {
         if (this.phase !== 'PLAY' || idx !== this.currentPlayerIndex) return false;
         const p = this.players[idx];
         const card = p && p.hand[cardIdx];
-        if (!card || card.type !== CardType.GTR_SWITCH) return false;
+        // (I Pytel peněz, který Výhybku kopíruje.)
+        const bagged = !!card && card.type === CardType.GTR_MONEY_BAG && gtrBagSpec(this)?.effect === 'GTR_SWITCH';
+        if (!card || (card.type !== CardType.GTR_SWITCH && !bagged)) return false;
         if (this._suitBlocked(idx, card) || this._lawLocked(idx, card) || this._judgeBlocks(card)) return false;
         if (!gtrSwitchOk(this, idx, mineId, ti, theirsId)) return false;
         p.hand.splice(cardIdx, 1);
         this.deck.discard(card);
         this._trackCard(idx, card.type);
         this._markBrownPlayed(idx, card);
-        this.logEvent('special', { who: p.name, card: card.name, target: this.players[ti].name });
+        this.logEvent('special', { who: p.name, card: card.name, target: this.players[ti].name,
+                                   ...(bagged ? { msg: 'kopíruje Výhybka' } : {}) });
         this.checkSuzyLafayette(p);
         if (this._apacheImmune(ti, this._effSuit(card), idx)) { this._processSpecialQueue(); return true; }
         this._gtrSwitch = { byIdx: idx, targetIdx: ti, mineId, theirsId };
@@ -1058,8 +1094,9 @@ const TrainRobberyMixin = {
     // líznutí 1 frontou odložených akcí (až doběhne efekt, „nejdřív doběhne efekt").
     // Volá se z míst, kde kartu bere nebo odhazuje HRÁČ SVÝM ROZHODNUTÍM (výběr karty –
     // Panika, Cat Balou, Rvačka, Ragtime, Osobní a Zavazadlový vůz, Vagon s uhlím; Pat
-    // Brennan, Jesse Jones; vynucený odhoz vybavení). Ne Vlaková loupež (pravidla), El
-    // Gringo, Vulture Sam ani Divoká banda (R12).
+    // Brennan, Jesse Jones; vynucený odhoz vybavení; El Gringo, Cirkusácký vagon, Brokovnice,
+    // Youl Grinner, Flint Westwood – karta mluví o jakémkoli „vezme / donutí odhodit").
+    // Ne Vlaková loupež (pravidla) ani Divoká banda – tam si cíl vybírá mezi kartou a životem.
     _gtrRefund(victimIdx, byIdx, card) {
         if (!this.gtrTrain || victimIdx === byIdx || byIdx == null) return false;
         if (!card || card.effect === 'GTR_REFUND') return false;
@@ -1182,7 +1219,9 @@ const TrainRobberyMixin = {
     // hnědé karty odhozu (gtrBagSpec). Deskriptor se čte PŘED odhozem Pytle (jinak by
     // navrchu ležel on sám). Kopie výstřelu / Vlakové loupeže čerpá limit karet BANG!.
     // Apache Kid a Ms. Abigail se řídí Pytlem (Q♣) – to je zahraná karta.
-    _gtrPlayBag(cardIdx, targetIdx) {
+    // `opts` = volba kopírované karty: Vodojem (gtrCar, placeOn), Plnou parou vpřed (fullSteam).
+    // Kopie Výhybky jde vlastní akcí (gtrPlaySwitch).
+    _gtrPlayBag(cardIdx, targetIdx, opts = {}) {
         const idx = this.currentPlayerIndex;
         const p = this.players[idx];
         const card = p && p.hand[cardIdx];
@@ -1190,6 +1229,13 @@ const TrainRobberyMixin = {
         if (!gtrBagOk(this, p, idx)) return false;
         const spec = gtrBagSpec(this);
         if (spec.aim && !gtrBagTargetOk(this, p, idx, targetIdx)) return false;
+        if (spec.effect === 'GTR_SWITCH') return false;
+        if (spec.effect === 'GTR_WATER') {
+            if (!Number.isInteger(opts.gtrCar) || !gtrWaterOk(this, idx, opts.gtrCar)) return false;
+            const car = this.gtrTrain.cars[opts.gtrCar];
+            const on = car.placeAny && Number.isInteger(opts.placeOn) ? opts.placeOn : idx;
+            if (!gtrPlaceTargets(this, idx, car).includes(on)) return false;
+        }
         p.hand.splice(cardIdx, 1);
         this.deck.discard(card);
         this._trackCard(idx, card.type);
@@ -1200,8 +1246,10 @@ const TrainRobberyMixin = {
                                    target: spec.aim && targetIdx != null ? this.players[targetIdx]?.name : null });
         // Suzy: jako u Lee Van Kliffa – fáze lízání / hokynářství si karty rozdají samy.
         if (!['STORE', 'STAGECOACH', 'WELLS_FARGO', 'AD_CARAVAN'].includes(spec.effect)) this.checkSuzyLafayette(p);
+        if (spec.effect === 'GTR_WATER') { this._gtrPlayWater(opts); return false; }
         this.currentAttacker = idx;
-        this._repeatBrownEffect(idx, { ...spec, suit: card.suit, value: card.value, name: card.name },
+        this._repeatBrownEffect(idx, { ...spec, suit: card.suit, value: card.value, name: card.name,
+                                       gtrCardId: card.id, fullSteam: opts.fullSteam },
                                 spec.aim ? targetIdx : null);
         return false;
     },
@@ -1342,7 +1390,9 @@ const TrainRobberyMixin = {
             // Kartou BANG! to ale není (Soukromý vagon se ptá jen playBang, R13).
             p.stats.bangsFired++;
             this.currentAttacker = playerIdx;
-            this._beginBangResolution(playerIdx, t.targetIdx, false, car.name);
+            this.checkSuzyLafayette(p);   // Spací vůz smí zaplatit poslední kartou z ruky
+            this._beginBangResolution(playerIdx, t.targetIdx, false, car.name, null, null,
+                                      eff === 'GTR_BAGGAGE' ? this._gtrCardVos(null, car) : null);
             this._processSpecialQueue();
             return true;
         }
@@ -1396,6 +1446,13 @@ const TrainRobberyMixin = {
             this._gtrAnimPush({ type: 'board_to_discard', fromPlayerIdx: playerIdx, cardId: card.id, boardIdx: 0 });
         } else {
             const bi = p.board.findIndex(c => c && c.id === cardId);
+            const hi = bi === -1 ? p.hand.findIndex(c => c && c.id === cardId) : -1;
+            if (hi !== -1) {   // modrá z ruky
+                card = p.hand.splice(hi, 1)[0];
+                this._gtrAnimPush({ type: 'hand_to_discard', fromPlayerIdx: playerIdx, cardId: card.id });
+                this.deck.discard(card);
+                return card;
+            }
             if (bi === -1) return null;
             card = p.board.splice(bi, 1)[0];
             this._gtrAnimPush({ type: 'board_to_discard', fromPlayerIdx: playerIdx, cardId: card.id, boardIdx: 1 + bi });
@@ -1442,8 +1499,8 @@ const TrainRobberyMixin = {
     // ── Cirkusácký vagon ────────────────────────────────────────────────────────
     // „Všichni ostatní hráči musí odhodit 1 kartu, kterou mají před sebou ve hře." Po
     // směru od souseda vlevo, každý si kartu vybírá SÁM (výběr jako u Daltonů: attacker
-    // = target). Kdo kartu ve hře nemá, přeskočí se. Henry Block ani Odškodnění se
-    // nespouští – odhazuje majitel sám.
+    // = target). Kdo kartu ve hře nemá, přeskočí se. Henry Block se nespouští (odhazuje
+    // majitel sám), Odškodnění ano („donutí tě odhodit").
     _gtrCircusStart(playerIdx) {
         const n = this.players.length;
         const ex = this._blazeTake();   // Sgt. Blaze: jednoho vyjme
@@ -1488,11 +1545,21 @@ const TrainRobberyMixin = {
         this._gtrExpressIdx = playerIdx;
         this.logEvent('gtr', { act: 'express', who: p.name, wi: playerIdx, discarded: hand.length });
         this.phase = 'PLAY';
-        // Fronta (Suzy s prázdnou rukou) by si v tahu, který právě končí, nelízla – pravidlo
-        // tah ukončuje hned, takže se jí zbavíme (prázdná ruka je tu cílem efektu).
-        this.specialActionQueue = this.specialActionQueue.filter(a => !(a.type === 'SUZY_DRAW' && a.playerIdx === playerIdx));
-        this.tryEndTurn();
+        // Suzy Lafayette: „jakmile nemá v ruce karty, lízne si" – platí i tady, takže další
+        // tah začíná s jednou kartou. Tah se ukončí, až si lízne.
+        this.checkSuzyLafayette(p);
+        this._pruneSuzyQueue();
+        if (this.specialActionQueue.length) {
+            this._continueAfterQueue('GTR_EXPRESS');
+            this._processSpecialQueue();
+        } else this._gtrExpressEnd();
         return true;
+    },
+
+    // Konec tahu Expresním vozem (AFTER_QUEUE 'GTR_EXPRESS').
+    _gtrExpressEnd() {
+        this.phase = 'PLAY';
+        this.tryEndTurn();
     },
 
     // Brána v nextTurn (za Vendetou, Zlatou horečkou a Donem Bellem): tah navíc.

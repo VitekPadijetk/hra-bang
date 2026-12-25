@@ -118,7 +118,7 @@ const CHARACTER_INFO = {
     'Youl Grinner': 'Než si lízne, dá mu každý hráč, který má v ruce víc karet než on, 1 kartu podle svého výběru.',
     'Don Bell': 'Na konci svého tahu „sejme“: ♥ nebo ♦ = odehraje ještě jeden tah.',
     'Dutch Will': 'Ve fázi 1 si lízne 2 karty, 1 odhodí a vezme si 1 valoun.',
-    'Jacky Murieta': 'Ve svém tahu může zaplatit 2 valouny a vystřelit BANG! navíc, bez karty.',
+    'Jacky Murieta': 'Ve svém tahu může zaplatit 2 valouny a vystřelit BANG! navíc, bez karty (na dostřel zbraně). I vícekrát.',
     'Josh McCloud': 'Za 2 valouny si může vzít vrchní kartu z balíčku vybavení.',
     'Madam Yto': 'Vždy, když někdo zahraje Pivo, lízne si 1 kartu.',
     'Pretty Luzena': 'Jednou za tah může koupit jedno vybavení se slevou 1 valoun.',

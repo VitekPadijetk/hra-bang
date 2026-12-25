@@ -282,7 +282,8 @@ module.exports = function installIntroService(ctx) {
         const name = EVENT_DECK_SUB[deck] || 'highnoon';
         const payload = deck === 'ff' ? { ffCount: count }
                       : deck === 'wws' ? { wwsCount: count }
-                      : { hnCount: count };
+                      // (Společný balíček událostí: vespod může jít i karta Fistful of Cards.)
+                      : { hnCount: count, ...(room.gameState?.eventDeck?.[0]?.ff ? { lastFf: true } : {}) };
         setTimeout(() => emitIntro(room, { sub: `${name}_top`, ...payload }), at);
         setTimeout(() => emitIntro(room, { sub: `shuffle_${name}`, ...payload }), at + HN_TOP_MS);
         setTimeout(() => emitIntro(room, { sub: `${name}_bottom` }), at + HN_TOP_MS + hnShuffleMs(count));

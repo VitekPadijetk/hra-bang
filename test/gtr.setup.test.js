@@ -72,7 +72,7 @@ test('data: 16 hracích karet, 16 vagonů, 13 stanic a lokomotiva s oběma stran
     assert.equal(dragoon.props.range, 2);
 });
 
-test('data: stanice se identifikují JMÉNEM, cenu nese `cost` (Yooma 2–9, Virginian City 2 karty)', () => {
+test('data: stanice se identifikují JMÉNEM, cenu nese `cost` (Yooma 2 karty, Virginian City 2–9)', () => {
     const keys = DATA.stations.map(s => s.key);
     assert.equal(new Set(keys).size, 13);
     // Klíč je jméno stanice zapsané jako soubor artu (bez diakritiky, podtržítka).
@@ -82,9 +82,9 @@ test('data: stanice se identifikují JMÉNEM, cenu nese `cost` (Yooma 2–9, Vir
     });
     // Každá cena právě jednou.
     assert.equal(new Set(DATA.stations.map(s => s.cost)).size, 13);
-    // Dynamite Box opravil prohozené ceny z pravidel 2021 (podklad §7).
-    assert.equal(DATA.stations.find(s => s.key === 'yooma').cost, 'LOW');
-    assert.equal(DATA.stations.find(s => s.key === 'virginian_city').cost, 'TWO_ANY');
+    // Ceny podle českých artů (rozhodl uživatel; podklad §7).
+    assert.equal(DATA.stations.find(s => s.key === 'yooma').cost, 'TWO_ANY');
+    assert.equal(DATA.stations.find(s => s.key === 'virginian_city').cost, 'LOW');
     assert.equal(DATA.stations.find(s => s.key === 'tombrock').cost, 'LIFE');
 });
 

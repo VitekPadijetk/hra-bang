@@ -133,7 +133,18 @@ function adBellActive(state, p) {
     return n === b.at || (n === b.at + 1 && state.phase !== 'PLAY');
 }
 
-function computeDistance(state, fromIdx, toIdx) {
+// Kdo zrovna hraje „jako ve svém tahu". Obvykle hráč na tahu; dokud dobíhá efekt karty
+// poručené Zuřivou Doroty (Divoký západ), je to PORUČENÝ (`_dorothyActorIdx` – „as if it
+// was his turn, also for counting the distances"). Sedadlo samo se vrací hned po zahrání
+// (_dorothyPlay), tohle drží až do konce efektu (_dorothySettle). Ptají se tím vzdálenosti,
+// Belle Star a zabiják (handlePlayerDeath) – ne to, komu tah patří.
+function actingIdx(state) {
+    return state._dorothyActorIdx != null ? state._dorothyActorIdx : state.currentPlayerIndex;
+}
+
+// `opts.noBell` = měří SCHOPNOST postavy (Doc Holyday, Mexicali Kid, Jacky Murieta):
+// Zvonice platí jen „pro příští kartu, kterou zahraješ".
+function computeDistance(state, fromIdx, toIdx, opts = null) {
     const alivePlayers = state.players
         .map((p, index) => ({ p, index }))
         .filter(item => isInPlay(item.p));
@@ -142,7 +153,7 @@ function computeDistance(state, fromIdx, toIdx) {
     if (i1 === -1 || i2 === -1) return 999;
     // Ozbrojení a nebezpeční – Zvonice: všichni ve vzdálenosti 1 (i přes Mustang, Úkryt,
     // Paula Regreta) – „vidíš všechny hráče ve vzdálenosti 1".
-    if (fromIdx !== toIdx && adBellActive(state, state.players[fromIdx])) return 1;
+    if (fromIdx !== toIdx && !(opts && opts.noBell) && adBellActive(state, state.players[fromIdx])) return 1;
     const diff = Math.abs(i1 - i2);
     // A Fistful of Cards – Léčka: vzdálenost mezi kterýmikoli dvěma hráči je 1. Základ ze
     // sedadel se zahodí, modifikátory (Paul Regret, Rose Doolan, Mustang/Skrýš, Dalekohled/
@@ -154,24 +165,28 @@ function computeDistance(state, fromIdx, toIdx) {
     if (hasAbility(attacker, "Rose Doolan")) dist -= 1;
     // Belle Star (Dodge City): v jejím tahu nemají cizí karty na stole žádný efekt →
     // ignoruj cizí Mustang/Skrýš (dosah) i vlastní Dalekohled/Hledí, pokud útočí někdo jiný.
-    const belleActiveIdx = (typeof state.currentPlayerIndex === 'number' &&
-        hasAbility(state.players[state.currentPlayerIndex], "Belle Star"))
-        ? state.currentPlayerIndex : -1;
+    const actIdx = actingIdx(state);
+    const belleActiveIdx = (typeof actIdx === 'number' &&
+        hasAbility(state.players[actIdx], "Belle Star"))
+        ? actIdx : -1;
     // A Fistful of Cards – Laso: karty na stole nemají efekt vůbec nikomu, tedy ani
     // vlastní Dalekohled/Hledí útočníka (na rozdíl od Belle Star, která ruší jen cizí).
     const lasso = boardDeadFor(state);
-    const ignoreTargetBoard = lasso || belleActiveIdx === fromIdx;   // Belle útočí → cizí board cíle neplatí
+    // V tahu Belle Star neplatí karty nikoho jiného – ani když se měří mezi dvěma cizími
+    // hráči (druhý cíl Roztříštěné kulky, Evan Babbit). Její vlastní karty platí dál.
+    const ignoreTargetBoard = lasso || (belleActiveIdx !== -1 && toIdx !== belleActiveIdx);
+    const ignoreOwnBoard = lasso || (belleActiveIdx !== -1 && fromIdx !== belleActiveIdx);
     // Karty se SČÍTAJÍ, každá dá ±1: Mustang + Skrýš (Dodge City) na stole cíle = +2,
     // Hledí + Dalekohled u útočníka = −2. Různá jména, takže je legální mít obě naráz
     // (pravidlo D7 zakazuje jen dvě karty stejného jména). Dřív se přes .some() započítala
     // vždy jen jedna → Rose Doolan „dostřelila" na souseda se Skrýší i Mustangem.
     if (!ignoreTargetBoard) dist += (target.board || []).filter(c => c.effect === 'mustang').length;
-    if (!lasso) dist -= (attacker.board || []).filter(c => c.effect === 'scope').length;
+    if (!ignoreOwnBoard) dist -= (attacker.board || []).filter(c => c.effect === 'scope').length;
     // Velká vlaková loupež – vagony leží jako modré karty a sčítají se s Mustangem/Hledím
     // (jiná jména). Vyhlídkový vůz: držitel vidí ostatní o 1 blíž, ostatní jeho o 1 dál.
     // Plošinový vůz (vykládá se na kohokoli): držitel vidí všechny o 1 dál.
     if (!ignoreTargetBoard) dist += (target.board || []).filter(c => c.effect === 'GTR_OBSERVATION').length;
-    if (!lasso) {
+    if (!ignoreOwnBoard) {
         dist -= (attacker.board || []).filter(c => c.effect === 'GTR_OBSERVATION').length;
         dist += (attacker.board || []).filter(c => c.effect === 'GTR_LUMBER').length;
     }
@@ -182,7 +197,8 @@ function computeDistance(state, fromIdx, toIdx) {
 //   undefined → dostřel zbraně (klasický Bang!),
 //   číslo     → pevný dostřel (Úder=1, …),
 //   Infinity  → bez omezení (bang-efekt „any": Springfield/Puška na bizony).
-function computeCanHit(state, attackerIdx, targetIdx, reachOverride) {
+//   `opts.noBell` = střílí schopnost, ne karta (viz computeDistance).
+function computeCanHit(state, attackerIdx, targetIdx, reachOverride, opts = null) {
     const attacker = state.players[attackerIdx];
     // Údolí stínů – na Ducha se nestřílí: ve hře sice je (vzdálenost, Panika, Vězení…),
     // ale život ztratit nemůže, takže by výstřel nic neudělal. Tímhle dotazem se ptá
@@ -194,7 +210,7 @@ function computeCanHit(state, attackerIdx, targetIdx, reachOverride) {
     // Laso (Fistful): zbraň je karta na stole → žádný efekt, střílí se na dostřel 1
     // jako s Coltem. Pevný dostřel karty z ruky (Úder, Springfield) tím dotčený není.
     else reach = boardDeadFor(state) ? 1 : (attacker.weapon?.range || attacker.weapon?.props?.range || 1);
-    return computeDistance(state, attackerIdx, targetIdx) <= reach;
+    return computeDistance(state, attackerIdx, targetIdx, opts) <= reach;
 }
 
 // Dostřel karty s bang-efektem pro computeCanHit:
@@ -210,5 +226,5 @@ function bangEffectReach(card) {
 
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = { computeDistance, computeCanHit, bangEffectReach, effectiveCharacter, abilitiesOf, hasAbility, isInPlay, canHeal, inPlayCount,
-                       hasDuchCard, isVosGhost, staysInPlay, adBellActive };
+                       hasDuchCard, isVosGhost, staysInPlay, adBellActive, actingIdx };
 }

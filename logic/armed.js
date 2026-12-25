@@ -672,6 +672,16 @@ const ArmedMixin = {
         return true;
     },
 
+    // Skrč se! s vylepšením: karta se vrací do ruky obránci – po zrušeném výstřelu i tehdy,
+    // když proti Slabovi druhé Vedle! nepřišlo (vylepšení je zaplacené a vrací KARTU, ne
+    // za úspěch). Podruhé už nemá co vrátit.
+    _adDuckBack(pr) {
+        const list = (pr && pr.adDuck) || [];
+        if (!list.length) return;
+        delete pr.adDuck;
+        list.forEach(d => this._adBackToHand(d.playerIdx, d.cardId, 'Skrč se!'));
+    },
+
     // ── Trychtýř „výstřel byl zrušen" (§2.10, R17) ──────────────────────────────
     // Volá se ze všech míst, kde zrušení nastane: Barel/Jourdonnais ♥ (_applyCheckResult),
     // dokončená obrana Vedle!/Skrč se! (handleResponse), Útěk proti bang-efektu, Bedna.
@@ -682,7 +692,7 @@ const ArmedMixin = {
         const v = pr.vos || {};
         const tgt = pr.targetIdx, orig = pr.originatorIdx;
         // Skrč se! s vylepšením: karta se vrací do ruky obránci.
-        (pr.adDuck || []).forEach(d => this._adBackToHand(d.playerIdx, d.cardId, 'Skrč se!'));
+        this._adDuckBack(pr);
         if (v.adReturn != null && orig != null) this._adBackToHand(orig, v.adReturn, 'Křesadlovka');
         // Buntline Special: cíl odhodí kartu z ruky dle svého výběru – stejná fáze jako
         // Brokovnice (SHOTGUN_DISCARD, vynucený odhoz: Molly nelíže, Henry nestřílí).
@@ -763,14 +773,14 @@ const ArmedMixin = {
     // fungují. Cíl se posuzuje před platbou (R18). Vrací true, když se vystřelilo.
     adMexicali(playerIdx, targetIdx, pay) {
         if (!adMexicaliOk(this, playerIdx)) return false;
-        if (!adQuickTargets(this, playerIdx).includes(targetIdx)) return false;
+        if (!adQuickTargets(this, playerIdx, true).includes(targetIdx)) return false;
         if (!adPayOk(this, playerIdx, pay, AD_MEXICALI_COST)) return false;
         const p = this.players[playerIdx];
         p._adMexTurn = this.turnId;
         this._adPay(playerIdx, pay);
         this.logEvent('bang', { who: p.name, target: this.players[targetIdx].name, card: 'Mexicali Kid' });
         this.currentAttacker = playerIdx;
-        this._beginBangResolution(playerIdx, targetIdx, true, 'Mexicali Kid', null, null, { shot: 'MEXICALI' });
+        this._beginBangResolution(playerIdx, targetIdx, true, 'Mexicali Kid', null, null, { shot: 'MEXICALI', noEscape: true });   // schopnost, ne karta → bez Útěku
         this._processSpecialQueue();
         return true;
     },
@@ -850,10 +860,21 @@ const ArmedMixin = {
     // CHECKING, takže se veze Lucky Duke, Podkova, John Pain i Stepní běžec. Big Fifty
     // schopnost vypíná sám (hasAbility čte `_adMuted`). Bez útočníka (Dynamit, Chřestýš,
     // Bomba, události) nic.
-    _adJulieQueue(targetIdx, attackerIdx) {
+    // `aim` = zásah Dvojité rány: mezi oběma kliky fronta běží, takže by se první sejmutí
+    // stihlo odbavit a druhý zásah by přidal další. Proto se jen poznamená (`_adJulieAim`)
+    // a do fronty ho dá až konec obrany (_adJulieAimFlush z _vosAimTail).
+    _adJulieAimFlush() {
+        const j = this._adJulieAim;
+        delete this._adJulieAim;
+        if (!j || !isInPlay(this.players[j.targetIdx]) || !isInPlay(this.players[j.attackerIdx])) return;
+        this.specialActionQueue.push({ type: 'AD_JULIE_CHECK', playerIdx: j.targetIdx, attackerIdx: j.attackerIdx });
+    },
+
+    _adJulieQueue(targetIdx, attackerIdx, aim = false) {
         if (!this._adOn() || attackerIdx == null || attackerIdx === targetIdx) return;
         const t = this.players[targetIdx], a = this.players[attackerIdx];
         if (!hasAbility(t, 'Julie Cutter') || !isInPlay(a)) return;
+        if (aim) { this._adJulieAim = { targetIdx, attackerIdx }; return; }
         if (this.specialActionQueue.some(x => x.type === 'AD_JULIE_CHECK' &&
                 x.playerIdx === targetIdx && x.attackerIdx === attackerIdx)) return;
         this.specialActionQueue.push({ type: 'AD_JULIE_CHECK', playerIdx: targetIdx, attackerIdx });
@@ -868,7 +889,7 @@ const ArmedMixin = {
         const j = check.adJulie || {};
         const julie = this.players[check.playerIdx], att = this.players[j.attackerIdx];
         if (red && isInPlay(julie) && isInPlay(att)) {
-            this._vosQueueShot(check.playerIdx, j.attackerIdx, 'AD_JULIE', 'Julie Cutter');
+            this._vosQueueShot(check.playerIdx, j.attackerIdx, 'AD_JULIE', 'Julie Cutter', true);
             this.logEvent('special', { who: julie.name, card: 'Julie Cutter', target: att.name, msg: 'střílí zpět' });
         }
         this.phase = this.interruptedPhase || 'PLAY';

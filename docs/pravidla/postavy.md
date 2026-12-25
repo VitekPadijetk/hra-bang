@@ -29,6 +29,15 @@ DŘÍV, než to první zahraje.
   každém renderu desky. **Volá se AŽ za `_tickVeraPortraits`**: útočící Vera Custer, která
   kopíruje Slaba, je v obou seznamech a blikání musí přebít barvu nastavenou Verou.
 
+**Slab × Jourdonnais s Barelem:** má dvě sejmutí a každé ♥ ruší jedno z obou potřebných
+Vedle! – po prvním úspěchu se proto snímá dál (`checksLeft`, logic/checks.js).
+
+## Zachráněný poslední život je pořád zásah
+
+Pivo / Sid Ketchum / Batoh na posledním životě ránu neruší: život se ztratil a hned doplnil.
+Proto se po záchraně volá **`_lastLifeHit`** (logic/combat.js) a veze se Bart Cassidy,
+El Gringo, valoun za zranění i Julie Cutter. Sid se zachrání i ve dvou hráčích, Pivo ne.
+
 ## Dělení karet mezi víc Vulture Samů
 
 Schopnost Vulture Sama může mít zároveň víc hráčů (Vulture Sam + Vera Custer, která ho
@@ -48,6 +57,10 @@ beze změny:
    (z ruky privátně – majitel vidí líc, ostatní rub).
 4. Po poslední kartě `_finishVultureSplit` uklidí místo mrtvého, nastaví `_pendingDeathReveal`
    a vrátí se k frontě (teprve teď se líznou 3 karty za banditu).
+
+**Šerif jako jeden ze Samů, který zabil pomocníka:** karty si napřed rozdělí a teprve pak
+šerif odhodí všechno i s nimi (oficiální FAQ Q18) – pokuta čeká v `pendingVultureSplit.penalty`
+a provede ji `_sheriffPenalty` (bere i vybavení Zlaté horečky).
 
 Cinematika vyřazení je proto rozpůlená: `vulture_split_death` (pokles na nulu, karty
 zůstávají ležet) → jednotlivé `ragtime_steal` → `player_death_reveal` (úklid + odhalení role).

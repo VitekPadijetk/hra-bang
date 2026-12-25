@@ -899,13 +899,13 @@ test('Město duchů: duch si líže 3 karty', () => {
     assert.equal(g.drawPhaseState.cardsNeeded, 3);
 });
 
-test('Město duchů: duch Pixie Pete líže 4, duch Bill Noface 5 (FAQ X3)', () => {
+test('Město duchů: duch Pixie Pete líže 3, duch Bill Noface 5 (oficiální FAQ Q14)', () => {
     const g = mkHnGame([{ role: 'Sheriff' },
                         { character: 'Pixie Pete', health: 0 },
                         { character: 'Bill Noface', health: 0 }], { event: 'MESTO_DUCHU' });
     g.players[1]._ghost = true;
     g.players[2]._ghost = true;
-    assert.equal(g._drawCountFor(g.players[1]), 4);
+    assert.equal(g._drawCountFor(g.players[1]), 3);
     assert.equal(g._drawCountFor(g.players[2]), 5);
 });
 

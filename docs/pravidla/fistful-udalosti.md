@@ -25,6 +25,13 @@ Klíče karet jsou napříč oběma balíčky unikátní, takže se pravidla nik
 kterého balíčku karta je. `_sheriffTurns` (počítadlo kol) je **společné** – oba balíčky se
 otáčejí ve stejný okamžik.
 
+- **Pravidla říkají jeden balíček, hrajeme dva** (rozhodl uživatel). Volba
+  `twoEventDecks` („Události ve dvou balíčcích", pokročilé možnosti, vidět jen s oběma
+  rozšířeními) je výchozí ZAPNUTÁ – chybějící hodnota = dva balíčky. Vypnutá
+  (`_singleEventDeckOn` → `_setupSingleEventDeck`, logic/highNoon.js): všechny karty obou
+  se zamíchají, vezme se 12 a vespod jedna náhodná závěrečná. Vše leží v `eventDeck`,
+  `ffDeck` je prázdný a karta z Fistfulu nese **`ff: true`** – podle něj se nastaví
+  `_ffEntering` (Ruská ruleta) a klient vybere obrázek (`eventTexPrefix(which, card)`).
 - **Karta „Fistful of Cards" leží vespod** (jako Pravé poledne v High Noonu): přijde
   poslední a platí do konce hry. `_setupFistfulDeck` ji proto dává na index 0 – líže se
   přes `pop()` z konce.
@@ -210,18 +217,18 @@ dvou přesných míst v tahu HRÁČE NA TAHU, a jen jeho – ostatní lížou i 
 | kontrolní sejmutí (Dynamit, Vězení, Barel, Lucky Duke, Vendeta) | z balíčku do odhozu, jako vždy |
 | pozůstalost vyřazeného hráče, odměny za banditu | do odhozu / z balíčku, jako vždy |
 
-**Rozhoduje se JEDNOU za tah**, na začátku fáze lízání (`_startMineTurn`
-v [logic/fistful.js](logic/fistful.js)): nejsou-li v odhozu karty na CELÉ lízání
-(`_mineNeeded` – Kit 3, Claus celá řada, Black Jack +1 za červenou), hráč si podle
-FAQ Q03 lízne všechno z dobíracího balíčku **a odhazuje normálně** – důl se pro tenhle
-tah neuplatní vůbec. Výsledek drží `_mineTurn` (prosté pole stavu → doteče přes
-`room_update` i ke klientovi) a nuluje ho `_beginTurn`, takže platí přesně jeden tah.
+**Platí celý tah** (`_startMineTurn` v [logic/fistful.js](logic/fistful.js) nastaví
+`_mineTurn`, nuluje ho `_beginTurn`; je to prosté pole stavu, takže doteče i ke klientovi).
+Líže se z odhozu, **dokud v něm karty jsou, zbytek se dobere z balíčku** („pokud je to
+možné, táhne z odhazovacího…"), a odhoz nad limit jde na balíček vždycky. Dřívější „málo
+karet v odhozu = tah bez dolu" bylo špatně citované FAQ Q03 (audit 12/2026).
 
 Trychtýře jsou dva a jinam se nesahá: **`_mineDrawCard(ds)`** (fáze 1 – bere z odhozu jen
 při `ds.isStartOfTurn`) a **`_mineDiscardEndTurn(card)`** (fáze 3, volá ho `discardCard`
 v [logic.js](logic.js)). Nad nimi jsou na `Deck` tři metody: `drawFromDiscard()`,
 `discardToDrawPile()` a `returnToDiscardTop()` (nevybraná karta Kita se vrací navrch té
-hromádky, ze které si ji vzal).
+hromádky, ze které si ji vzal – pozná se podle `anim.mineN`, kolik prvních karet řady je
+z odhozu).
 
 - **`ds.isStartOfTurn` v `_mineDrawCard` je nutnost, ne kosmetika.** Bez něj by z odhozu
   lízal i Dostavník – a hráč by si okamžitě vzal zpátky kartu, kterou právě zahrál.
@@ -256,13 +263,13 @@ prohodí jen ve fázi 1 (`_mine` ve [view/board.js](view/board.js) se ptá i na 
   sebou by pevný práh 1400 ms vyhodnotil jako zaostávání a zahodil právě ty animace,
   kvůli kterým důl je.
 
-**Vyčerpání odhozu uprostřed dávky.** Kit a Claus odkrývají víc karet naráz; `_mineNeeded`
-si na ně sice sáhne dopředu, ale kdyby přesto došly, zbytek se dobere z dobíracího balíčku
+**Vyčerpání odhozu uprostřed dávky.** Kit a Claus odkrývají víc karet naráz; když odhoz
+dojde, zbytek se dobere z dobíracího balíčku (`_revealAnim` s `mineBefore` → `mineN`)
 a **nic se nemíchá** – `mode` v `_revealAnim` i `storeAnim` proto musí zůstat `'none'`,
 kdykoli `shuffleCount === 0`. Bez toho by klient přehrál míchací cinematiku, která se
 nikdy nestala (a boti by se o ni podrželi).
 
-Testy: `test/fistful.mine.test.js` (21) + „20 her jen botů s balíčkem samých Opuštěných
+Testy: `test/fistful.mine.test.js` + „20 her jen botů s balíčkem samých Opuštěných
 dolů" (`test/server.bots.test.js`).
 
 

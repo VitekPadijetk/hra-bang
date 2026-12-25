@@ -32,6 +32,9 @@ if (typeof require === 'function') {
     if (typeof hasAbility === 'undefined') {
         globalThis.hasAbility = require('./distance.js').hasAbility;
     }
+    if (typeof actingIdx === 'undefined') {
+        globalThis.actingIdx = require('./distance.js').actingIdx;
+    }
     // Fistful – Laso vypíná i vybavení (R10); zrcadlo serverového _boardDead.
     if (typeof boardDeadFor === 'undefined') {
         globalThis.boardDeadFor = require('./highNoon.js').boardDeadFor;
@@ -79,7 +82,7 @@ function gearOnFor(state, playerIdx, effect) {
     if (boardDeadFor(state)) return false;
     // Ozbrojení a nebezpeční – Big Fifty: cíli výstřelu neplatí ani vybavení (R9).
     if (state.players?.[playerIdx]?._adMuted) return false;
-    const cur = state.currentPlayerIndex;
+    const cur = actingIdx(state);
     return !(playerIdx !== cur && hasAbility(state.players?.[cur], "Belle Star"));
 }
 
@@ -106,22 +109,26 @@ function gearCostFor(state, playerIdx, card) {
 
 // ── Jacky Murieta (fáze 6) ──────────────────────────────────────────────────
 // „Ve svém tahu smí zaplatit 2 valouny a vystřelit 1 BANG! navíc." Smí to vícekrát za
-// tah a nehraje k tomu žádnou kartu, takže je to tlačítko schopnosti (vedle Chucka
-// Wengama), ne karta. Zaplacené výstřely zvedají LIMIT karet Bang! – počítadlo je
-// klíčované `turnId`, takže se nikde nenuluje (vzor Rýžovací mísa).
+// tah a „není třeba zahrát žádnou kartu", takže je to rovnou VÝSTŘEL ze schopnosti
+// (vzor Mexicali Kid): bang-efekt na dostřel zbraně, limit karet BANG! ani vynucené
+// karty (Právo západu) se nedotkne.
 const JACKY_COST = 2;
 
-function jackyExtraBangs(state, player) {
-    if (!goldRushOn(state) || !player) return 0;
-    return player._jackyTurn === state.turnId ? (player._jackyBangs || 0) : 0;
+// Na koho smí vystřelit: jiní hráči v dostřelu zbraně (Zvonice platí jen na karty).
+function jackyTargets(state, idx) {
+    const out = [];
+    ((state && state.players) || []).forEach((p, i) => {
+        if (i !== idx && isInPlay(p) && computeCanHit(state, idx, i, undefined, { noBell: true })) out.push(i);
+    });
+    return out;
 }
 
-// Smí Jacky teď zaplatit další BANG!? Zrcadlí GameState.useJackyMurieta. Právo západu
-// se neptáme: schopnost limit jen ZVEDÁ, takže vynucenou kartu vypnout nemůže.
+// Smí Jacky teď zaplatit a vystřelit? Zrcadlí GameState.useJackyMurieta.
 function jackyMurietaOk(state, playerIdx) {
     if (!gearShopOpen(state, playerIdx)) return false;
     const me = state.players[playerIdx];
-    return hasAbility(me, "Jacky Murieta") && (me.nuggets || 0) >= JACKY_COST;
+    return hasAbility(me, "Jacky Murieta") && (me.nuggets || 0) >= JACKY_COST &&
+        jackyTargets(state, playerIdx).length > 0;
 }
 
 // ── Josh McCloud (fáze 6) ───────────────────────────────────────────────────
@@ -496,7 +503,7 @@ if ((typeof registerPhase === 'undefined' || typeof phaseActorBy === 'undefined'
 
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = { gearHeldCard, goldRushOn, gearOf, hasGearFor, gearOnFor, gearCostFor, gearJudgeBlocks, gearLawOpts,
-                       LUZENA_DISCOUNT, luzenaFree, JACKY_COST, jackyExtraBangs, jackyMurietaOk,
+                       LUZENA_DISCOUNT, luzenaFree, JACKY_COST, jackyTargets, jackyMurietaOk,
                        JOSH_COST, joshMcCloudOk, joshUsesThisTurn,
                        RADDIE_USES, raddieUsesLeft, raddieSnakeOk,
                        GEAR_AIMED_BLACK, gearAimedBlack, gearBlackTargets,

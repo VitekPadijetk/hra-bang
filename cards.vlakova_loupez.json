@@ -48,7 +48,7 @@
     {"key":"oathman","name":"Oathman","nameEn":"Miner's Oath","art":"oathman","cost":"DIAMONDS","text":"Odhoď károvou kartu."},
     {"key":"santa_fe","name":"Santa Fe","nameEn":"San Tafe","art":"santa_fe","cost":"HEARTS","text":"Odhoď srdcovou kartu."},
     {"key":"tombrock","name":"Tombrock","nameEn":"Tombrock","art":"tombrock","cost":"LIFE","text":"Uber si 1 život (nemůžeš takto ztratit svůj poslední)."},
-    {"key":"yooma","name":"Yooma","nameEn":"Yooma","art":"yooma","cost":"LOW","text":"Odhoď kartu s hodnotou 2–9 (včetně obou mezních hodnot)."},
-    {"key":"virginian_city","name":"Virginian City","nameEn":"Virginia Town","art":"virginian_city","cost":"TWO_ANY","text":"Odhoď 2 libovolné karty."}
+    {"key":"yooma","name":"Yooma","nameEn":"Yooma","art":"yooma","cost":"TWO_ANY","text":"Odhoď 2 libovolné karty."},
+    {"key":"virginian_city","name":"Virginian City","nameEn":"Virginia Town","art":"virginian_city","cost":"LOW","text":"Odhoď kartu s hodnotou 2–9 (včetně obou mezních hodnot)."}
   ]
 }

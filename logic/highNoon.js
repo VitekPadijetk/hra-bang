@@ -27,6 +27,7 @@ const HighNoonMixin = {
         (this.players || []).forEach(p => { p._noAbility = false; p._ghost = false; p._handcuffsSuit = null; });
         const on = options.expansions && options.expansions.high_noon;
         if (!on || !Array.isArray(this.highNoonCardData)) return;
+        if (this._singleEventDeckOn(options)) { this._setupSingleEventDeck(options); return; }
 
         // Karty z přibaleného rozšíření (Nová identita, Želízka) jen na vyžádání.
         const pool = this.highNoonCardData
@@ -38,6 +39,30 @@ const HighNoonMixin = {
         // Líže se přes pop() z konce pole → Pravé poledne musí ležet na indexu 0.
         this.eventDeck = last.concat(rest);
         this.logEvent('system', { msg: `High Noon: balíček událostí (${this.eventDeck.length} karet)` });
+    },
+
+    // „Události ve dvou balíčcích" (pokročilé možnosti) vypnuté: High Noon a Fistful se hrají
+    // podle pravidel z JEDNOHO balíčku. Chybějící volba = dva balíčky (výchozí).
+    _singleEventDeckOn(options) {
+        const o = options || {}, e = o.expansions || {};
+        return !!e.high_noon && !!e.fistful && o.twoEventDecks === false &&
+               Array.isArray(this.highNoonCardData) && Array.isArray(this.fistfulCardData);
+    },
+
+    // Společný balíček: všechny karty obou rozšíření se zamíchají, vezme se 12 a vespod
+    // přijde jedna ze závěrečných (Pravé poledne / Fistful of Cards, náhodně). Leží
+    // v `eventDeck`, karta z Fistfulu si nese `ff: true` (obrázek, `_ffEntering`).
+    _setupSingleEventDeck(options) {
+        const card = (c, ff) => ({ id: c.id, key: c.key, name: c.name, art: c.art, text: c.text || null, ...(ff ? { ff: true } : {}) });
+        const pool = this.highNoonCardData.filter(c => !c.extra || this._hnExtraOn(options)).map(c => card(c, false))
+            .concat(this.fistfulCardData.map(c => card(c, true)));
+        const LAST = [LAST_EVENT_KEY, 'FISTFUL_OF_CARDS'];
+        const last = pool.filter(c => LAST.includes(c.key));
+        const rest = pool.filter(c => !LAST.includes(c.key));
+        this.deck.shuffleArray(last);
+        this.deck.shuffleArray(rest);
+        this.eventDeck = last.slice(0, 1).concat(rest.slice(0, 12));
+        this.logEvent('system', { msg: `High Noon + Fistful: jeden balíček událostí (${this.eventDeck.length} karet)` });
     },
 
     // Patří do balíčku i dvě přibalené karty (Nová identita, Želízka)? Obě jsou původem
@@ -197,6 +222,7 @@ const HighNoonMixin = {
             // kreslí hromádku lícem nahoru. `activeEvent` je vrchní karta hromádky.
             this.eventPile.push(this.activeEvent);
             this._eventEntering = this.activeEvent.key;
+            if (this.activeEvent.ff) this._ffEntering = this.activeEvent.key;   // společný balíček
             this._pendingHighNoonReveal = Object.assign({}, this.activeEvent,
                 { deck: 'hn', remaining: this.eventDeck.length });
             this.logEvent('event', { card: this.activeEvent.name, left: this.eventDeck.length });

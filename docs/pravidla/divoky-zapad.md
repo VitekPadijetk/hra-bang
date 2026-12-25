@@ -188,7 +188,10 @@ Co už platí (fáze 0):
   logic/wildWest.js): `currentPlayerIndex` se přepíše na poručeného, karta jde úplně běžnou
   cestou a sedadlo se ve `finally` vrátí. Tím se zdarma veze celé FAQ: vzdálenosti i Slab
   se počítají podle poručeného (Q05), duel prohrává a karty za Dostavník líže poručený (Q06),
-  limit 1× Bang!/tah i počítadlo Madam Zuzany se připisují jemu. Sedadlo se půjčuje **jen na
+  limit 1× Bang!/tah i počítadlo Madam Zuzany se připisují jemu. Kdo kartu OPRAVDU hraje, zůstává i po vrácení
+  sedadla v **`_dorothyActorIdx`** a ptá se na něj **`actingIdx(state)`** (core/distance.js):
+  Belle Star, odměna za banditu, pokuta šerifa. Kde se pravidlo ptá „čí je to akce", patří
+  `actingIdx`, ne `currentPlayerIndex`. Sedadlo se půjčuje **jen na
   synchronní zahrání** – všechno, co běží dál (RESPOND, barel, výběr karty, lízání,
   hokynářství), si své sedadlo nese výslovně v `pending*`/`drawPhaseState`; kdyby zůstalo
   vypůjčené přes celou obranu, byl by po tu dobu „na tahu" poručený – tah by mu šlo ukončit

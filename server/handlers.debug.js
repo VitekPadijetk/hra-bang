@@ -33,7 +33,8 @@ module.exports = function registerDebugHandlers(socket, ctx, withRoom) {
                                         vlakova_loupez: vlakovaLoupez },
                           highNoonExtra: highNoon && hnExtra,
                           // Zlatá horečka – varianta Stínoví pistolníci (nezávislá na rozšíření).
-                          shadowGunslingers: typeof data === 'object' ? !!data.shadowGunslingers : false };
+                          shadowGunslingers: typeof data === 'object' ? !!data.shadowGunslingers : false,
+                          twoEventDecks: typeof data === 'object' ? data.twoEventDecks !== false : true };
         const names = Array.from({ length: playerCount }, (_, i) => `Debug${i + 1}`);
         const room = makeRoom('DEBUG', playerCount, socket.id, 'Debug1', options);
         room.players = names.map((name, idx) => ({ socketId: socket.id, playerIdx: idx, name, ready: false, wantsNext: null }));

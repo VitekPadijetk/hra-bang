@@ -465,9 +465,10 @@ socket.on('intro_phase', (data) => {
         const which = sub === 'fistful_top' ? 'ff' : sub === 'wws_top' ? 'wws' : 'hn';
         const C = introEventCfg(which);
         const count = data.wwsCount ?? data.ffCount ?? data.hnCount ?? 0;
-        const cards = gameScene?.cache.json.get(C.json) || [];
-        const last = cards.find(c => c.key === C.lastKey);
-        const tex = last ? C.pre + last.art : null;
+        const LC = data.lastFf ? introEventCfg('ff') : C;   // společný balíček událostí
+        const cards = gameScene?.cache.json.get(LC.json) || [];
+        const last = cards.find(c => c.key === LC.lastKey);
+        const tex = last ? LC.pre + last.art : null;
         _introState[which + 'Total'] = count;
         if (!gameScene || !tex) {
             _introState[which + 'Count'] = Math.max(0, count - 1);
@@ -2259,7 +2260,7 @@ function _playCardAnim(data) {
             const which = (data.deck === 'ff' || data.deck === 'wws') ? data.deck : 'hn';
             const prefix = eventTexPrefix(which);
             const slot = eventSlot(which);
-            const faceTex = prefix + data.art;
+            const faceTex = eventTexPrefix(which, data) + data.art;
             const backKey = prefix + 'back';
             const backTex = gameScene.textures.exists(backKey) ? backKey : 'card_back';
             // Kartu odkrývá šerif na začátku svého tahu; stav s ním na tahu dorazí až po

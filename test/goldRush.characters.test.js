@@ -17,7 +17,7 @@ const fs = require('fs');
 const path = require('path');
 const { mkGame, mkCard, give, board, topDeck, CardType, Suits } = require('./_helpers.js');
 const { waitingStatus, pendingActor } = require('../core/pending.js');
-const { gearCostFor, jackyExtraBangs, raddieUsesLeft, joshMcCloudOk } = require('../core/goldRush.js');
+const { gearCostFor, jackyTargets, jackyMurietaOk, raddieUsesLeft, joshMcCloudOk } = require('../core/goldRush.js');
 const { bangLimitFree } = require('../core/playability.js');
 const { GOLD_RUSH_CHARACTERS, GOLD_RUSH_READY } = require('../logic/entities.js');
 
@@ -146,51 +146,44 @@ test('Pretty Luzena: sleva se nevztahuje na vynucené odhození cizího vybaven�
 
 // ── Jacky Murieta ───────────────────────────────────────────────────────────
 
-test('Jacky Murieta: 2 valouny = jeden BANG! navíc, a jde to opakovat', () => {
-    const g = mkZH([{ role: 'Sheriff', character: 'Jacky Murieta' }, { role: 'Outlaw' }]);
+test('Jacky Murieta: 2 valouny = výstřel bez karty a mimo limit, i vícekrát za tah', () => {
+    const g = mkZH([{ role: 'Sheriff', character: 'Jacky Murieta' }, { role: 'Outlaw' }, { role: 'Outlaw' }]);
     const me = g.players[0];
     me.nuggets = 5;
-    me.bangsPlayedThisTurn = 1;
-    assert.equal(bangLimitFree(g, me), false, 'limit je vyčerpaný');
-
-    assert.equal(g.useJackyMurieta(0), true);
-    assert.equal(me.nuggets, 3);
-    assert.equal(jackyExtraBangs(g, me), 1);
-    assert.equal(bangLimitFree(g, me), true);
-
-    me.bangsPlayedThisTurn = 2;
+    me.bangsPlayedThisTurn = 1;                 // limit karet BANG! je vyčerpaný
     assert.equal(bangLimitFree(g, me), false);
-    assert.equal(g.useJackyMurieta(0), true, 'smí to vícekrát za tah');
-    assert.equal(bangLimitFree(g, me), true);
-    assert.equal(me.nuggets, 1);
-    assert.equal(g.useJackyMurieta(0), false, 'na třetí už nemá');
-});
+    assert.equal(jackyMurietaOk(g, 0), true);
 
-test('Jacky Murieta: zaplacený BANG! server opravdu pustí', () => {
-    const g = mkZH([{ role: 'Sheriff', character: 'Jacky Murieta' }, { role: 'Outlaw' }]);
-    g.players[0].nuggets = 2;
-    const i1 = give(g, 0, CardType.BANG);
-    give(g, 0, CardType.BANG);
-    g.playBang(0, 1, i1);
+    assert.equal(g.useJackyMurieta(0, 1), true);
     assert.equal(g.phase, 'RESPOND');
-    g.handleResponse(1, null);                  // nemá Vedle!
+    assert.equal(g.pendingResponse.targetIdx, 1);
+    assert.equal(me.nuggets, 3);
+    assert.equal(me.hand.length, 0, 'žádnou kartu nestojí');
+    g.handleResponse(1, null);
     assert.equal(g.players[1].health, 3);
-    g.phase = 'PLAY';
-    // Druhý BANG! bez zaplacení projít nesmí.
-    g.playBang(0, 1, 0);
-    assert.equal(g.phase, 'PLAY', 'limit drží');
-    assert.ok(g.useJackyMurieta(0));
-    g.playBang(0, 1, 0);
-    assert.equal(g.phase, 'RESPOND', 'po zaplacení projde');
+    assert.equal(me.bangsPlayedThisTurn, 1, 'do limitu se nepočítá');
+    assert.equal(bangLimitFree(g, me), false, 'a kartu BANG! navíc nepovolí');
+
+    assert.equal(g.phase, 'PLAY');
+    assert.equal(g.useJackyMurieta(0, 2), true, 'smí to vícekrát za tah');
+    g.handleResponse(2, null);
+    me.nuggets = 1;
+    assert.equal(g.useJackyMurieta(0, 1), false, 'na další už nemá');
 });
 
-test('Jacky Murieta: zaplacené výstřely patří jednomu tahu', () => {
-    const g = mkZH([{ role: 'Sheriff', character: 'Jacky Murieta' }, { role: 'Outlaw' }]);
-    g.players[0].nuggets = 2;
-    g.useJackyMurieta(0);
-    assert.equal(jackyExtraBangs(g, g.players[0]), 1);
-    g.turnId = 9;
-    assert.equal(jackyExtraBangs(g, g.players[0]), 0);
+test('Jacky Murieta: jen na dostřel zbraně a na jiného hráče; Vedle! výstřel zruší', () => {
+    const g = mkZH([{ role: 'Sheriff', character: 'Jacky Murieta' }, {}, {}, {}, {}]);
+    g.players[0].nuggets = 4;
+    assert.deepEqual(jackyTargets(g, 0), [1, 4], 'Colt dosáhne na sousedy');
+    assert.equal(g.useJackyMurieta(0, 2), false);
+    assert.equal(g.useJackyMurieta(0, 0), false);
+    assert.equal(g.useJackyMurieta(0, undefined), false, 'bez cíle server nic neudělá');
+    assert.equal(g.players[0].nuggets, 4);
+    const i = give(g, 1, CardType.MISSED);
+    assert.equal(g.useJackyMurieta(0, 1), true);
+    g.handleResponse(1, i);
+    assert.equal(g.players[1].health, 4);
+    assert.equal(g.phase, 'PLAY');
 });
 
 // ── Raddie Snake ────────────────────────────────────────────────────────────

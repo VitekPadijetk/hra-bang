@@ -59,8 +59,9 @@ vybavení) uzavřela celé rozšíření.
 - **Redakce**: `gearDeck` se skrývá (jeho pořadí je příští nabídka obchodu), `gearRow`,
   `gearPile`, `player.gear` i `player.nuggets` jsou VEŘEJNÉ — pravidla říkají „pokládejte
   viditelně před sebe".
-- **Vyřazenému hráči valouny propadají** (`_loseNuggets`), i když odchází duch / Duch. Stínu
-  vydělané valouny mezi jeho tahy zůstávají (jeho odchod není vyřazení).
+- **Vyřazenému hráči valouny propadají** (`_loseNuggets`), i když odchází duch / Duch –
+  **ale ne se Stínovými pistolníky**: varianta výslovně říká „ponecháš si všechny své zlaté
+  valouny", takže si je vyřazený nechá pro své stínové tahy.
 - **Loader assetů** (`EXPANSION_LOADERS.zlata_horecka` v [game.js](../../game.js)) stahuje rub
   balíčku (`zh_back`, jediný `critical` – je vidět hned v intru) a líce karet pod klíčem
   **`zh_art_<art>`**, NE `zh_<effect>`: ten od `create()` drží RenderTextura se štítkem
@@ -200,12 +201,11 @@ vybavení) uzavřela celé rozšíření.
     i výpočet bota tím počítá jeden vzorec. Sleva se uplatní **automaticky na první nákup
     v tahu** (rozhodnutí R16) a spotřebuje ji až ÚSPĚŠNÝ nákup; na vynucené odhození cizího
     vybavení neplatí (tam se cena bere z karty).
-  - **Jacky Murieta** (`useJackyMurieta`) nemění `bangsPlayedThisTurn`, ale **LIMIT**:
-    zaplacené výstřely drží `p._jackyTurn`/`p._jackyBangs` klíčované `turnId` a vzorec
-    **`jackyExtraBangs`** je jeden pro server (`_bangLimit` + hák v `playBang`) i pro
-    klienta a bota (`bangLimitFree`, [core/playability.js](../../core/playability.js)).
-    Playability si ho **nesmí require-ovat nahoře** — core/goldRush.js se na ni ptá sám
-    (Právo západu u nákupu), takže by vznikl kruh; čte se až při prvním volání.
+  - **Jacky Murieta** (`useJackyMurieta(playerIdx, targetIdx)`): za 2 valouny **vystřelí bez
+    karty** (audit 12/2026; dřív jen zvedal limit karet BANG!). Výstřel jde
+    `_beginBangResolution` jako bang-efekt s kontextem `{ shot: 'JACKY', noEscape: true }`,
+    do limitu se nepočítá a jde opakovat. Cíle dává `jackyTargets` (dostřel zbraně, bez
+    Zvonice). Klient: tlačítko → míření na hráče.
   - **Josh McCloud** (`useJoshMcCloud`) jde společným ocasem **`_gearAcquire`** s nákupem
     („lízne si, jako by ho koupil"), jen s dodatkem „černý rám, který už máš, odhoď".
     Kvůli němu vznikla fáze **`GEAR_MODE`** (`_gearModeChoice`/`chooseGearMode`): líznutá

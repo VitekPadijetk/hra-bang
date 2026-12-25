@@ -400,7 +400,6 @@ const LIFE_OK = {
     'logic/combat.js': [
         ['last: target.health <= 0', 'handleDamage: byl to poslední život'],
         ['if (target.health <= 0) {', 'handleDamage: nula se dál nezraňuje (duch, stín, Duch); smrt'],
-        ['"Greg Digger") && p.health > 0', 'Greg Digger se léčí – Duch ne'],
         ['last: p.health <= 0', 'klikaný zásah: poslední život'],
         ['if (p.health <= 0) {', 'klikaný zásah: smrt'],
     ],

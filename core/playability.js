@@ -854,28 +854,13 @@ function bangCardFromHand(state, me, myIndex, card) {
     return playsAsBang(state, me, card);
 }
 
-// Zlatá horečka – Jacky Murieta: zaplacené výstřely navíc (core/goldRush.js). Ten modul
-// se na playability.js sám ptá (Právo západu u nákupu), takže se tady require-ovat NESMÍ:
-// vznikl by kruh a jeden z obou by dostal poloprázdné exporty. Čte se proto až při prvním
-// volání – v prohlížeči je to dávno načtený globál, v Node hotový modul z cache.
-let _jackyFn = null;
-function _jackyExtra(state, me) {
-    if (!_jackyFn) {
-        _jackyFn = (typeof jackyExtraBangs !== 'undefined') ? jackyExtraBangs
-                 : (typeof require === 'function' ? require('./goldRush.js').jackyExtraBangs : null);
-        if (!_jackyFn) _jackyFn = () => 0;
-    }
-    return _jackyFn(state, me) || 0;
-}
-
 // Zbývá hráči volný limit karet Bang! na tenhle tah? (Willy the Kid a Volcanic ho nemají;
-// Laso zbraň na stole vypíná, takže s ním Volcanic neplatí. Přestřelka zvedá limit na 2,
-// Jacky Murieta o 1 za každé zaplacené 2 valouny.)
+// Laso zbraň na stole vypíná, takže s ním Volcanic neplatí. Přestřelka zvedá limit na 2.)
 function bangLimitFree(state, me) {
     if (hasAbility(me, "Willy the Kid")) return true;
     if (!boardDeadFor(state) && me.weapon?.name?.includes("Volcanic")) return true;
     // Velká vlaková loupež – Dragoon: 1 karta BANG! navíc (gtrDragoonExtra).
-    return me.bangsPlayedThisTurn < bangLimitFor(state) + _jackyExtra(state, me) + adBandolierExtra(state, me) +
+    return me.bangsPlayedThisTurn < bangLimitFor(state) + adBandolierExtra(state, me) +
         gtrDragoonExtra(state, me);
 }
 
@@ -1062,6 +1047,10 @@ function gtrBagOk(state, me, myIndex) {
     if (!spec) return false;
     if (gtrBagCountsBang(spec) && !bangLimitFree(state, me)) return false;
     if (spec.aim && !(state.players || []).some((p, i) => repeatAimOk(state, myIndex, spec, i))) return false;
+    // Kopie Vodojemu / Výhybky / Plnou parou vpřed: musí mít co dělat jako originál.
+    if (spec.effect === 'GTR_WATER') return gtrWaterOk(state, myIndex, null);
+    if (spec.effect === 'GTR_SWITCH') return gtrSwitchPairs(state, myIndex).length > 0;
+    if (spec.effect === 'GTR_FULL_STEAM') return !!state.gtrTrain;
     return true;
 }
 function gtrBagTargetOk(state, me, myIndex, targetIdx) {
@@ -1076,10 +1065,14 @@ function repeatAimOk(state, myIndex, lb, targetIdx) {
     if (!t || !isInPlay(t)) return false;
     switch (lb.aim) {
         case 'shoot':
+            // Soukromý vagon chrání před kartou BANG! – i před jejím opakováním a kopií.
+            if (lb.effect === 'BANG' && gtrPrivateShield(state, myIndex, targetIdx)) return false;
             return targetIdx !== myIndex &&
                    computeCanHit(state, myIndex, targetIdx, lvkReach(lb));
-        case 'duel':
-            return targetIdx !== myIndex;
+        case 'duel':     // …a Vězeňský před Duelem
+            return targetIdx !== myIndex && !gtrPrisonerShield(state, targetIdx, myIndex);
+        case 'knife':    // Pytel peněz – Revolver s nožem: dostřel zbraně
+            return gtrKnifeTargetOk(state, myIndex, targetIdx);
         case 'panic':    // Panika!: dosah 1 (Ragtime má vlastní aim)
             return targetIdx !== myIndex && lvkHasCard(state, myIndex, targetIdx) &&
                    computeDistance(state, myIndex, targetIdx) <= 1;

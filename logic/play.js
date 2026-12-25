@@ -162,7 +162,7 @@ const PlayMixin = {
             // Nejhledanější: každý ve hře sejme, ♠ = −1 život (kartu odhodí efekt sám).
             [CardType.GTR_MOST_WANTED]: () => this._gtrPlayWanted(cardIndex),
             // Pytel peněz bez cíle (kopie hnědé karty bez cíle; kartu odhodí efekt sám).
-            [CardType.GTR_MONEY_BAG]: () => this._gtrPlayBag(cardIndex, null),
+            [CardType.GTR_MONEY_BAG]: () => this._gtrPlayBag(cardIndex, null, opts),
         };
 
         const effect = cardEffects[card.type];
@@ -283,13 +283,10 @@ const PlayMixin = {
         // (kartou Bang! je tam každá) – rozhoduje o tom preacherBlocks.
         if (!isEffect && preacherBlocks(this, attacker, attackerIdx, card)) return;
 
-        // Zlatá horečka – Jacky Murieta: „smí zaplatit 2 valouny a vystřelit 1 BANG!
-        // navíc." Zaplacené výstřely zvedají LIMIT; vzorec je jediný (`jackyExtraBangs`,
-        // core/goldRush.js) a ptá se jím i klient s botem (bangLimitFree).
         // Ozbrojení a nebezpeční – Bandalír zvedá limit o 1 (adBandolierExtra, tentýž
         // vzorec jako bangLimitFree) a za BANG! nad limit se z něj zaplatí 1 žeton.
         // Velká vlaková loupež – Dragoon: 1 karta BANG! navíc (gtrDragoonExtra).
-        const _bangBase = this._bangLimit() + this._jackyExtraBangs(attacker) + gtrDragoonExtra(this, attacker);
+        const _bangBase = this._bangLimit() + gtrDragoonExtra(this, attacker);
         if (!isEffect && !isWilly && !hasVolcanic &&
             attacker.bangsPlayedThisTurn >= _bangBase + adBandolierExtra(this, attacker)) {
             return;
@@ -338,7 +335,7 @@ const PlayMixin = {
         // druhého cíle Roztříštěné kulky) – odpálí se, až první doběhne. Víc cílů = výstřel
         // nemíří na jediného, takže se mu Útěkem vyhnout nejde.
         if (adExtra.length) {
-            adExtra.forEach(t => this._vosQueueShot(attackerIdx, t, 'AD_QUICK', card.name, true));
+            adExtra.forEach(t => this._vosQueueShot(attackerIdx, t, 'AD_QUICK', card.name, true, { id: card.id }));
             vos = { ...(vos || {}), noEscape: true };
         }
         this.currentAttacker = attackerIdx;
@@ -601,13 +598,16 @@ const PlayMixin = {
             return;
         }
         else if (card.type === CardType.DUEL) {
+            // Suzy Lafayette, které Duelem došly karty, si lízne AŽ PO duelu (FAQ Q22) –
+            // hlídá to jeho konec (_respondAdvance / _advanceAfterLastLifeSave), tady jen
+            // cesty, na kterých duel vůbec nezačne.
             this.deck.discard(card);
-            this.checkSuzyLafayette(attacker);
             // Apache Kid: kárový Duel (karta samotná ♦) na něj nemá efekt – odhodí se
             // naprázdno, žádná výměna Bang!. (Bang! zahrané JAKO reakce uvnitř duelu jsou
             // reakce, ne cílené karty, takže ty Apache zasáhnou bez ohledu na barvu.)
             // Zlatá horečka – Kalumet naopak v duelu neúčinkuje vůbec (dodatek), proto `duel`.
             if (this._apacheImmune(tarIdx, this._effSuit(card), attIdx, { duel: true })) {
+                this.checkSuzyLafayette(attacker);
                 this._processSpecialQueue();
                 return;
             }
@@ -753,10 +753,11 @@ const PlayMixin = {
         // Henry Block: kterou kartu dokončená akce vzala (animace, _henryMoveAnim).
         if (this._henryPass && cardToMove) this._henryMovedId = cardToMove.id;
 
-        // Velká vlaková loupež – Odškodnění: kartu bere / odhazuje jiný hráč (Daltonové
-        // a Cirkusácký vagon odhazuje majitel sám, dělení mezi Vulture Samy není volba).
-        if (cardToMove && !sel.isDaltons && !sel.isVultureSplit && !sel.isGtrCircus) {
-            this._gtrRefund(sel.targetIdx, sel.attackerIdx, cardToMove);
+        // Velká vlaková loupež – Odškodnění: kartu bere / odhazuje jiný hráč, nebo k tomu
+        // majitele donutí (Cirkusácký vagon – vybírá si ji sám, ale nutí ho ten, kdo vagon
+        // použil). Daltonové jsou událost, dělení mezi Vulture Samy bere mrtvému.
+        if (cardToMove && !sel.isDaltons && !sel.isVultureSplit) {
+            this._gtrRefund(sel.targetIdx, sel.isGtrCircus ? this._gtrCircus?.byIdx : sel.attackerIdx, cardToMove);
         }
         if (cardToMove) {
             if (sel.sourceCardType === CardType.PANIC) {

@@ -198,14 +198,20 @@ test('PRVNÍ vyřazení platí se vším všudy – Vulture Sam dostane karty', 
     assert.equal(g.players[0].hand.length, 2);
 });
 
-test('valouny při vyřazení propadají', () => {
+test('se Stínovými pistolníky valouny vyřazenému zůstávají, bez nich propadají', () => {
     const g = mkShadowGame([{ role: 'Sheriff' }, { role: 'Outlaw', health: 1 }, { role: 'Deputy' }, {}]);
     g._goldRush = true;
     g.players[1].nuggets = 3;
     g.handleDamage(1, 0);
     assert.equal(g.players[1].health, 0);
-    assert.equal(g.players[1].nuggets, 0);
+    assert.equal(g.players[1].nuggets, 3, '„ponecháš si všechny své zlaté valouny"');
     assert.equal(g.players[0].nuggets, 1, 'útočník dostal jen valoun za zranění');
+
+    const h = mkGame([{ role: 'Sheriff' }, { role: 'Outlaw', health: 1 }, { role: 'Deputy' }, { role: 'Outlaw' }]);
+    h._goldRush = true;
+    h.players[1].nuggets = 3;
+    h.handleDamage(1, 0);
+    assert.equal(h.players[1].nuggets, 0);
 });
 
 test('dynamit se posouvá k dalšímu hráči, který je ve hře – stíny přeskočí', () => {

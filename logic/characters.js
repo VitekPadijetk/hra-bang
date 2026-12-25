@@ -39,6 +39,8 @@ const AFTER_QUEUE = {
     // sejme další hráč. Vlaková loupež: výstřel doběhl → cíl rozhoduje o další kartě.
     GTR_WANTED:  { rank: 7, method: '_gtrWantedResume' },
     GTR_ROBBERY: { rank: 8, method: '_gtrRobberyResume' },
+    // Expresní vůz: Suzy Lafayette s odhozenou rukou si lízne → teprve teď tah končí.
+    GTR_EXPRESS: { rank: 9, method: '_gtrExpressEnd' },
 };
 const CharactersMixin = {
     checkSuzyLafayette(player) {
@@ -565,6 +567,8 @@ const CharactersMixin = {
             // High Noon – Město duchů: duch při odchodu ze hry roli neodhaluje (zná ji
             // celý stůl už od jeho vyřazení), takže se dohrávka cinematiky nespouští.
             if (!vs.isGhost) this._pendingDeathReveal = vs.deadIdx;
+            // Šerif (jeden ze Samů) zabil pomocníka: karty dostal, teď přijde o všechny.
+            if (vs.penalty) this._sheriffPenalty(vs.penalty.playerIdx);
         }
         // Obnov fázi PŘED resume: `_processSpecialQueue` si při vytažení další odložené
         // akce (typicky odměny za banditu) uloží AKTUÁLNÍ fázi jako `interruptedPhase` a
@@ -635,7 +639,9 @@ const CharactersMixin = {
         const attacker = this.players[this.pendingElGringoSteal.attackerIdx];
         if (attacker && attacker.hand.length > 0) {
             const randomIdx = Math.floor(Math.random() * attacker.hand.length);
-            el.hand.push(attacker.hand.splice(randomIdx, 1)[0]);
+            const stolen = attacker.hand.splice(randomIdx, 1)[0];
+            el.hand.push(stolen);
+            this._gtrRefund(this.pendingElGringoSteal.attackerIdx, playerIdx, stolen);   // Odškodnění
             this.checkSuzyLafayette(attacker);
         }
         this.pendingElGringoSteal = null;
@@ -811,7 +817,7 @@ const CharactersMixin = {
         if (!target || target.health <= 0 || targetIdx === playerIdx) return false;
         // Fistful – Laso: zbraň na stole nemá efekt → dostřel 1 jako s Coltem.
         const reach = this._boardDead() ? 1 : (p.weapon?.range || p.weapon?.props?.range || 1);
-        if (this.getDistance(playerIdx, targetIdx) > reach) return false;
+        if (this.getDistance(playerIdx, targetIdx, { noBell: true }) > reach) return false;
 
         // Apache Kid: Docovy odhozené karty jsou „zahrané jiným hráčem" → jsou-li OBĚ kárové,
         // je vůči nim imunní (bang bez efektu). Suity zjistíme před odhozením.

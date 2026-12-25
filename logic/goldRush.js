@@ -94,7 +94,7 @@ const GoldRushMixin = {
             // Postavy rozšíření (fáze 6): počítadla klíčovaná `turnId` a snímek ruky
             // Dutche Willa. Nová hra čísluje tahy znovu, takže by starý záznam mohl
             // sednout na tah nové hry.
-            p._luzenaTurn = null; p._jackyTurn = null; p._jackyBangs = 0;
+            p._luzenaTurn = null;
             p._raddieTurn = null; p._raddieUses = 0; p._dutchSnap = null;
             p._joshTurn = null; p._joshUses = 0;
         });
@@ -143,9 +143,10 @@ const GoldRushMixin = {
     },
 
     // Vyřazenému hráči valouny propadají (rozhodl uživatel). Volá handlePlayerDeath a odchod
-    // ducha / Ducha. Stín (Stínoví pistolníci) je mezi svými tahy NEztrácí: jeho odchod
-    // vyřazením není – přijde jen o to, co měl při tom prvním, skutečném.
+    // ducha / Ducha. Se Stínovými pistolníky NE: vyřazený se vrací jako stín a pravidla
+    // varianty říkají „ponecháš si všechny své zlaté valouny" – má za co nakupovat.
     _loseNuggets(playerIdx) {
+        if (this._shadowsOn()) return;
         const p = this.players[playerIdx];
         if (p && p.nuggets > 0) this._payNuggets(playerIdx, p.nuggets);
     },
@@ -218,7 +219,8 @@ const GoldRushMixin = {
         // Ozbrojení a nebezpeční – Big Fifty: cíli výstřelu neplatí ani vybavení (R9).
         if (player._adMuted) return false;
         const idx = this.players.indexOf(player);
-        return !(idx !== this.currentPlayerIndex && this._belleIgnoresBoard(this.currentPlayerIndex));
+        const act = actingIdx(this);
+        return !(idx !== act && this._belleIgnoresBoard(act));
     },
 
     // Cena karty pro KONKRÉTNÍHO hráče. Jediné místo, kde se cena liší podle toho, kdo
@@ -232,13 +234,6 @@ const GoldRushMixin = {
     // (cena je pak už stržená), zapisovat se smí až po něm.
     _luzenaFree(playerIdx) {
         return luzenaFree(this, playerIdx);
-    },
-
-    // Zlatá horečka – Jacky Murieta: kolik karet Bang! navíc má hráč zaplacené.
-    // Zrcadlo `jackyExtraBangs` (core/goldRush.js) je jediný zdroj vzorce; ptá se jím
-    // server (playBang → _bangLimit) i klient s botem (bangLimitFree, core/playability.js).
-    _jackyExtraBangs(player) {
-        return jackyExtraBangs(this, player);
     },
 
     // ── Hromádky vybavení: JEDINÁ cesta, kudy se na ně smí sáhnout ───────────
@@ -821,18 +816,21 @@ const GoldRushMixin = {
 
     // ── Jacky Murieta ────────────────────────────────────────────────────────
     // „Ve svém tahu smí zaplatit 2 valouny a vystřelit 1 BANG! navíc." Vícekrát za tah
-    // (dodatek) a BEZ karty, takže je to tlačítko schopnosti vedle Chucka Wengama –
-    // nezvyšuje počet karet v ruce, jen LIMIT (`_bangLimit`, logic/play.js).
-    // Počítadlo je klíčované `turnId` (vzor Rýžovací mísa), takže se nikde nenuluje;
-    // Vendetin tah navíc má nové ID, a zaplacené výstřely si tedy s sebou nenese.
-    useJackyMurieta(playerIdx) {
+    // (dodatek) a BEZ karty („není třeba zahrát žádnou kartu") – výstřel jde rovnou na
+    // zvolený cíl v dostřelu zbraně, jako u Mexicali Kida: bang-efekt, takže limit karet
+    // BANG! ani Slabův bonus se ho netýkají a Útěk ho nezruší (není to karta).
+    useJackyMurieta(playerIdx, targetIdx) {
         if (!jackyMurietaOk(this, playerIdx)) return false;
+        if (!jackyTargets(this, playerIdx).includes(targetIdx)) return false;
         if (!this._payNuggets(playerIdx, JACKY_COST)) return false;
         const p = this.players[playerIdx];
-        if (p._jackyTurn !== this.turnId) { p._jackyTurn = this.turnId; p._jackyBangs = 0; }
-        p._jackyBangs++;
-        this.logEvent('special', { who: p.name, card: 'Jacky Murieta',
-                                   msg: `zaplatil ${JACKY_COST} valouny, BANG! navíc (${p._jackyBangs})` });
+        p.stats.bangsFired++;
+        this.logEvent('bang', { who: p.name, wi: playerIdx, target: this.players[targetIdx].name, ti: targetIdx,
+                                card: 'Jacky Murieta' });
+        this.currentAttacker = playerIdx;
+        this._beginBangResolution(playerIdx, targetIdx, true, 'Jacky Murieta', null, null,
+                                  { shot: 'JACKY', noEscape: true });
+        this._processSpecialQueue();
         return true;
     },
 

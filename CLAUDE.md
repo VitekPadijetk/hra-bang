@@ -237,6 +237,7 @@ počítá `_afterQueueClash`, který zátěž botů hlídá na nule (výjimka by
 | `CHECKS` | kontroly Dynamit/Vězení | výbuch dynamitu (Bart Cassidy si líže za každý život) |
 | `GTR_EOTL` | krokovač konečné (`_gtrResumeEotl`) | zásah Ironhorse probudil Barta Cassidyho / Suzy (Velká vlaková loupež) |
 | `GTR_WANTED` | sejme další hráč (`_gtrWantedResume`) | zásah za ♠ u Nejhledanějšího probudil Barta Cassidyho |
+| `GTR_EXPRESS` | konec tahu po Expresním voze (`_gtrExpressEnd`) | odhozená ruka probudila Suzy Lafayette |
 | `GTR_ROBBERY` | cíl rozhoduje o další kartě (`_gtrRobberyResume`) | výstřel Vlakové loupeže doběhl |
 
 **Klikané zásahy mluví stejným slovníkem**: `pendingDynamiteDamage.resume` je jeden z

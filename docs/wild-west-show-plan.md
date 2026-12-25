@@ -1079,8 +1079,8 @@ které se na něj ptají.
 - Cíl musí mít **aspoň 1 kartu** (Sciarra Q33); má-li jen jednu, dostane Flint jen jednu.
 - **Dostřel neplatí** — karta o vzdálenosti nemluví, takže kterýkoli hráč ve hře.
 - Pořadí operací kvůli **Suzy Lafayette** (Sciarra Q32): nejdřív se **vezmou** cizí karty,
-  pak se **dá** Flintova, a teprve pak se posoudí prázdná ruka — Suzy si tak lízne
-  a Flint tu líznutou kartu **nedostane**.
+  pak se **dá** Flintova, a teprve pak se posoudí prázdná ruka — Suzy tou dobou drží
+  Flintovu kartu, takže si **nelíže** (potvrdil uživatel 2026-12-25).
 - UI: tlačítko „🤝 FLINT: vyměnit" → klik na postavu → výběr vlastní karty.
 - Animace: dvě `ragtime_steal` (k Flintovi) + jedna zpět; pod Sacagaway veřejně.
 

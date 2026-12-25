@@ -131,7 +131,7 @@ const DodgeCityMixin = {
             this.currentAttacker = playerIdx;
             // Ms. Abigail: Springfield J–A smí ignorovat (vos.adAbby, logic/armed.js).
             this._beginBangResolution(playerIdx, targetIdx, true, mainName, null, null,
-                                      this._adAbbyVos(null, cards.main)); // isEffect = true
+                                      this._adAbbyVos(this._gtrCardVos(null, cards.main), cards.main)); // isEffect = true
             this._processSpecialQueue();
         } else if (effect === 'steal_any') {
             // Ragtime: ukradni konkrétní kartu zvoleného hráče (Panika bez vzdálenosti).
@@ -252,7 +252,8 @@ const DodgeCityMixin = {
                 this.missesRequired = 1; this.missesPlayed = 0;
                 this._massAttackSuit = this._effSuit(card);   // Apache Kid: kárová Houfnice ho míjí
                 this._massAttackName = card.name;        // UI: ohrožuje tě Houfnice, ne Kulomet
-                this._advanceMassAttack(playerIdx, playerIdx, CardType.GATLING);
+                this._massAttackCardId = card.id;        // K zemi! si Houfnici smí vzít
+                this._advanceMassAttack(playerIdx, playerIdx, CardType.GATLING, true);
                 this._processSpecialQueue();
                 return;
             }
@@ -277,7 +278,8 @@ const DodgeCityMixin = {
             if (card.draw) { for (let k = 0; k < card.draw; k++) this.specialActionQueue.push({ type: 'UHYB_DRAW', playerIdx }); }
             player.stats.bangsFired++;
             this.currentAttacker = playerIdx;
-            this._beginBangResolution(playerIdx, targetIdx, true, card.name); // isEffect = true
+            this._beginBangResolution(playerIdx, targetIdx, true, card.name, null, null,
+                                      this._gtrCardVos(null, card)); // isEffect = true
             this._processSpecialQueue();
             return;
         }

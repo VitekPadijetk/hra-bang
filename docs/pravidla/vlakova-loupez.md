@@ -12,8 +12,9 @@ hrát a rozšíření jde zapnout v menu jako každé jiné (`MENU_EXPANSIONS`, 
 `vlakova_loupez`). Že nápověda sedí s `GTR_CARDS_READY`/`GTR_READY`, hlídá test „V8"
 v `test/gtr.setup.test.js`. Oba seznamy jsou dnes celé a zůstávají jen jako pojistka.
 
-- **Vydání: české ve znění Dynamite Boxu** (R1) – Yooma = `LOW`, Virginian City = `TWO_ANY`
-  (česká pravidla 2021 je mají prohozené), strana lokomotivy se volí **sejmutím** (♣/♠ →
+- **Vydání: české ve znění Dynamite Boxu** (R1) – s výjimkou cen dvou stanic,
+  ty jdou podle českých artů: Yooma = `TWO_ANY`, Virginian City = `LOW` (rozhodl uživatel);
+  strana lokomotivy se volí **sejmutím** (♣/♠ →
   Ironhorse). Rozhodnutí R1–R26 jsou v plánu §10; ta, na která se narazí nejčastěji, jsou
   níž u jednotlivých mechanismů.
 - **Rozhodnutí uživatele:** Osobní vůz smí vzít kartu i od sebe; stanice se v kódu jmenují
@@ -131,9 +132,11 @@ mini-rozšíření.
   vozu, `gtrPay` platba Spacího vozu). Co je platné, říká jediný predikát **`gtrUseOk`**.
   Smí se hned v tahu, kdy ho hráč získal (R11). Fáze `GTR_CATTLE`, `GTR_MAIL`, `GTR_LOUNGE`,
   Cirkusácký vagon znovu používá výběr karty jako Daltonové (`_gtrCircus`), Vagon s uhlím
-  `gtrRailOnly`, Expresní vůz bránu v `nextTurn` (`_gtrExpressCheck` → tah navíc).
+  `gtrRailOnly`, Expresní vůz bránu v `nextTurn` (`_gtrExpressCheck` → tah navíc;
+  Suzy Lafayette si po odhozu ruky napřed lízne, pokračování `GTR_EXPRESS`).
 - **Obranné vagony** (Zavazadlový jako Vedle!/BANG!, Služební, Spací 1×/tah) jdou akcí
   `respond_to_card { boardCardId: platba, gtrVia: vagon }`; nabídku dává `gtrReactOptions`.
+  **Platí se i modrou kartou z ruky** (`gtrBlueSources`) – její `boardCardId` pak leží v ruce.
   BANG! z vagonu jde mimo limit.
 - **Osobní vůz a Vagon s uhlím cílí přes `_enterTargetSelection` bez `opts.card`** – okno
   úniku ani Ms. Abigail se jich netýká (nejsou to hnědé karty, R10). Zavazadlový vůz „jako
@@ -166,6 +169,9 @@ mini-rozšíření.
 - **Kaktus a K zemi!** se počítají za Vedle! v `playsAsMissed`, kartami Vedle! ale nejsou.
   **K zemi! bere kartu synchronně na konci výstřelu** (`_gtrShotEnd` z trychtýře
   `_adShotEnd`), ne frontou – položka fronty, která nic nerozeběhne, zasekla konečnou.
+  Kterou kartu vzít, říká **`vos.gtrCardId`** (`_gtrCardVos`): umí i Springfield, zelené karty,
+  Houfnici, Rychlopalbu, Roztříštěnou kulku, Pytel peněz a Zavazadlový vůz (vagon se vyloží
+  před obránce, `takeRailcar` + `_gtrTake`).
 - **Revolver s nožem** se míří jako BANG!, ale `playBang` ho předá `_gtrPlayKnife`; čerpá
   limit, kartou BANG! není (R13). Sejmutí `GTR_KNIFE` jde do fronty **před** ostatní;
   neplatná sejmutí vyhazuje `_pruneSuzyQueue` (`_gtrCheckValid`).
@@ -176,14 +182,18 @@ mini-rozšíření.
 - **Mapa** je brána `_gtrMapGate` ve `startDrawPhase` (za Jídelním vozem a Johnem Painem);
   karty se líznou `Deck.draw` (míchání uprostřed řeší sám) a čekají v `pendingGtrMap`.
 - **Odškodnění** je jeden hák **`_gtrRefund(victimIdx, byIdx, card)`** – volá ho
-  `resolveCardSelection`, Pat Brennan, Jesse Jones a vynucený odhoz vybavení. Vlaková
-  loupež ne.
+  `resolveCardSelection` (i Cirkusácký vagon), Pat Brennan, Jesse Jones, El Gringo, Youl
+  Grinner, Flint Westwood (za každou kartu), Brokovnice a vynucený odhoz vybavení. Vlaková
+  loupež ani Divoká banda ne – tam si cíl vybírá mezi kartou a životem.
 - **Výhybka** má vlastní akci `gtr_switch` (`gtrPlaySwitch`, zrcadlo `gtrSwitchOk` /
   `gtrSwitchPairs`): okno úniku → Henry Block → `_gtrSwitchDo` (znovu ověří). Vybírá se
   klikem na kartu na stole: nejdřív moje, pak cizí.
 - **Pytel peněz** (`_gtrPlayBag`) kopíruje vrchní hnědou kartu odhozu deskriptorem
   `gtrBagSpec`/`gtrCardSpec` – **stejný tvar jako paměť Lee Van Kliffa** (test je porovná
-  pro každý druh hnědé karty) – a spouští ho `_repeatBrownEffect`.
+  pro každý druh hnědé karty) – a spouští ho `_repeatBrownEffect`. Výjimka
+  jsou čtyři druhy, které LVK neumí a Pytel ano (`GTR_KINDS.*.bag`): Revolver s nožem, Vodojem,
+  Plnou parou vpřed (volba jde v `play_card` jako u originálu) a Výhybka (`gtr_switch`). Štíty
+  Soukromého a Vězeňského vagonu platí i na kopii (`repeatAimOk`).
 - **Co smí Zuřivá Doroty poručit a Lee Van Kliff zopakovat, říká jen tabulka `GTR_KINDS`**
   (core/trainRobbery.js, vzor `AD_KINDS`); každý druh z dat v ní musí mít řádek. Doroty
   **Výhybku nesmí** (volba dvou karet nemá v poručení kanál – odchylka od R13), Plnou parou
@@ -193,7 +203,7 @@ mini-rozšíření.
 
 | Postava | Kde |
 |---|---|
-| Benny Brawler | `gtrTakeLimitOk` (bez limitu braní, posun zdarma dál 1×) |
+| Benny Brawler | `gtrTakeLimitOk` (bez limitu braní, posun zdarma dál 1×); na konečné může brát opakovaně |
 | Evan Babbit | `gtr_evan { cardId, toIdx }` v obraně; jen KARTA BANG! (`vos.gtrBang`), jen dokud nepadlo Vedle!; Big Fifty vypíná |
 | Jimmy Texas | brána `_gtrEndDraws` (jako Pokladna) |
 | Manuelita | krok `arrive` konečné, 2× `UHYB_DRAW` s `label` (slévají se do jedné fáze lízání) |

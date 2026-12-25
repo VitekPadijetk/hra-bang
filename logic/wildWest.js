@@ -28,7 +28,7 @@ const SEAT_KEYS = new Set([
     'fromIdx', 'toIdx', 'fromPlayerIdx', 'toPlayerIdx',
     'deadIdx', 'killerIdx', 'drawerIdx', 'grinnerIdx', 'takerIdx', 'discarderIdx',
     'sourceIdx', 'ownerIdx', 'winClaimIdx', 'brawlAttackerIdx', 'commandedIdx',
-    '_dorothyOwnerIdx', 'johnPainIdx', 'announcedIdx',
+    '_dorothyOwnerIdx', '_dorothyActorIdx', 'johnPainIdx', 'announcedIdx',
     '_firstDeadIdx', '_deadPlayerIdx', '_deathAnimPlayerIdx', '_mollyDeferredIdx',
     '_terenDyingIdx', '_pendingDeathReveal', '_winClaim3p',
     // Údolí stínů – Limonádový Jim: kdo zahrál Pivo (jen pro banner nabídky).
@@ -795,6 +795,7 @@ const WildWestMixin = {
         grinner.hand.push(card);
         pg.queue.shift();
         this.logEvent('special', { who: p.name, card: 'Youl Grinner', target: grinner.name, taken: card.name });
+        this._gtrRefund(playerIdx, pg.grinnerIdx, card);   // Odškodnění
         this.checkSuzyLafayette(p);
         // Frontu pročisti DŘÍV, než se podle její délky rozhoduje (viz CLAUDE.md) – jinak
         // by `length > 0` prošlo, _processSpecialQueue by nic nerozeběhlo a kolečko by
@@ -867,6 +868,7 @@ const WildWestMixin = {
         t.hand.push(give);
         this.logEvent('special', { who: p.name, card: 'Flint Westwood', target: t.name,
                                    taken: taken.map(x => x.card.name).join(', ') });
+        taken.forEach(x => this._gtrRefund(targetIdx, playerIdx, x.card));   // Odškodnění
         // Teprve teď (viz Q32 výš). Flintova ruka prázdná být nemůže – vzal si aspoň
         // jednu kartu – takže se posuzuje jen cíl.
         this.checkSuzyLafayette(t);
@@ -970,6 +972,16 @@ const WildWestMixin = {
         this.pendingGreygory = null;
         if (swap) this._greygoryDraw(playerIdx);
         this.phase = "PLAY";
+        // Vylosoval si Suzy Lafayette a nemá karty → lízne si hned, ještě před fází 1.
+        if (swap) {
+            this.checkSuzyLafayette(this.players[playerIdx]);
+            this._pruneSuzyQueue();
+            if (this.specialActionQueue.length) {
+                this._continueAfterQueue('BEGIN_TURN');
+                this._processSpecialQueue();
+                return true;
+            }
+        }
         this._resumeBeginTurn();
         return true;
     },
@@ -1095,6 +1107,9 @@ const WildWestMixin = {
     // Rvačka a Odstřelovač z Fistfulu), `opts.extraSuit` = barva druhé karty Odstřelovače.
     _markBrownPlayed(playerIdx, card, opts = {}) {
         if (!isBrownCard(card)) return;   // modrá, zelená ani oranžová paměť nemaže
+        // Zuřivá Doroty: poručenou kartu hraje někdo jiný než hráč na tahu, takže jeho paměť
+        // (Lee Van Kliff opakuje SVOU kartu) nepřepisuje.
+        if (this._dorothyOwnerIdx != null && this._dorothyOwnerIdx !== playerIdx) return;
         const spec = this._brownRepeatSpec(card, opts);
         if (!spec) return;
         this._lastBrown = Object.assign({
@@ -1229,7 +1244,8 @@ const WildWestMixin = {
                     // Láhev je vybavení, hodnotu nemá.
                     this._beginBangResolution(playerIdx, targetIdx, lb.effect !== 'BANG', lb.name, null, null,
                                               lb.gear ? (this._vosOn() ? { noEscape: true } : null)
-                                                      : this._adAbbyVos(null, { value: lb.value }));
+                                                      : this._adAbbyVos(lb.gtrCardId != null ? this._gtrCardVos(null, { id: lb.gtrCardId }) : null,
+                                                                        { value: lb.value }));
                 }
                 break;
             }
@@ -1269,7 +1285,8 @@ const WildWestMixin = {
                 this.missesPlayed = 0;
                 this._massAttackSuit = this._effSuit(src);
                 this._massAttackName = lb.name;
-                this._advanceMassAttack(playerIdx, playerIdx, type);
+                this._massAttackCardId = lb.gtrCardId ?? null;   // K zemi!: kopie Pytlem je zahraná karta
+                this._advanceMassAttack(playerIdx, playerIdx, type, true);
                 break;
             }
             case 'BEER': {
@@ -1285,7 +1302,8 @@ const WildWestMixin = {
                 return;
             }
             case 'SALOON': {
-                this.players.forEach(q => { this._heal(q, 1); });
+                const ex = this._blazeTake(true);   // Sgt. Blaze: jednoho vyjme (i u kopie)
+                this.players.forEach((q, i) => { if (i !== ex) this._heal(q, 1); });
                 done();
                 return;
             }
@@ -1354,7 +1372,17 @@ const WildWestMixin = {
             }
             // Velká vlaková loupež (logic/trainRobbery.js): efekt bez karty v ruce.
             case 'GTR_ROBBERY': {
-                this._gtrRobberyStart(playerIdx, targetIdx, { suit: lb.suit, name: lb.name, value: lb.value });
+                this._gtrRobberyStart(playerIdx, targetIdx, { suit: lb.suit, name: lb.name, value: lb.value, id: lb.gtrCardId });
+                return;
+            }
+            // Jen Pytel peněz (GTR_KINDS.bag): Revolver s nožem (J–A = Pytel zpátky do ruky)
+            // a Plnou parou vpřed (volba efektu lokomotivy jde se zahráním Pytle).
+            case 'GTR_KNIFE': {
+                this._gtrKnifeShot(playerIdx, targetIdx, { id: lb.gtrCardId, suit: lb.suit, name: lb.name, value: lb.value });
+                return;
+            }
+            case 'GTR_FULL_STEAM': {
+                this._gtrFullSteamGo(playerIdx, lb.fullSteam);
                 return;
             }
             case 'GTR_WANTED': {
@@ -1497,7 +1525,11 @@ const WildWestMixin = {
         // kdyby zůstalo vypůjčené přes celou obranu, byl by po tu dobu „na tahu" poručený
         // – tah by mu šlo ukončit, jeho smrt by tah ukončila za někoho jiného a fáze PLAY
         // by po doběhnutí efektu čekala na špatného hráče (a hra jen botů by zamrzla).
+        // Komu se efekt počítá („as if the player you commanded was the one who played the
+        // card" – FAQ Q05/Q06: kdo zabil, vzdálenosti, Belle Star), drží `_dorothyActorIdx`
+        // dál, dokud efekt nedoběhne (viz actingIdx v core/distance.js a _dorothySettle).
         this._dorothyOwnerIdx = ownerIdx;
+        this._dorothyActorIdx = commandedIdx;
         this.currentPlayerIndex = commandedIdx;
         this.phase = "PLAY";
         const action = turnActionForCard(this, commanded, commandedIdx, card);
@@ -1521,10 +1553,13 @@ const WildWestMixin = {
     // volá se z fronty odložených akcí (_resumeAfterSpecial) i z háku před broadcastem
     // (server/anim.js), tedy odkud vede cesta ke každému klidnému stavu.
     //
-    // „Klid" = fáze PLAY a prázdná fronta odložených akcí.
+    // „Klid" = fáze PLAY a prázdná fronta odložených akcí. Teprve tady končí i to, že se
+    // efekt počítá poručenému (`_dorothyActorIdx`).
     _dorothySettle() {
-        if (this._dorothyOwnerIdx == null) return false;
+        if (this._dorothyOwnerIdx == null && this._dorothyActorIdx == null) return false;
         if (this.phase !== "PLAY" || (this.specialActionQueue || []).length > 0) return false;
+        this._dorothyActorIdx = null;
+        if (this._dorothyOwnerIdx == null) return false;
         this.currentPlayerIndex = this._dorothyOwnerIdx;
         this._dorothyOwnerIdx = null;
         return true;

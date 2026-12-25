@@ -20,6 +20,7 @@ if (typeof require === 'function') {
     if (typeof staysInPlay === 'undefined') globalThis.staysInPlay = __d.staysInPlay;
     if (typeof isVosGhost === 'undefined') globalThis.isVosGhost = __d.isVosGhost;
     if (typeof hasAbility === 'undefined') globalThis.hasAbility = __d.hasAbility;
+    if (typeof actingIdx === 'undefined') globalThis.actingIdx = __d.actingIdx;
     if (typeof isBlueCard === 'undefined') globalThis.isBlueCard = require('./cardRules.js').isBlueCard;
     if (typeof boardDeadFor === 'undefined') globalThis.boardDeadFor = require('./highNoon.js').boardDeadFor;
     if (typeof effSuit === 'undefined') globalThis.effSuit = require('./highNoon.js').effSuit;
@@ -133,7 +134,7 @@ function gtrOtherSide(side) {
 // tahu nemají efekt karty ostatních hráčů).
 function gtrBoardLive(state, idx) {
     if (!state || boardDeadFor(state)) return false;
-    const cur = state.currentPlayerIndex;
+    const cur = actingIdx(state);
     if (typeof cur === 'number' && cur !== idx && hasAbility(state.players[cur], 'Belle Star')) return false;
     return true;
 }
@@ -218,7 +219,7 @@ function gtrLifePayOk(state, idx) {
     return !!p && isInPlay(p) && p.health >= 2 && !p._ghost && !p._shadow && !isVosGhost(p);
 }
 
-// Kolik karet cena chce (Tombrock žádnou, Virginian City dvě různé).
+// Kolik karet cena chce (Tombrock žádnou, Yooma dvě různé).
 function gtrPayCount(cost) {
     return cost === 'LIFE' ? 0 : cost === 'TWO_ANY' ? 2 : 1;
 }
@@ -534,7 +535,7 @@ function gtrHasAnyCard(p, exceptId = null) {
         (p.board || []).some(c => c && c.id !== exceptId);
 }
 
-// Karty ve hře (zbraň + stůl), které jsou modré (i vagony) – kromě `exceptId`. Ptá se
+// Modré karty ve hře (zbraň + stůl, i vagony) a v ruce – kromě `exceptId`. Ptá se
 // Služební vůz („jednu svou modrou kartu nebo kartu svého vagonu, kromě této") a Spací
 // vůz. Zbraň je modrá karta (Volcanic, Schofield…), oranžová Nebezpečná ne.
 function gtrBlueSources(state, idx, exceptId) {
@@ -543,6 +544,8 @@ function gtrBlueSources(state, idx, exceptId) {
     const out = [];
     if (p.weapon && p.weapon.id !== -1 && p.weapon.id != null && isBlueCard(p.weapon)) out.push(p.weapon);
     (p.board || []).forEach(c => { if (c && c.id !== exceptId && isBlueCard(c)) out.push(c); });
+    // Karta neříká odkud: „odhoď jinou modrou kartu nebo vagon" – platí i modrá z ruky.
+    (p.hand || []).forEach(c => { if (c && !c._placeholder && isBlueCard(c)) out.push(c); });
     return out;
 }
 
@@ -803,6 +806,8 @@ function gtrRobberyCards(p, skip = []) {
 // Plnou parou vpřed a Vodojem ne: efekt závisí na stavu vlaku, který poručený neovládá
 // (R13). Výhybka zatím ne (volba dvou karet nemá v poručení ani v opakování kanál –
 // odchylka od R13, plán §4 V5). Reakce se ve svém tahu nehrají vůbec.
+// `bag` = co smí zkopírovat Pytel peněz, když to LVK zopakovat nesmí: karta říká prostě
+// „zkopíruj efekt hnědé karty", takže platí i na ty, které se u Van Kliffa vyřadily.
 const GTR_KINDS = {
     'Dragoon':           { dorothy: true,  lvk: false, why: 'zbraň – poručený ji vyloží' },
     'Pokladna':          { dorothy: true,  lvk: false, why: 'modrá – poručený ji vyloží' },
@@ -811,10 +816,10 @@ const GTR_KINDS = {
     'Vlaková loupež':    { dorothy: true,  lvk: true,  why: 'cíl kdokoli jiný ve hře (gtrRobberyTargetOk)' },
     'Nejhledanější':     { dorothy: true,  lvk: true,  why: 'bez cíle – sejme každý' },
     'Příští stanice':    { dorothy: true,  lvk: true,  why: 'lízni 1 a posuň vlak' },
-    'Revolver s nožem':  { dorothy: true,  lvk: false, why: 'míří se jako BANG!; LVK opakuje jen karty BANG!, tohle není' },
-    'Výhybka':           { dorothy: false, lvk: false, why: 'volba dvou karet ve hře – v poručení ani opakování zatím není kanál' },
-    'Plnou parou vpřed': { dorothy: false, lvk: false, why: 'efekt závisí na stavu vlaku (R13)' },
-    'Vodojem':           { dorothy: false, lvk: false, why: 'efekt závisí na stavu vlaku (R13)' },
+    'Revolver s nožem':  { dorothy: true,  lvk: false, bag: true, why: 'míří se jako BANG!; LVK opakuje jen karty BANG!, tohle není' },
+    'Výhybka':           { dorothy: false, lvk: false, bag: true, why: 'volba dvou karet ve hře – v poručení ani opakování zatím není kanál' },
+    'Plnou parou vpřed': { dorothy: false, lvk: false, bag: true, why: 'efekt závisí na stavu vlaku (R13)' },
+    'Vodojem':           { dorothy: false, lvk: false, bag: true, why: 'efekt závisí na stavu vlaku (R13)' },
     'Pytel peněz':       { dorothy: false, lvk: false, why: 'kopie kopie – vrchní kartu odhozu poroučející nevybírá' },
     'Kaktus':            { dorothy: false, lvk: false, why: 'hraje se jen jako reakce' },
     'K zemi!':           { dorothy: false, lvk: false, why: 'hraje se jen jako reakce' },
@@ -825,6 +830,7 @@ function _gtrKind(card) {
 }
 function gtrDorothyOk(card) { const k = _gtrKind(card); return k ? k.dorothy : true; }
 function gtrRepeatOk(card) { const k = _gtrKind(card); return k ? k.lvk : true; }
+function gtrBagKindOk(card) { const k = _gtrKind(card); return k ? !!(k.lvk || k.bag) : true; }
 
 // Pytel peněz: „Pokud má vrchní karta na odhazovací hromádce hnědý okraj, zkopíruj její
 // efekt." Deskriptor efektu je týž, jaký by si zapamatoval Lee Van Kliff
@@ -844,7 +850,11 @@ const GTR_SPEC_KEYS = ['AD_CARAVAN', 'AD_RELOAD', 'AD_NIP', 'AD_RUST', 'AD_ARROW
     'DUEL', 'PANIC', 'CAT_BALOU'];
 const GTR_SPEC_OWN = { GTR_TRAIN_ROBBERY: { effect: 'GTR_ROBBERY', aim: 'robbery' },
                        GTR_MOST_WANTED: { effect: 'GTR_WANTED', aim: null },
-                       GTR_NEXT_STOP: { effect: 'GTR_NEXT_STOP', aim: null } };
+                       GTR_NEXT_STOP: { effect: 'GTR_NEXT_STOP', aim: null },
+                       GTR_KNIFE_REVOLVER: { effect: 'GTR_KNIFE', aim: 'knife' },
+                       GTR_FULL_STEAM: { effect: 'GTR_FULL_STEAM', aim: null },
+                       GTR_WATER_TOWER: { effect: 'GTR_WATER', aim: null },
+                       GTR_SWITCH: { effect: 'GTR_SWITCH', aim: null } };
 const GTR_DE_SPEC = { bang_any: { effect: 'bang_any', aim: 'shoot', range: 'any' }, heal_any: { effect: 'heal_any', aim: 'heal' },
                       heal_self_2: { effect: 'heal_self_2', aim: null }, steal_any: { effect: 'steal_any', aim: 'steal' },
                       brawl: { effect: 'brawl', aim: null } };
@@ -857,7 +867,7 @@ function gtrCardSpec(card) {
     if (card.bangEffect) return { effect: 'BANG_EFFECT', aim: 'shoot', range: card.range != null ? card.range : null };
     const CT = _gtrCT();
     if (card.type === CT.BANG) return { effect: 'BANG', aim: 'shoot', range: null };
-    if (!_gtrOtherRepeatOk(card) || !gtrRepeatOk(card)) return null;
+    if (!_gtrOtherRepeatOk(card) || !gtrBagKindOk(card)) return null;
     for (const k of Object.keys(GTR_SPEC_OWN)) if (card.type === CT[k]) return { ...GTR_SPEC_OWN[k] };
     for (const k of GTR_SPEC_KEYS) if (card.type === CT[k]) return { effect: k, aim: GTR_SPEC_AIM[k] || null };
     return null;
@@ -872,7 +882,8 @@ function gtrBagSpec(state) {
 // Kopie, která se počítá do limitu karet BANG! (kopie karty BANG! / bang-efektu /
 // Vlakové loupeže). Springfield (bang_any) ne – není to zahraná karta BANG!.
 function gtrBagCountsBang(spec) {
-    return !!spec && (spec.effect === 'BANG' || spec.effect === 'BANG_EFFECT' || spec.effect === 'GTR_ROBBERY');
+    return !!spec && (spec.effect === 'BANG' || spec.effect === 'BANG_EFFECT' || spec.effect === 'GTR_ROBBERY' ||
+        spec.effect === 'GTR_KNIFE');
 }
 
 // Výhybka: „Vyměň 1 svou kartu ve hře za jinou kartu ve hře." Cizí karta před kýmkoli
@@ -1115,6 +1126,6 @@ if (typeof module !== 'undefined' && module.exports) {
         gtrRobberyTargetOk, gtrRobberyCards, gtrRobberyPhase, gtrRobberyOk,
         gtrMapOn, gtrMapPhase, gtrMapOk, gtrRefundOn,
         gtrSwitchCards, gtrSwitchOk, gtrSwitchPairs,
-        GTR_KINDS, gtrDorothyOk, gtrRepeatOk, gtrCardSpec, gtrBagSpec, gtrBagCountsBang,
+        GTR_KINDS, gtrDorothyOk, gtrRepeatOk, gtrBagKindOk, gtrCardSpec, gtrBagSpec, gtrBagCountsBang,
     };
 }

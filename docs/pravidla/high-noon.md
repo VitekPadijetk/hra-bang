@@ -32,8 +32,8 @@ Vulture Sam a **všechno léčení**. Prosté `health > 0` zůstává tam, kde j
 1. **Nástup** – `nextTurn` (logic.js): při `hasEvent('MESTO_DUCHU')` se mrtví v pořadí
    **nepřeskakují** a nastupující mrtvý dostane `_ghost = true`. Událost se mění jen na
    šerifově tahu (uvnitř `_beginTurn`), takže v tomhle bodě už platí ta správná.
-2. **Tah** – běžný: `_drawCountFor` dá duchovi základ 3 (Pixie Pete 4, Bill Noface 5 –
-   FAQ X3), limit karet na konci tahu je 0 životů, takže odhodí celou ruku (FAQ H8).
+2. **Tah** – běžný: `_drawCountFor` dá duchovi základ 3 (Pixie Pete taky 3, Bill Noface 5 –
+   oficiální FAQ Q14), limit karet na konci tahu je 0 životů, takže odhodí celou ruku (FAQ H8).
    Léčit se smí (viz model výš); Pravé poledne ho míjí, protože do tahu nastupuje s nulou.
 3. **Odchod** – `_teardownGhost()` (logic/highNoon.js) volaný jako **první krok
    `nextTurn`**: co zbylo na stole sebere Vulture Sam (víc Samů → existující dělení

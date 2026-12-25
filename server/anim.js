@@ -154,6 +154,18 @@ module.exports = function installAnimService(ctx) {
         io.to(room.id + '_spectators').emit('card_animation', specData);
     }
 
+    // Šerif zabil pomocníka → přijde o všechny karty. Odhozová animace jde ve frontě
+    // hned za cinematikou vyřazení (klient ji přehraje až po ní); dělí-li se šerif o karty
+    // s druhým Vulture Samem, až po dělení (emitPendingDeathReveal).
+    function emitSheriffPenalty(room, gs) {
+        const pen = gs._sheriffPenaltyAnim;
+        if (!pen) return;
+        gs._sheriffPenaltyAnim = null;
+        emitAnim(room, { type: 'sheriff_penalty_discard', ...pen });
+        room._deathBlockUntil += penaltyDiscardMs(
+            (pen.blue?.length || 0) + (pen.weapon ? 1 : 0) + (pen.hand?.length || 0) + (pen.gear?.length || 0));
+    }
+
     function emitDeathAnim(room, gs, deadIdx) {
         // Idempotentní: data se nastaví jednou v handlePlayerDeath a po emitu smažou.
         // Druhé volání pro stejnou smrt (např. explicitní emit + handleAutoEndTurn při
@@ -165,16 +177,6 @@ module.exports = function installAnimService(ctx) {
         // Zlatá horečka: vybavení mrtvého jde pod balíček vybavení (_gearDropAll), ne do
         // odhozu ani k Vulture Samovi – v sekvenci letí jako první (leží na konci pásu).
         const gear = info.gear || [];
-        // Šerif zabil pomocníka → přijde o všechny karty. Odhozová animace jde ve frontě
-        // hned za cinematikou vyřazení (klient ji přehraje až po ní).
-        const emitSheriffPenalty = () => {
-            const pen = gs._sheriffPenaltyAnim;
-            if (!pen) return;
-            gs._sheriffPenaltyAnim = null;
-            emitAnim(room, { type: 'sheriff_penalty_discard', ...pen });
-            room._deathBlockUntil += penaltyDiscardMs(
-                (pen.blue?.length || 0) + (pen.weapon ? 1 : 0) + (pen.hand?.length || 0));
-        };
         // Karty si dělí VÍC Vulture Samů → zůstávají ležet na stole a rozeberou se po
         // jedné (každá vlastní animací). Teď se přehraje jen pokles na nulu; úklid místa
         // a odhalení role dojedou po rozdělení (emitPendingDeathReveal).
@@ -188,7 +190,7 @@ module.exports = function installAnimService(ctx) {
                                  blue: [], weapon: null, hand: [], gear });
                 room._deathBlockUntil += penaltyDiscardMs(gear.length);
             }
-            emitSheriffPenalty();
+            emitSheriffPenalty(room, gs);
             if (gs._deathAnimData) delete gs._deathAnimData[deadIdx];
             return;
         }
@@ -220,7 +222,7 @@ module.exports = function installAnimService(ctx) {
         const skipReveal = !!gs.mode3p || gs.players[deadIdx]?.role === 'Sheriff';
         room._deathBlockUntil = Math.max(room._deathBlockUntil || 0,
             Date.now() + deathSequenceMs(blue.length + 1 + hand.length + gear.length, skipReveal));
-        emitSheriffPenalty();
+        emitSheriffPenalty(room, gs);
         if (gs._deathAnimData) delete gs._deathAnimData[deadIdx];
     }
 
@@ -234,6 +236,7 @@ module.exports = function installAnimService(ctx) {
         emitAnim(room, { type: 'player_death_reveal', playerIdx: di, role: gs.players[di]?.role || null });
         room._deathBlockUntil = Math.max(room._deathBlockUntil || 0,
             Date.now() + deathRevealMs(!!gs.mode3p || gs.players[di]?.role === 'Sheriff'));
+        emitSheriffPenalty(room, gs);
     }
 
     function handleAutoEndTurn(room, gs) {
@@ -374,6 +377,7 @@ module.exports = function installAnimService(ctx) {
                 type: 'high_noon_reveal',
                 // deck: ze kterého balíčku karta vzlétá a kam dosedne ('hn' | 'ff').
                 deck: ev.deck || 'hn',
+                ...(ev.ff ? { ff: true } : {}),   // společný balíček: karta je z Fistfulu
                 id: ev.id, key: ev.key, name: ev.name, art: ev.art, remaining: ev.remaining,
                 // Kartu odkrývá šerif na začátku SVÉHO tahu, jenže stav (s novým hráčem na
                 // tahu) dorazí až po celé cinematice – klient by po celou dobu ukazoval jako

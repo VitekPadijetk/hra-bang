@@ -128,7 +128,8 @@ function eventSlot(which, on) {
 }
 // Textury balíčku událostí: 'hn_<art>' / 'ff_<art>' / 'wws_<art>',
 // rub 'hn_back' / 'ff_back' / 'wws_back'.
-function eventTexPrefix(which) { return which === 'ff' ? 'ff_' : which === 'wws' ? 'wws_' : 'hn_'; }
+// `card.ff` = karta Fistfulu ve společném balíčku událostí (rub balíčku je pak hn_back).
+function eventTexPrefix(which, card) { return which === 'ff' || (card && card.ff) ? 'ff_' : which === 'wws' ? 'wws_' : 'hn_'; }
 
 const PILE_PX_PER_CARD = 0.25;
 // Velikost karty ležící v balíčku / odhozu. MUSÍ sedět s board.js (scaleDeck) – karta,
@@ -173,7 +174,10 @@ function discardTopPos() {
 // Opuštěný důl – zdroj FÁZE 1 (líže se z odhozu). Volají jen cesty, které pod dolem
 // opravdu berou z odhozu: běžné líznutí, druhá karta Black Jacka a odkryté řady
 // Kita Carlsona a Clause.
-function minePhase1Pos() { return mineOn() ? _rightPilePos() : _leftPilePos(); }
+// `mine` = přišla tahle karta z odhozu? U odkryté řady to říká server (`anim.mineN` – prvních
+// N karet), u Black Jacka `blackJackMine`: odhoz může dojít uprostřed fáze.
+function minePhase1Pos(mine) { return mine ? _rightPilePos() : _leftPilePos(); }
+function mineRowCard(anim, i) { return i < ((anim && anim.mineN) || 0); }
 
 // ── NOVÉ VYKRESLOVÁNÍ KARET ───────────────────────────────────────────────────
 // Karta se při startu složí z art-obrázku druhu (assets/card_art/<art>.webp) + malých
@@ -1592,8 +1596,8 @@ function startBlackJackReveal(ds) {
     const endScale = _renderHandScale(playerIdx);   // velikost karty v jeho ruce (viz bug 72)
     // Opuštěný důl: druhá karta Black Jacka JE lízání ve fázi 1, takže se pod dolem
     // bere z odhozu (lícem nahoru) – vzlétni odtamtud a nepřeklápěj.
-    const _from = minePhase1Pos();
-    const _faceUp = mineOn();
+    const _faceUp = !!ds.blackJackMine;
+    const _from = minePhase1Pos(_faceUp);
     const sprite = gameScene.add.image(_from.x, _from.y, _faceUp ? faceTex : 'card_back')
         .setScale(0.28).setDepth(820).setAlpha(0.98);
     // Black Jack zkoumá BARVU druhé karty úplně stejně jako kdokoli při sejmutí, takže
@@ -1691,7 +1695,8 @@ function dealRevealRow(n, anim, tempo, flyOne, onDone) {
             const idx = i;
             setTimeout(() => {
                 if (!gameScene) return;
-                if (App.dealDeckCount !== null) App.dealDeckCount = Math.max(0, App.dealDeckCount - 1);
+                // (Karta z odhozu – Opuštěný důl – balíček nesnižuje.)
+                if (App.dealDeckCount !== null && !mineRowCard(a, idx)) App.dealDeckCount = Math.max(0, App.dealDeckCount - 1);
                 flyOne(idx);
                 renderUI();   // hromádka o kartu nižší
             }, tempo.start + (idx - from) * tempo.stagger);
@@ -1744,16 +1749,18 @@ function startKitCarlsonDeal() {
     const revealed = state.kitCarlsonState.revealed || [];
     const spacing = 260, startX = 960 - spacing, slotY = 480, slotScale = 0.6;
     App.kitDealIds = new Set(revealed.map(c => c.id));
-    App.kitRevealCards = revealed.map((c, i) => ({ id: c.id, x: startX + i * spacing, y: slotY }));
+    const _anim = state.kitCarlsonState.anim;
+    App.kitRevealCards = revealed.map((c, i) => ({ id: c.id, x: startX + i * spacing, y: slotY, mine: mineRowCard(_anim, i) }));
     App.kitPicked = [];
     renderUI();
     dealRevealRow(revealed.length, state.kitCarlsonState.anim, KIT_TEMPO, (i) => {
         const card = revealed[i];
         if (!card) return;
-        const _deckTop = minePhase1Pos();
+        const _mine = mineRowCard(_anim, i);
+        const _deckTop = minePhase1Pos(_mine);
         // Opuštěný důl: karty se berou z odhozu, kde ležely lícem nahoru → bez překlápění.
         animateCardFlip(_deckTop.x, _deckTop.y, startX + i * spacing, slotY, 'card_back', getCardTex(card.id),
-            { flip: !mineOn(), startScale: 0.28, endScale: slotScale, duration: KIT_TEMPO.fly,
+            { flip: !_mine, startScale: 0.28, endScale: slotScale, duration: KIT_TEMPO.fly,
               onComplete: () => { App.kitDealIds.delete(card.id); renderUI(); } });
     });
 }
@@ -1767,7 +1774,7 @@ function playKitCarlsonResult() {
         if (picked.includes(rc.id)) return;
         // Nevybraná: překlopí se líc→rub a zmenší při návratu na vrch té hromádky,
         // ze které se brala (pod Opuštěným dolem tedy do odhozu).
-        const _deckTop = minePhase1Pos();
+        const _deckTop = minePhase1Pos(rc.mine);
         animateCardFlip(rc.x, rc.y, _deckTop.x, _deckTop.y, 'card_back', getCardTex(rc.id),
             { flip: true, reverse: true, startScale: 0.6, endScale: 0.28, duration: 440 });
     });
@@ -1863,13 +1870,14 @@ function startClausDeal() {
     dealRevealRow(revealed.length, state.clausState.anim, CLAUS_TEMPO, (i) => {
         const card = revealed[i];
         if (picked.has(i) || !App.clausDealSlots?.has(i)) return;
-        const from = minePhase1Pos();
+        const _mine = mineRowCard(state.clausState?.anim, i);
+        const from = minePhase1Pos(_mine);
         const to = clausSlotPos(i);
         const done = () => { App.clausDealSlots?.delete(i); renderUI(); };
         if (card?.id != null) {
             // Opuštěný důl: z odhozu jdou karty lícem nahoru → nepřeklápět.
             animateCardFlip(from.x, from.y, to.x, to.y, 'card_back', getCardTex(card.id),
-                { flip: !mineOn(), startScale: pileScale, endScale: P.scale, duration: CLAUS_TEMPO.fly,
+                { flip: !_mine, startScale: pileScale, endScale: P.scale, duration: CLAUS_TEMPO.fly,
                   endAngle: P.angle || 0, onComplete: done });
         } else {
             // Ostatním řada parkuje u Clausova místa, takže na boku dosedá nastojato.
@@ -1943,17 +1951,19 @@ function startKitCarlsonDealSpectator() {
         // Opuštěný důl: karty se berou z ODHOZU, kde je celý stůl viděl lícem nahoru
         // (kitCarlsonState.revealed chodí v room_update všem). Vzlétnou proto lícem
         // a u Kita se přetočí na rub – jinak by z veřejné hromádky odletěl rub.
-        const _mineFace = mineOn() && state.kitCarlsonState?.revealed?.[i]?.id != null;
+        const _mine = mineRowCard(state.kitCarlsonState?.anim, i);
+        const _mineFace = _mine && state.kitCarlsonState?.revealed?.[i]?.id != null;
         const sp = gameScene.add.image(DECK_X, DECK_Y,
                 _mineFace ? getCardTex(state.kitCarlsonState.revealed[i].id) : 'card_back')
             .setScale(0.28).setAngle(0).setDepth(805 + i).setAlpha(0);
-        App.kitSpecParked.push({ sprite: sp, x: tx, y: ty, angle });
-        slots.push({ sp, tx, ty, mineFace: _mineFace });
+        App.kitSpecParked.push({ sprite: sp, x: tx, y: ty, angle, mine: _mine });
+        slots.push({ sp, tx, ty, mine: _mine, mineFace: _mineFace });
     }
     dealRevealRow(n, state.kitCarlsonState?.anim, KIT_TEMPO, (i) => {
         const sl = slots[i];
         if (!sl || !sl.sp.active) return;
-        sl.sp.setPosition(minePhase1Pos().x, minePhase1Pos().y).setAlpha(1);
+        const _p = minePhase1Pos(sl.mine);
+        sl.sp.setPosition(_p.x, _p.y).setAlpha(1);
         gameScene.tweens.add({ targets: sl.sp, x: sl.tx, y: sl.ty, scaleX: scale, scaleY: scale,
             angle, duration: KIT_TEMPO.fly, ease: 'Cubic.easeOut',
             // Pod dolem karta vzlétla lícem (viz výš) – na místě se překlopí na rub, ať
@@ -2021,7 +2031,7 @@ function _kitSpecFlyToHand(slot, delay = 0, slotBump = 0) {
 function _kitSpecFlyToDeck(slot, delay = 0) {
     const sp = slot?.sprite;
     if (!gameScene || !sp?.active) { if (sp?.active) sp.destroy(); return; }
-    const _deckTop = minePhase1Pos();
+    const _deckTop = minePhase1Pos(slot.mine);
     gameScene.tweens.add({ targets: sp, x: _deckTop.x, y: _deckTop.y, scaleX: 0.28, scaleY: 0.28,
         angle: 0, delay, duration: 380, ease: 'Cubic.easeIn',
         onComplete: () => { if (sp.active) sp.destroy(); } });

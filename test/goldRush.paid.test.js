@@ -184,7 +184,7 @@ test('Batoh: s plnými životy, bez 2 valounů ani v cizím tahu neprojde (a nic
 
 // ── BATOH jako záchrana posledního života (mimo tah) ─────────────────────────
 
-test('Batoh na posledním životě: Bang! zruší, útočník nedostane valoun', () => {
+test('Batoh na posledním životě: hráč přežije, útočník si valoun za zásah vezme', () => {
     const g = mkZH([{ role: 'Sheriff' }, { role: 'Outlaw', health: 1 }, { role: 'Outlaw' }]);
     gear(g, 1, 'ZH_BATOH');
     g.players[1].nuggets = 2;
@@ -194,7 +194,7 @@ test('Batoh na posledním životě: Bang! zruší, útočník nedostane valoun',
     assert.equal(g.gearRucksackUse(1), true);
     assert.equal(g.players[1].health, 1, 'zásah zaplatil doplněný život');
     assert.equal(g.players[1].nuggets, 0);
-    assert.equal(g.players[0].nuggets, 0, 'zranění nevzniklo, útočník nic nezískal');
+    assert.equal(g.players[0].nuggets, 1, 'zásah to byl – život byl ztracený a hned doplněný (FAQ Q17)');
     assert.equal(g.phase, 'PLAY');
     assert.equal(g.pendingResponse.active, false);
 });

@@ -96,6 +96,7 @@ const ValleyMixin = {
             this.deck.discard(card);
             this.pendingShotgun = null;
             this.logEvent('special', { who: p.name, card: ps.label || 'Brokovnice', taken: card.name, msg: 'odhazuje' });
+            this._gtrRefund(playerIdx, ps.attackerIdx, card);   // Odškodnění: odhoz si vynutil střelec
             // Poslední kartou se vyprázdnila ruka → Suzy Lafayette si líže. Líznutí jde
             // frontou, takže se odbaví v pořadí za tím, co už čeká (Odměna, El Gringo).
             this.checkSuzyLafayette(p);
@@ -389,9 +390,12 @@ const ValleyMixin = {
     // kontext `vos.shot`, podle kterého se pozná, že zabil střelec, ne hráč na tahu.
     // `noEscape` = výstřel nemíří na JEDINÝ cíl (Roztříštěná kulka se dvěma cíli), takže
     // se mu Útěkem vyhnout nejde (F6, escapeRespondOk).
-    _vosQueueShot(shooterIdx, targetIdx, source, sourceName, noEscape = false) {
+    // `card` = zahraná karta, která na cíl míří (Opětovná palba) – Ms. Abigail smí ignorovat
+    // hnědou kartu J–A i takhle (kontext `adAbby`, viz _adAbbyVos).
+    _vosQueueShot(shooterIdx, targetIdx, source, sourceName, noEscape = false, card = null) {
         if (!this._vosShots) this._vosShots = [];
-        this._vosShots.push({ shooterIdx, targetIdx, source, sourceName, ...(noEscape ? { noEscape: true } : {}) });
+        this._vosShots.push({ shooterIdx, targetIdx, source, sourceName, ...(noEscape ? { noEscape: true } : {}),
+                              ...(card ? this._adAbbyVos(this._gtrCardVos(null, card), card) || {} : {}) });
     },
 
     // Smí se teď odpálit další výstřel? Jen v klidu – stejná dohoda jako u odložené pokuty
@@ -438,7 +442,8 @@ const ValleyMixin = {
             this.logEvent('bang', { who: sh.name, target: tg.name, card: s.sourceName });
             this.currentAttacker = s.shooterIdx;
             this._beginBangResolution(s.shooterIdx, s.targetIdx, true, s.sourceName, null, null,
-                                      { shot: s.source, ...(s.noEscape ? { noEscape: true } : {}) });
+                                      { shot: s.source, ...(s.noEscape ? { noEscape: true } : {}), ...(s.adAbby ? { adAbby: true } : {}),
+                                        ...(s.gtrCardId != null ? { gtrCardId: s.gtrCardId } : {}) });
             return true;
         }
         return false;
@@ -462,10 +467,11 @@ const ValleyMixin = {
     // (nemá barvu – 3. vydání).
     _vosBackfireCheck(pr, playerIdx) {
         if (!this._vosOn() || !pr) return;
-        if (!(pr.partialMisses || []).some(m => m && m.card && m.card.type === CardType.BACKFIRE)) return;
+        const bf = (pr.partialMisses || []).find(m => m && m.card && m.card.type === CardType.BACKFIRE);
+        if (!bf) return;
         const from = pr.originatorIdx;
         if (from == null || from === playerIdx || !this.players[from]) return;
-        this._vosQueueShot(playerIdx, from, 'BACKFIRE', 'Opětovná palba');
+        this._vosQueueShot(playerIdx, from, 'BACKFIRE', 'Opětovná palba', false, bf.card);
         this.logEvent('special', { who: this.players[playerIdx].name, card: 'Opětovná palba',
                                    target: this.players[from].name, msg: 'střílí zpět' });
     },
@@ -490,7 +496,7 @@ const ValleyMixin = {
         pdd.hitsLeft--;
         const last = pdd.hitsLeft <= 0;
         if (last) this.pendingDynamiteDamage = null;
-        this.handleDamage(playerIdx, attackerIdx, { killerIdx: attackerIdx });
+        this.handleDamage(playerIdx, attackerIdx, { killerIdx: attackerIdx, aim: true });
         if (this.winner) { this.pendingDynamiteDamage = null; return; }
         const victim = this.players[playerIdx];
         // Vyřazený (nebo Teren Kill, který vyřazení pozastavil na sejmutí – snímá se jen
@@ -516,6 +522,7 @@ const ValleyMixin = {
     // obyčejném zásahu (fáze PLAY, fronta odložených akcí, případně další výstřel).
     _vosAimTail() {
         this.pendingDynamiteDamage = null;
+        this._adJulieAimFlush();   // Ozbrojení – Julie Cutter: jedno sejmutí za obě rány
         this._adShotEnd();   // Ozbrojení – Big Fifty: výstřel doběhl
         if (this.pendingResponse) this.pendingResponse.active = false;
         this.phase = "PLAY";
@@ -556,7 +563,7 @@ const ValleyMixin = {
         this.checkSuzyLafayette(a);
         // Se dvěma cíli nemíří kulka na jediného – Útěk ji nezruší ani jednomu (F6).
         const multi = secondIdx != null;
-        if (multi) this._vosQueueShot(attackerIdx, secondIdx, 'FANNING', card.name, true);
+        if (multi) this._vosQueueShot(attackerIdx, secondIdx, 'FANNING', card.name, true, { id: card.id });
 
         // Apache Kid: kárový efekt BANG! ho míjí (karta je 2♠, kárová být jen nemůže –
         // pojistka pro budoucí změny barvy).
@@ -567,7 +574,7 @@ const ValleyMixin = {
             return true;
         }
         this._beginBangResolution(attackerIdx, firstIdx, true, card.name, null, null,
-                                  { shot: 'FANNING', ...(multi ? { noEscape: true } : {}) });
+                                  this._gtrCardVos({ shot: 'FANNING', ...(multi ? { noEscape: true } : {}) }, card));
         this._processSpecialQueue();
         return true;
     },
@@ -1211,20 +1218,7 @@ const ValleyMixin = {
     _vosSavedClick() {
         const pdd = this.pendingDynamiteDamage;
         pdd.hitsLeft--;
-        // Zbývají další zásahy: líznutí Molly Stark doběhne hned a hra se přes
-        // interruptedPhase vrátí do DYNAMITE_DAMAGE.
-        if (pdd.hitsLeft > 0) { this._processSpecialQueue(); return; }
-        this.pendingDynamiteDamage = null;
-        // Dvojitá rána: dohraj konec obrany (frontu si bere sám – druhé volání fronty
-        // by přepsalo fázi, kterou rozeběhl).
-        if (pdd.resume === 'RESPOND_TAIL') { this._vosAimTail(); return; }
-        this._pruneSuzyQueue();   // viz „nejdřív doběhne efekt" v CLAUDE.md
-        if (this.specialActionQueue.length > 0) {
-            this._afterDamageClicks(pdd.resume, true);
-            this._processSpecialQueue();
-        } else {
-            this._afterDamageClicks(pdd.resume, false);
-        }
+        this._damageClickSaved(pdd);   // společné se záchranou Pivem (logic/combat.js)
     },
 
     // Odměna v klidu (volá _drainVosShots, tedy fronta odložených akcí, konec tahu

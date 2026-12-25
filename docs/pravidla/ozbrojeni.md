@@ -49,6 +49,8 @@ postavy 55–62 (`ARMED_CHARACTERS`).
 - **Platba je součást akce, ne fáze**: `pay: [{ seat, cardId }, …]` (cardId null = postava),
   ověří `adPayOk`/`adUpgradeOk` dřív, než cokoli animuje; odmítnutá akce nic nezaplatí.
   Klient drží rozpracovanou platbu v `selectedState.adUp`/`adPay`, model `adPayNeed`.
+- **Zvonice platí jen na karty** – schopnosti (Doc Holyday, Jacky Murieta, Mexicali Kid)
+  se ptají s `{ noBell: true }`.
 - **Zvonice žije v core/distance.js** (`adBellActive`) – distance.js nesmí require-ovat armed.js.
 - **Bandalír se používá vědomě** (bug V, ruší R21): klik na Bandalír ho zapne
   (`selectedState.adBand`), pak smí jít jen karta BANG! nad limit (`adBandCards`,

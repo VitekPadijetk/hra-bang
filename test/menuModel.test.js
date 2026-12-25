@@ -123,6 +123,25 @@ test('advancedSummary: počítá jen viditelné volby a skloňuje', () => {
     assert.equal(M.advancedSummary({ highNoonExtra: true }, { high_noon: true }), '· 1 zapnutá');
 });
 
+test('události ve dvou balíčcích: jen s High Noonem i Fistfulem, výchozí zapnuto', () => {
+    const both = { high_noon: true, fistful: true };
+    const has = exps => M.visibleAdvancedOptions(exps).some(o => o.key === 'twoEventDecks');
+    assert.equal(has(both), true);
+    assert.equal(has({ high_noon: true }), false);
+    assert.equal(has({ fistful: true }), false);
+    const o = M.ADVANCED_OPTIONS.find(x => x.key === 'twoEventDecks');
+    assert.equal(M.advancedOptionOn({}, o), true, 'nenastavená = výchozí');
+    assert.equal(M.advancedOptionOn({ twoEventDecks: false }, o), false);
+    assert.equal(M.advancedOptionOn({}, M.ADVANCED_OPTIONS.find(x => x.key === 'singleChar')), false);
+    assert.equal(M.advancedSummary({}, both), '· vše výchozí');
+    assert.equal(M.advancedSummary({ twoEventDecks: true }, both), '· vše výchozí');
+    assert.equal(M.advancedSummary({ twoEventDecks: false }, both), '· 1 vypnutá');
+    assert.equal(M.advancedSummary({ twoEventDecks: false, singleChar: true }, both), '· 1 zapnutá, 1 vypnutá');
+    assert.equal(M.advancedSummary({ twoEventDecks: false }, {}), '· vše výchozí', 'schovaná volba se nehlásí');
+    assert.equal(M.botGameOptions(both, false, false, true).twoEventDecks, false);
+    assert.equal(M.botGameOptions(both).twoEventDecks, true);
+});
+
 test('playerCountNote: 3 a 8 mají vlastní větu', () => {
     assert.match(M.playerCountNote(3), /^Město duchů/);
     assert.match(M.playerCountNote(8), /2× Odpadlík/);
@@ -569,7 +588,9 @@ test('debugStartPayload: klíče rozšíření se překládají na camelCase ser
         playerCount: 5, roles: ['Sheriff'],
         dodgeCity: true, highNoon: true, highNoonExtra: true,
         fistful: false, divokyZapad: true, zlataHorecka: false, udoliStinu: false, ozbrojeni: false, vlakovaLoupez: false, shadowGunslingers: false,
+        twoEventDecks: true,
     });
+    assert.equal(M.debugStartPayload({ count: 4, exps: {}, oneDeck: true }).twoEventDecks, false);
     // Údolí stínů jde zatím zapnout jen v debug hře – klíč se přeloží stejně jako ostatní.
     assert.equal(M.debugStartPayload({ count: 4, exps: { udoli_stinu: true } }).udoliStinu, true);
     assert.equal(M.debugStartPayload({ count: 4, exps: { ozbrojeni: true } }).ozbrojeni, true);

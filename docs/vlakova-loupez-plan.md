@@ -97,9 +97,8 @@ vedle ní druhou:
     `santa_fe`, `tombrock`, `yooma`, `virginian_city` – stejně se jmenuje i soubor artu.
     Cenu nese **`cost`** (`BANG`, `PANIC_CATBALOU`, `SPADES`, `BEER`, `BLUE`, `MISSED`,
     `HIGH`, `CLUBS`, `DIAMONDS`, `HEARTS`, `LIFE`, `LOW`, `TWO_ANY`) a pravidla se ptají
-    jen na ni. České pravidlo z roku 2021 má ceny Yoomy a Virginian City prohozené;
-    data jdou podle Dynamite Boxu (Yooma = `LOW`, Virginian City = `TWO_ANY`, podklad §7)
-    a test to hlídá.
+    jen na ni. Ceny Yoomy a Virginian City jdou podle českých artů
+    (Yooma = `TWO_ANY`, Virginian City = `LOW`, podklad §7) a test to hlídá.
 - **`props.effect`** s prefixem **`GTR_`** (`GTR_DRAGOON`, `GTR_GHOST_CAR`,
   `GTR_MOST_WANTED`, …), jako `ZH_`/`VOS_`/`AD_`. **Hrací karta Nejhledanější se pozná jen
   přes `effect`**, protože se jmenuje stejně jako mini-rozšíření Nejhledanější (podklad §9).

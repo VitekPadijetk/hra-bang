@@ -525,6 +525,8 @@ test('Pytel peněz: deskriptor kopie = paměť Lee Van Kliffa pro každý druh h
         const lvk = brown ? g._brownRepeatSpec(c, opts) : null;
         const bag = T.gtrCardSpec(c);
         const pick = (s) => s ? { effect: s.effect, aim: s.aim || null, range: s.range != null ? s.range : null } : null;
+        // Výhybku, Plnou parou, Vodojem a Revolver s nožem umí jen Pytel (GTR_KINDS.bag).
+        if (T.GTR_KINDS[c.name]?.bag) { assert.ok(bag && !lvk, c.name); n++; return; }
         assert.deepEqual(pick(bag), pick(lvk), c.name);
         if (bag) n++;
     });

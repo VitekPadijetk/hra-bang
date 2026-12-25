@@ -113,6 +113,9 @@ const ADVANCED_OPTIONS = [
     { key: 'singleChar', label: 'Přiřadit postavu náhodně', hint: 'Hráči si nevybírají ze dvou postav', short: 'postavy náhodně' },
     { key: 'rotatingSheriff', label: 'Rotující šerif', hint: 'Šerif se po každé hře posouvá doleva', short: 'rotující šerif' },
     { key: 'highNoonExtra', label: 'High Noon: přibalené karty', hint: '+ Nová identita a Želízka z Fistfulu', short: 'přibalené karty High Noonu' },
+    // Výchozí je ZAPNUTO (`on`); `offShort` = co se hlásí v lobby, když je vypnuté.
+    { key: 'twoEventDecks', label: 'Události ve dvou balíčcích', on: true,
+      hint: 'High Noon i Fistful otáčí každé kolo svou kartu. Vypnuté = jeden zamíchaný balíček podle pravidel', short: '', offShort: 'události v jednom balíčku' },
     // Varianta ze Zlaté horečky, ale hraje se i bez ní (pravidla to výslovně dovolují).
     { key: 'shadowGunslingers', label: 'Stínoví pistolníci', hint: 'Vyřazení se na svůj tah vracejí jako stín s 0 životy', short: 'stínoví pistolníci' },
 ];
@@ -123,15 +126,32 @@ function hnExtraVisible(exps) {
     return !!(exps && exps.high_noon && !exps.fistful);
 }
 
+// Dva balíčky událostí / jeden společný se volí, jen když se hrají obě rozšíření.
+function twoDecksVisible(exps) {
+    return !!(exps && exps.high_noon && exps.fistful);
+}
+
 function visibleAdvancedOptions(exps) {
-    return ADVANCED_OPTIONS.filter(o => o.key !== 'highNoonExtra' || hnExtraVisible(exps));
+    return ADVANCED_OPTIONS.filter(o => (o.key !== 'highNoonExtra' || hnExtraVisible(exps)) &&
+                                        (o.key !== 'twoEventDecks' || twoDecksVisible(exps)));
+}
+
+// Je volba zapnutá? Nenastavená platí za výchozí (`on`).
+function advancedOptionOn(opts, o) {
+    const v = opts ? opts[o.key] : undefined;
+    return v === undefined || v === null ? !!o.on : !!v;
 }
 
 // Souhrn v hlavičce sbalených pokročilých možností. Počítá jen VIDITELNÉ volby –
 // schované „přibalené karty" by jinak hlásily zapnutou volbu, kterou hráč nevidí.
 function advancedSummary(opts, exps) {
-    const n = visibleAdvancedOptions(exps).filter(o => opts && opts[o.key]).length;
-    return n ? `· ${n} ${czPlural(n, 'zapnutá', 'zapnuté', 'zapnutých')}` : '· vše výchozí';
+    const vis = visibleAdvancedOptions(exps);
+    const n = vis.filter(o => !o.on && advancedOptionOn(opts, o)).length;
+    const off = vis.filter(o => o.on && !advancedOptionOn(opts, o)).length;
+    const parts = [];
+    if (n) parts.push(`${n} ${czPlural(n, 'zapnutá', 'zapnuté', 'zapnutých')}`);
+    if (off) parts.push(`${off} ${czPlural(off, 'vypnutá', 'vypnuté', 'vypnutých')}`);
+    return parts.length ? '· ' + parts.join(', ') : '· vše výchozí';
 }
 
 // Poznámka pod řadou počtu hráčů – mění se podle volby (3 a 8 mají jiná pravidla).
@@ -181,10 +201,12 @@ function botGameSummary(count, exps) {
 
 // Volby pro create_bot_game: všechna rozšíření jako boolean, přibalené karty jen s High Noonem.
 // `shadows` = varianta Stínoví pistolníci (nezávislá na rozšířeních).
-function botGameOptions(exps, hnExtra, shadows) {
+// `oneDeck` = High Noon a Fistful z jednoho balíčku událostí (výchozí jsou dva).
+function botGameOptions(exps, hnExtra, shadows, oneDeck) {
     const expansions = emptyExpansions();
     for (const k of Object.keys(expansions)) expansions[k] = !!(exps && exps[k]);
-    return { expansions, highNoonExtra: expansions.high_noon && !!hnExtra, shadowGunslingers: !!shadows };
+    return { expansions, highNoonExtra: expansions.high_noon && !!hnExtra, shadowGunslingers: !!shadows,
+             twoEventDecks: !oneDeck };
 }
 
 // ── Seznamy her (S6 Připojit se, S10 Sledovat) a detail hry (S7) ──────────
@@ -328,7 +350,7 @@ function lobbySubtitle(room) {
 function roomRulesLabel(options) {
     const opts = options || {};
     return visibleAdvancedOptions(opts.expansions || {})
-        .filter(o => opts[o.key]).map(o => o.short).join(' · ');
+        .map(o => advancedOptionOn(opts, o) ? o.short : o.offShort).filter(Boolean).join(' · ');
 }
 
 // Řádky sedaček v lobby. Lídr (`manage`) vidí na prázdném místě „➕ Bot" (addBot)
@@ -690,7 +712,7 @@ function debugRolesLabel(roles) {
 // Payload pro 'debug_start'. Klíče jsou camelCase per rozšíření – takhle je čte
 // server/handlers.debug.js, zatímco obrazovky menu drží rozšíření pod klíči
 // MENU_EXPANSIONS (dodge_city, …), takže se to musí jednou přeložit.
-function debugStartPayload({ count, roles, exps, hnExtra, shadows }) {
+function debugStartPayload({ count, roles, exps, hnExtra, shadows, oneDeck }) {
     const e = exps || {};
     return {
         playerCount: count,
@@ -708,6 +730,7 @@ function debugStartPayload({ count, roles, exps, hnExtra, shadows }) {
         // Velká vlaková loupež (debug server zná pod vlastním klíčem, viz server/handlers.debug.js).
         vlakovaLoupez: !!e.vlakova_loupez,
         shadowGunslingers: !!shadows,
+        twoEventDecks: !oneDeck,
     };
 }
 
@@ -728,7 +751,7 @@ if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         esc, czPlural, waitingGamesLabel, runningGamesLabel, waitingGamesCount,
         initialsOf, NAME_MAX, clampName, nameError,
-        MENU_EXPANSIONS, MENU_EXPANSIONS_SOON, emptyExpansions, ADVANCED_OPTIONS, hnExtraVisible, visibleAdvancedOptions,
+        MENU_EXPANSIONS, MENU_EXPANSIONS_SOON, emptyExpansions, ADVANCED_OPTIONS, hnExtraVisible, twoDecksVisible, visibleAdvancedOptions, advancedOptionOn,
         advancedSummary, playerCountNote, playersLabel, botsLabel, expansionsLabel,
         ROOM_NAME_MAX, defaultRoomName, createGameBlocker, createGameSummary,
         botGameSummary, botGameOptions,

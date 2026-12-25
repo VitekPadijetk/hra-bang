@@ -53,6 +53,14 @@ const CombatMixin = {
             }
         }
 
+        this._afterHit(targetIdx, attackerIdx, !!(opts && opts.aim));
+    },
+
+    // Schopnosti OBĚTI za zásah, který přežila (Bart Cassidy, El Gringo, Julie Cutter) –
+    // společné pro obyčejný zásah a pro poslední život zachráněný Pivem (_lastLifeHit).
+    // `aim` = jeden ze zásahů Dvojité rány (Julie snímá až po posledním, _vosAimTail).
+    _afterHit(targetIdx, attackerIdx, aim = false) {
+        const target = this.players[targetIdx];
         if (hasAbility(target, "Bart Cassidy")) {
             this.specialActionQueue.push({ type: 'BART_DRAW', playerIdx: targetIdx });
         }
@@ -64,7 +72,24 @@ const CombatMixin = {
         }
         // Ozbrojení a nebezpeční – Julie Cutter: zásah od jiného hráče přežila → sejmutí
         // (frontou, jedno za událost – viz _adJulieQueue v logic/armed.js).
-        this._adJulieQueue(targetIdx, attackerIdx);
+        this._adJulieQueue(targetIdx, attackerIdx, aim);
+    },
+
+    // Zásah na POSLEDNÍ život, který hráč zachránil Pivem / Sidem / Batohem: život ztratil
+    // a hned si ho doplnil. „If Bart Cassidy plays immediately a Beer card, saving himself,
+    // he will be able to draw the card due to the lost life point" (FAQ Q17) – takže se na
+    // něj váže všechno, co na jiný ztracený život: valoun útočníka, Simeon Picos, Bart,
+    // El Gringo i Julie Cutter. Boty a Talisman ne (`last`: „neúčinkují při ztrátě
+    // posledního života"). `attackerIdx` null = dynamit, Pravé poledne, pokuta.
+    _lastLifeHit(playerIdx, attackerIdx = null, aim = false) {
+        const p = this.players[playerIdx];
+        p.stats.damageTaken++;
+        if (attackerIdx !== null && attackerIdx !== playerIdx) {
+            this.players[attackerIdx].stats.damageDealt++;
+            this._gainNugget(attackerIdx);
+        }
+        this._afterLifeLost(playerIdx, { attackerIdx, last: true });
+        this._afterHit(playerIdx, attackerIdx, aim);
     },
 
     sidSaveDiscard(playerIdx, cardIdx) {
@@ -95,7 +120,7 @@ const CombatMixin = {
         // životů (stane se Duchem, isVosGhost). Volající to poznají podle isVosGhost.
         if (this._gtrGhostCarSave(deadIdx)) return;
         const deadPlayer = this.players[deadIdx];
-        const killerIdx = explicitKillerIdx === undefined ? this.currentPlayerIndex : explicitKillerIdx;
+        const killerIdx = explicitKillerIdx === undefined ? actingIdx(this) : explicitKillerIdx;
         const killer = killerIdx !== null ? this.players[killerIdx] : null;
 
         this._deathAnimPlayerIdx = deadIdx;
@@ -177,10 +202,11 @@ const CombatMixin = {
         // Greg Digger +2 životy (do maxima), Herb Hunter lízne 2 karty (kill-reward fronta).
         // Herb je ve frontě PŘED odměnou za banditu: schopnost postavy se vyhodnotí dřív
         // než odměna za roli (a u zabijáka-Herba se tak jeho 2 karty nesmíchají s 3 kartami).
+        // Platí i duchovi na jeho tahu (Město duchů – schopnosti mu fungují, FAQ Q09) a stínu.
         // Duch (Údolí stínů) schopnost má, jen se léčit nemůže: Herb Hunter líže, Greg ne.
         this.players.forEach((p, idx) => {
-            if (idx === deadIdx || !staysInPlay(p)) return;
-            if (hasAbility(p, "Greg Digger") && p.health > 0) {
+            if (idx === deadIdx || !isInPlay(p)) return;
+            if (hasAbility(p, "Greg Digger") && canHeal(p)) {
                 const before = p.health;
                 p.health = Math.min(p.health + 2, p.maxHealth);
                 if (p.health > before) this._logHeal(p, before, { card: 'Greg Digger' });
@@ -220,21 +246,12 @@ const CombatMixin = {
         }
 
         if (sheriffPenalty) {
-            const killerWeapon = (killer.weapon && killer.weapon.id !== -1) ? [killer.weapon] : [];
-            // Snapshot PŘED přesunem: klient odhodí šerifovy karty stejnou animací jako
-            // při smrti (po jedné do odhozu), jen bez poklesu životů a bez odhalení role –
-            // a Colt .45 mu zůstává. Emituje server/anim.js (emitDeathAnim).
-            if (killer.hand.length || killer.board.length || killerWeapon.length) {
-                this._sheriffPenaltyAnim = {
-                    playerIdx: killerIdx,
-                    blue: killer.board.map(c => ({ id: c.id })),
-                    weapon: killerWeapon.length ? { id: killerWeapon[0].id } : null,
-                    hand: killer.hand.map(c => ({ id: c.id })),
-                };
-            }
-            this.deck.discard(...killer.hand, ...killer.board, ...killerWeapon);
-            killer.hand = []; killer.board = [];
-            killer.weapon = new Card(-1, "Colt .45", CardType.WEAPON, null, null, { range: 1 });
+            // Je-li šerif jedním z dělících se Vulture Samů, „first Vulture Sam gets all the
+            // cards, then he discards all of his cards" (FAQ Q18) → pokuta až po dělení
+            // (_finishVultureSplit).
+            const vs = this.pendingVultureSplit;
+            if (vs && vs.deadIdx === deadIdx && vs.pickers.includes(killerIdx)) vs.penalty = { playerIdx: killerIdx };
+            else this._sheriffPenalty(killerIdx);
         }
 
         const killerName = killerIdx !== null ? this.players[killerIdx]?.name : 'dynamit';
@@ -262,6 +279,31 @@ const CombatMixin = {
             this._autoEndTurnPending = true;
             this._deadPlayerIdx = deadIdx;
         }
+    },
+
+    // Šerif zabil pomocníka: odhodí ruku, karty před sebou, zbraň i vybavení Zlaté horečky
+    // (její FAQ Q04). Suzy Lafayette si za prázdnou ruku lízne.
+    _sheriffPenalty(killerIdx) {
+        const killer = this.players[killerIdx];
+        const killerWeapon = (killer.weapon && killer.weapon.id !== -1) ? [killer.weapon] : [];
+        const gear = this._gearAnimList(killer.gear);
+        // Snapshot PŘED přesunem: klient odhodí šerifovy karty stejnou animací jako
+        // při smrti (po jedné do odhozu), jen bez poklesu životů a bez odhalení role –
+        // a Colt .45 mu zůstává. Emituje server/anim.js (emitDeathAnim).
+        if (killer.hand.length || killer.board.length || killerWeapon.length || gear.length) {
+            this._sheriffPenaltyAnim = {
+                playerIdx: killerIdx,
+                blue: killer.board.map(c => ({ id: c.id })),
+                weapon: killerWeapon.length ? { id: killerWeapon[0].id } : null,
+                hand: killer.hand.map(c => ({ id: c.id })),
+                gear,
+            };
+        }
+        this.deck.discard(...killer.hand, ...killer.board, ...killerWeapon);
+        killer.hand = []; killer.board = [];
+        killer.weapon = new Card(-1, "Colt .45", CardType.WEAPON, null, null, { range: 1 });
+        this._gearDropAll(killerIdx);
+        this.checkSuzyLafayette(killer);
     },
 
     // Obrana skončila smrtí HRÁČE NA TAHU – prohrál Duel, který sám zahrál, nebo ho zabil
@@ -309,6 +351,23 @@ const CombatMixin = {
     //   QUEUE      – Bomba (Ozbrojení) vybuchla uprostřed tahu z fronty odložených akcí ve
     //                fázi PLAY, takže se tam vrací.
     // `afterQueue: true` = až se dobere fronta odložených akcí (`_continueAfterQueue`).
+    // Klikané zásahy zrušené záchranou (Pivo, Sid, Batoh – logic/response.js): zbývají-li
+    // další, doběhne nejdřív fronta (líznutí Barta, Molly…) a hra se přes interruptedPhase
+    // vrátí do DYNAMITE_DAMAGE; jinak se po frontě pokračuje podle `resume`.
+    _damageClickSaved(pdd) {
+        if (pdd.hitsLeft > 0) { this._processSpecialQueue(); return; }
+        this.pendingDynamiteDamage = null;
+        // Dvojitá rána: konec obrany si frontu bere sám (viz _vosSavedClick).
+        if (pdd.resume === 'RESPOND_TAIL') { this._vosAimTail(); return; }
+        this._pruneSuzyQueue();
+        if (this.specialActionQueue.length > 0) {
+            this._afterDamageClicks(pdd.resume, true);
+            this._processSpecialQueue();
+        } else {
+            this._afterDamageClicks(pdd.resume, false);
+        }
+    },
+
     _afterDamageClicks(resume, afterQueue) {
         if (resume === 'RESPOND_TAIL') { this._vosAimTail(); return; }
         // Bomba: fáze se obnoví hned (ne přes interruptedPhase – tu mohlo přepsat líznutí

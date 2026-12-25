@@ -30,21 +30,23 @@ const ResponseMixin = {
             // Reakce na KARTU Pivo (Madam Yto, Limonádový Jim – _onBeerCardPlayed).
             // Do fronty se musí dostat DŘÍV, než ji některá z cest níž dobere.
             this._onBeerCardPlayed(playerIdx);
+            // Molly Stark: Pivo mimo její tah (Dvojitá rána, Ruská ruleta) je zahraná karta.
+            this._mollyPlayedOutOfTurn(playerIdx, false);
 
             // Dynamit je tu rozložený na 3 zásahy po 1 (klikání), pravidla ho berou jako
             // -3 najednou. Aby to vyšlo stejně, Joeův druhý život zruší i další zásah
             // (2 HP + pivo → přežije za jedno pivo), a když už žádný nezbývá, léčí.
-            pdd.hitsLeft--;
+            // Každý zrušený zásah byl ztracený život (_lastLifeHit).
+            const savedHit = () => {
+                pdd.hitsLeft--;
+                this._lastLifeHit(playerIdx, pdd.attackerIdx ?? null, pdd.source === 'AIM');
+            };
+            savedHit();
             let extra = gain - 1;
-            while (extra > 0 && pdd.hitsLeft > 0) { pdd.hitsLeft--; extra--; }
+            while (extra > 0 && pdd.hitsLeft > 0) { savedHit(); extra--; }
             if (extra > 0) p.health = Math.min(p.health + extra, p.maxHealth);
 
-            if (pdd.hitsLeft <= 0) {
-                this.pendingDynamiteDamage = null;
-                // Ruská ruleta (Fistful) sem posílá zásahy z krokovače startu tahu →
-                // pokračuje se do něj, ne do kontrol Dynamit/Vězení (viz _afterDamageClicks).
-                this._afterDamageClicks(pdd.resume, false);
-            }
+            this._damageClickSaved(pdd);
             return true;
         }
 
@@ -62,8 +64,7 @@ const ResponseMixin = {
             this._onBeerCardPlayed(playerIdx);
             if (gain > 1) p.health = Math.min(p.health + gain - 1, p.maxHealth);
 
-            this.pendingNoonDamage = null;
-            this._resumeBeginTurn();
+            this._noonSaved(playerIdx);
             return true;
         }
 
@@ -96,6 +97,21 @@ const ResponseMixin = {
         return false;
     },
 
+    // Pravé poledne zachráněné Pivem / Sidem / Batohem: hráč zůstává na 1 životě, fronta
+    // (líznutí Barta Cassidyho, Suzy Lafayette…) doběhne před kontrolami – jako takeNoonHit.
+    _noonSaved(playerIdx) {
+        this.pendingNoonDamage = null;
+        this.phase = "PLAY";
+        this._lastLifeHit(playerIdx, null);
+        this._pruneSuzyQueue();
+        if (this.specialActionQueue.length > 0) {
+            this._continueAfterQueue('BEGIN_TURN');
+            this._processSpecialQueue();
+            return;
+        }
+        this._resumeBeginTurn();
+    },
+
     // Kronika: záchrana posledního života (životy se nehýbou – zásah a záchrana se ruší).
     _logLastLifeSave(playerIdx, card) {
         this.logEvent('heal', { who: this.players[playerIdx]?.name, wi: playerIdx, card,
@@ -106,8 +122,7 @@ const ResponseMixin = {
     sidLastLifeSave(playerIdx, cardIdx1, cardIdx2) {
         const p = this.players[playerIdx];
         if (!p || p.health !== 1 || !hasAbility(p, "Sid Ketchum")) return false;
-        const aliveCount = inPlayCount(this.players);   // duch (Město duchů) se počítá
-        if (aliveCount <= 2) return false;
+        // Ve dvou hráčích platí taky: „nemá efekt" se týká jen KARTY Pivo (FAQ Q25, Q26).
         if (p.hand.length < 2) return false;
         // Fistful – Odražená střela ohrožuje kartu na stole, ne život (viz beerLastLifeSave).
         if (this.phase === "RESPOND" && this.pendingResponse?.ricochet) return false;
@@ -124,10 +139,8 @@ const ResponseMixin = {
             const pdd = this.pendingDynamiteDamage;
             if (!pdd || pdd.playerIdx !== playerIdx) return false;
             pdd.hitsLeft--;
-            if (pdd.hitsLeft <= 0) {
-                this.pendingDynamiteDamage = null;
-                this._afterDamageClicks(pdd.resume, false);   // Ruská ruleta → zpět do startu tahu
-            }
+            this._lastLifeHit(playerIdx, pdd.attackerIdx ?? null, pdd.source === 'AIM');
+            this._damageClickSaved(pdd);
             return true;
         }
 
@@ -135,8 +148,7 @@ const ResponseMixin = {
         if (this.phase === "NOON_DAMAGE") {
             const pnd = this.pendingNoonDamage;
             if (!pnd || pnd.playerIdx !== playerIdx) return false;
-            this.pendingNoonDamage = null;
-            this._resumeBeginTurn();
+            this._noonSaved(playerIdx);
             return true;
         }
 
@@ -170,10 +182,8 @@ const ResponseMixin = {
             if (!pdd || pdd.playerIdx !== playerIdx) return false;
             pay();
             pdd.hitsLeft--;
-            if (pdd.hitsLeft <= 0) {
-                this.pendingDynamiteDamage = null;
-                this._afterDamageClicks(pdd.resume, false);   // Ruská ruleta → zpět do startu tahu
-            }
+            this._lastLifeHit(playerIdx, pdd.attackerIdx ?? null, pdd.source === 'AIM');
+            this._damageClickSaved(pdd);
             return true;
         }
 
@@ -182,8 +192,7 @@ const ResponseMixin = {
             const pnd = this.pendingNoonDamage;
             if (!pnd || pnd.playerIdx !== playerIdx) return false;
             pay();
-            this.pendingNoonDamage = null;
-            this._resumeBeginTurn();
+            this._noonSaved(playerIdx);
             return true;
         }
 
@@ -208,9 +217,18 @@ const ResponseMixin = {
                                     note: 'zachránil poslední život' });
         pr.active = false;
         pr.responded.push(playerIdx);
-        this._adShotEnd();   // Ozbrojení – Big Fifty: výstřel doběhl
+        this._adDuckBack(pr);   // Skrč se! s vylepšením zpátky do ruky (druhé Vedle! nepřišlo)
+        const _duel = pr.sourceCard === CardType.DUEL;
+        const _mass = pr.sourceCard === CardType.GATLING || pr.sourceCard === CardType.INDIANS;
+        const _aim = !_duel && !_mass && !!(pr.vos && pr.vos.aim);
+        // Zásah to byl – záchrana jen vrátila život. Následky zásahu (Odměna, Brokovnice,
+        // Bart Cassidy, valoun…) se posuzují, DOKUD výstřel trvá: Big Fifty cíl umlčuje
+        // až do jeho konce, takže ani Odměna před ním neplatí.
+        if (!_duel && !_mass) this._vosOnBangHit(pr);
+        this._lastLifeHit(playerIdx, pr.originatorIdx ?? null, _aim);
+        if (!_aim) this._adShotEnd();   // Ozbrojení – Big Fifty: výstřel doběhl
 
-        if (pr.sourceCard === CardType.DUEL) {
+        if (_duel) {
             // Pivo/Sid zachránilo život – duel končí (target přežil)
             const originator = this.players[pr.originatorIdx];
             const initialTarget = this.players[pr.initialTargetIdx];
@@ -219,16 +237,18 @@ const ResponseMixin = {
             this.phase = "PLAY";
             this._releaseMollyDeferred();   // Duel skončil → uvolni Mollyiny odložené náhrady
             this._processSpecialQueue();
-        } else if (pr.sourceCard === CardType.GATLING || pr.sourceCard === CardType.INDIANS) {
+        } else if (_mass) {
             this._advanceMassAttack(playerIdx, pr.originatorIdx, pr.sourceCard);
             this._processSpecialQueue();
         } else {
-            // Údolí stínů: Pivo / Sid / Batoh zachránily poslední život, ale ZÁSAH to byl –
-            // odměnu (Odměna) i odhoz (Brokovnice) to nepřebíjí (viz _vosOnBangHit).
-            this._vosOnBangHit(pr);
             // Dvojitá rána: záchrana zrušila JEDEN ze dvou ztracených životů – druhý se
-            // kliká (a na posledním životě se proti němu zase smí zachraňovat).
-            if (pr.vos && pr.vos.aim) { this._startAimHits(playerIdx, pr.originatorIdx, 1); return; }
+            // kliká (a na posledním životě se proti němu zase smí zachraňovat). Líznutí za
+            // první zásah i za záchranné Pivo doběhnou hned.
+            if (_aim) {
+                this._startAimHits(playerIdx, pr.originatorIdx, 1);
+                this._processSpecialQueue();
+                return;
+            }
             this.phase = "PLAY";
             // Fistful of Cards: běží-li série zásahů, pošli hned další (viz logic/fistful.js).
             if (!this._afterFistfulHit()) this._processSpecialQueue();
@@ -287,6 +307,8 @@ const ResponseMixin = {
             // se spotřebovala a zůstává v odhozu, i když druhé Vedle! nepřišlo. Hráč prostě
             // schytá zásah. Odměna za Úhyb (UHYB_DRAW ve frontě) proto platí dál: karta byla
             // zahraná. Vezme si ji ale jen ten, kdo zásah přežil (viz níž).
+            // (Skrč se! s vylepšením se vrací i tak – vylepšení je zaplacené.)
+            this._adDuckBack(this.pendingResponse);
             if (this.pendingResponse.partialMisses?.length > 0) {
                 this.pendingResponse.partialMisses = [];
                 this.missesPlayed = 0;
@@ -361,8 +383,11 @@ const ResponseMixin = {
             const gtrReact = fromBoard && !!this.gtrTrain && (gtrVia != null ||
                 player.board.some(c => c && c.id === boardCardId && c.railcar));
             const gtrWeapon = gtrReact && !!player.weapon && player.weapon.id === boardCardId && boardCardId !== -1;
-            const sourceArr = fromBoard ? player.board : player.hand;
-            const sourceIdx = gtrWeapon ? -1 : (fromBoard ? player.board.findIndex(c => c.id === boardCardId) : cardIdx);
+            // Služební / Spací vůz smí odhodit i modrou kartu z RUKY (`boardCardId` je její ID).
+            const inHandAt = gtrReact && !gtrWeapon ? player.hand.findIndex(c => c && c.id === boardCardId) : -1;
+            const sourceArr = fromBoard && inHandAt === -1 ? player.board : player.hand;
+            const sourceIdx = gtrWeapon ? -1 : inHandAt !== -1 ? inHandAt
+                : (fromBoard ? player.board.findIndex(c => c.id === boardCardId) : cardIdx);
             const card = gtrWeapon ? player.weapon : sourceArr[sourceIdx];
             if (!card) return;
 

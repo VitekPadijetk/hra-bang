@@ -15,6 +15,10 @@ if (typeof isInPlay === 'undefined' && typeof require === 'function') {
 if (typeof inPlayCount === 'undefined' && typeof require === 'function') {
     globalThis.inPlayCount = require('./core/distance.js').inPlayCount;
 }
+// Divoký západ – Zuřivá Doroty: kdo zrovna hraje „jako ve svém tahu" (poručený).
+if (typeof actingIdx === 'undefined' && typeof require === 'function') {
+    globalThis.actingIdx = require('./core/distance.js').actingIdx;
+}
 // Stínoví pistolníci (Zlatá horečka): „smí si hráč doplnit život?" – stín ne.
 if (typeof canHeal === 'undefined' && typeof require === 'function') {
     globalThis.canHeal = require('./core/distance.js').canHeal;
@@ -374,7 +378,7 @@ if (typeof luzenaFree === 'undefined' && typeof require === 'function') {
     const __gr = require('./core/goldRush.js');
     globalThis.gearCostFor = __gr.gearCostFor;
     globalThis.luzenaFree = __gr.luzenaFree;
-    globalThis.jackyExtraBangs = __gr.jackyExtraBangs;
+    globalThis.jackyTargets = __gr.jackyTargets;
     globalThis.JACKY_COST = __gr.JACKY_COST;
     globalThis.JOSH_COST = __gr.JOSH_COST;
     globalThis.joshMcCloudOk = __gr.joshMcCloudOk;
@@ -493,6 +497,7 @@ class GameState {
         // Viz logic/wildWest.js.
         this.pendingDorothy = null;
         this._dorothyOwnerIdx = null;
+        this._dorothyActorIdx = null;   // poručený, dokud dobíhá efekt jeho karty (actingIdx)
         this._dorothyUsed = 0;
         this._dorothyDone = [];
         this._dorothyReveal = null;
@@ -577,8 +582,8 @@ class GameState {
     }
 
     // Deleguje na sdílenou čistou funkci z core/distance.js (this == {players}).
-    getDistance(fromIdx, toIdx) {
-        return computeDistance(this, fromIdx, toIdx);
+    getDistance(fromIdx, toIdx, opts = null) {
+        return computeDistance(this, fromIdx, toIdx, opts);
     }
 
     canHit(attackerIdx, targetIdx) {
@@ -608,8 +613,8 @@ class GameState {
     // zelené Vedle!) žádný efekt. Platí, jen když útočí ona sama (aktuální hráč). Dosah řeší
     // computeDistance (core/distance.js), tady se gate-uje Barel a zelené reakce.
     _belleIgnoresBoard(attackerIdx) {
-        return attackerIdx === this.currentPlayerIndex &&
-               hasAbility(this.players[this.currentPlayerIndex], "Belle Star");
+        const act = actingIdx(this);   // pod Zuřivou Doroty poručený hráč
+        return attackerIdx === act && hasAbility(this.players[act], "Belle Star");
     }
 
     // Limit karet v ruce na konci tahu. Normálně = počet životů; Sean Mallory (Dodge City)
@@ -680,6 +685,7 @@ class GameState {
             this.currentPlayerIndex = this._dorothyOwnerIdx;
             this._dorothyOwnerIdx = null;
         }
+        this._dorothyActorIdx = null;
         // Divoký západ – John Pain: pojistka pro větve, které frontu odložených akcí
         // neberou (Vězení sebralo tah, Vendeta neuspěla) – nejpozději na konci tahu.
         this._drainJohnPain();

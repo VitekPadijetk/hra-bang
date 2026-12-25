@@ -21,6 +21,13 @@ const DrawMixin = {
         // první krok – Peyote, Kit Carlson i Black Jack si fázi lízání přebírají celou.
         // Až kolečko doběhne, zavolá _advanceGrinner startDrawPhase znovu; podruhé už
         // schopnost neprojde (_grinnerTurn), takže nic pod tímhle řádkem neběží dvakrát.
+        // Kopie Very Custer z minulého tahu ale vyprší ještě předtím (níž si volí novou), jinak
+        // by starou schopnost Youla Grinnera použila i na začátku dalšího tahu.
+        const _vera = this.getCurrentPlayer();
+        if (_vera.character === "Vera Custer" && _vera._veraCopiedTurn !== this.turnId) {
+            _vera._copiedCharacter = null;
+            _vera._greygoryChars = null;
+        }
         if (this._startGrinner()) return;
         const player = this.getCurrentPlayer();
         player.bangsPlayedThisTurn = 0;
@@ -86,10 +93,11 @@ const DrawMixin = {
     // i Kit Carlson (kolik odkryje a nechá si) a Black Jack (základ pro bonus za červenou).
     //   Dodge City: Pixie Pete 3, Bill Noface 1 + 1 za každé zranění
     //   High Noon:  Město duchů 3 (základ), Žízeň −1, Příjezd vlaku +1
-    // FAQ X3: duch Pixie Pete líže 4 (3+1), duch Bill Noface 5 (vlastní vzorec s 0 životy).
+    // Oficiální FAQ (Dodge City i High Noon, Q14): duch Pixie Pete líže 3 – obojí říká
+    // „lízni si 3", nesčítá se to –, duch Bill Noface 5 (vlastní vzorec s 0 životy).
     _drawCountFor(player) {
         let n = player._ghost ? 3 : 2;
-        if (hasAbility(player, "Pixie Pete")) n += 1;
+        if (hasAbility(player, "Pixie Pete")) n = 3;
         else if (hasAbility(player, "Bill Noface")) n = 1 + (player.maxHealth - player.health);
         if (this.hasEvent('ZIZEN')) n -= 1;
         if (this.hasEvent('PRIJEZD_VLAKU')) n += 1;
@@ -242,8 +250,8 @@ const DrawMixin = {
             // Kolik karet měla hromádka PŘED líznutím – potřebují to odkryté řady
             // (Kit Carlson / Claus), viz _revealAnim. Pod Opuštěným dolem (Fistful) se
             // ve fázi 1 líže z odhozu, takže se počítá on.
-            const fromDiscard = this._mineTurn && ds.isStartOfTurn;
-            const deckBefore = fromDiscard ? this.deck.discardPile.length : this.deck._drawPile.length;
+            const mineBefore = this._mineTurn && ds.isStartOfTurn ? this.deck.discardPile.length : 0;
+            const deckBefore = mineBefore + this.deck._drawPile.length;
             const card = this._mineDrawCard(ds);
             // `draw()` vrátí null jedině tehdy, když jsou prázdné OBĚ hromádky (dobírací
             // i odhoz – míchání se o to pokusilo a nemělo z čeho). Do toho stavu se hra
@@ -276,7 +284,7 @@ const DrawMixin = {
                     needed: Math.min(Math.max(1, (ds.kitNeeded || 2) - ds.cardsDrawn), revealed.length),
                     extra: ds.kitExtra || 0,
                     // Rozdání řady (a případné míchání uprostřed) si řídí klient – viz _revealAnim.
-                    anim: this._revealAnim(deckBefore, revealed.length),
+                    anim: this._revealAnim(deckBefore, revealed.length, mineBefore),
                 };
                 this.drawPhaseState.active = false;
                 this.phase = "KIT_CARLSON";
@@ -306,7 +314,7 @@ const DrawMixin = {
                 // Rozdání řady (a případné míchání uprostřed) si řídí klient – viz _revealAnim.
                 this.clausState = { revealed, picked: [], keep, taken: 0, queue,
                                     toIdx: this.currentPlayerIndex,
-                                    anim: this._revealAnim(deckBefore, revealed.length) };
+                                    anim: this._revealAnim(deckBefore, revealed.length, mineBefore) };
                 this.phase = "CLAUS_GIVE";
                 return;
             }
@@ -314,6 +322,7 @@ const DrawMixin = {
             if (hasAbility(player, "Black Jack") && ds.cardsDrawn === 1 && ds.isStartOfTurn
                 && !ds.blackJackWaitingForThird && !ds.noBlackJack) {
                 ds.blackJackCard = card;
+                ds.blackJackMine = mineBefore > 0;   // Opuštěný důl: klient ví, odkud letí
                 this.phase = "BLACK_JACK_CHECK";
                 return;
             }
@@ -347,20 +356,21 @@ const DrawMixin = {
     //   'blocking'  – došel dřív → rozdá se `dealtBefore`, zamíchá se, dorozdá se zbytek.
     // Míchání si přebírá klientská cinematika, takže se legacy reshuffle_anim (a s ním
     // i zdržení broadcastu v handleReshuffleAndBroadcast) potlačí – přesně jako v openStore.
-    _revealAnim(deckBefore, dealt) {
+    // `mineBefore` = Opuštěný důl (Fistful): tolik karet leželo v odhozu, ze kterého se líže
+    // napřed; `mineN` říká klientovi, kolik prvních karet řady letí odtamtud.
+    _revealAnim(deckBefore, dealt, mineBefore = 0) {
         const before = Math.max(0, deckBefore | 0);
         const n = Math.max(0, dealt | 0);
         const shuffleCount = this.deck._reshuffleOccurred ? (this.deck._reshuffleCount || 0) : 0;
         // 'blocking'/'proactive' POPISUJÍ MÍCHÁNÍ – bez něj musí být 'none', jinak klient
-        // přehraje míchací cinematiku, která se nikdy nestala. Nastane to pod Opuštěným
-        // dolem (Fistful): odhoz dojde uprostřed odkrývání, důl se vypne a zbytek řady se
-        // dolízne z dobíracího balíčku – karet je dost, takže se nic nemíchá.
+        // přehraje míchací cinematiku, která se nikdy nestala.
         const mode = !shuffleCount ? 'none'
                    : (before < n ? 'blocking' : (before === n ? 'proactive' : 'none'));
         this.deck._reshuffleOccurred = false;
         this.deck._reshuffleCount = 0;
         this.deck._reshuffleWasProactive = false;
-        return { dealtBefore: Math.min(before, n), mode, shuffleCount, total: n, origCount: before };
+        return { dealtBefore: Math.min(before, n), mode, shuffleCount, total: n,
+                 origCount: Math.max(0, before - mineBefore), mineN: Math.min(mineBefore, n) };
     },
 
     _finishDraw() {
@@ -511,8 +521,9 @@ const DrawMixin = {
             // draw() bere z konce pole, takže se vrací odzadu (poslední odkrytá jde dolů).
             for (let i = kc.revealed.length - 1; i >= 0; i--) {
                 if (pickedSet.has(i)) continue;
-                // Pod Opuštěným dolem (Fistful) si je vzal z odhozu, takže se tam i vrací.
-                if (this._mineTurn) this.deck.returnToDiscardTop(kc.revealed[i]);
+                // Pod Opuštěným dolem (Fistful) se karta vrací na tu hromádku, ze které přišla
+                // (prvních `mineN` z odhozu, zbytek z balíčku).
+                if (i < ((kc.anim && kc.anim.mineN) || 0)) this.deck.returnToDiscardTop(kc.revealed[i]);
                 else this.deck.returnToTop(kc.revealed[i]);
             }
             const extra = kc.extra || 0;

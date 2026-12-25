@@ -50,6 +50,7 @@ const FistfulMixin = {
         (this.players || []).forEach(p => { p._lawCardId = null; p._roleRevealed = false; p._bbOfferedTurn = null; });
         const on = options.expansions && options.expansions.fistful;
         if (!on || !Array.isArray(this.fistfulCardData)) return;
+        if (this._singleEventDeckOn(options)) return;   // karty leží v balíčku High Noonu
 
         const pool = this.fistfulCardData
             .map(c => ({ id: c.id, key: c.key, name: c.name, art: c.art, text: c.text || null }));
@@ -98,32 +99,14 @@ const FistfulMixin = {
     // schopnosti postav (FAQ Q04: José Delgado odhazuje na odhoz a líže z balíčku)
     // i pozůstalost vyřazeného hráče.
     //
-    // Rozhoduje se JEDNOU za tah, na začátku fáze lízání (`_startMineTurn`): nejsou-li
-    // v odhozu karty na celé lízání, hráč si podle FAQ Q03 lízne všechno z dobíracího
-    // balíčku a odhazuje normálně – tedy důl se pro tenhle tah neuplatní vůbec.
+    // Platí celý tah (`_startMineTurn` na začátku fáze lízání). Líže se z odhozu, DOKUD
+    // v něm karty jsou – co chybí, dobere se z balíčku –, a odhoz nad limit jde na balíček
+    // vždycky (karta: „pokud je to možné, táhne z odhazovacího…").
     // `_mineTurn` je prosté pole stavu → doteče přes room_update i ke klientovi, který
     // podle něj kreslí, ze které hromádky se ve fázi lízání bere.
     // Nuluje ho `_beginTurn` (logic/highNoon.js), takže platí přesně jeden tah.
     _startMineTurn() {
-        this._mineTurn = false;
-        if (!this.hasEvent('OPUSTENY_DUL')) return;
-        const p = this.getCurrentPlayer();
-        if (!p) return;
-        this._mineTurn = this.deck.discardPile.length >= this._mineNeeded(p);
-    },
-
-    // Kolik karet si fáze lízání z hromádky vezme. Kit Carlson a Claus "The Saint"
-    // odkrývají celou řadu naráz, takže potřebují víc, než si nechají; Jesse Jones
-    // a Pat Brennan naopak můžou vzít míň (jednu berou odjinud) – počítá se ta horní
-    // hranice, protože se rozhoduje dřív, než si hráč zvolí.
-    _mineNeeded(player) {
-        if (hasAbility(player, "Kit Carlson")) return 3;   // KIT_REVEAL (logic/draw.js)
-        if (hasAbility(player, "Black Jack")) return this._drawCountFor(player) + 1;   // ♥/♦ → karta navíc
-        if (hasAbility(player, "Claus the Saint")) {
-            const others = this.players.filter((q, i) => i !== this.currentPlayerIndex && isInPlay(q)).length;
-            return this._drawCountFor(player) + others;
-        }
-        return this._drawCountFor(player);
+        this._mineTurn = this.hasEvent('OPUSTENY_DUL') && !!this.getCurrentPlayer();
     },
 
     // Jedna karta pro fázi lízání. Z odhozu se bere JEN ve fázi 1 (`isStartOfTurn`);
@@ -135,10 +118,7 @@ const FistfulMixin = {
     // uvázne ve fázi DRAW s prázdnými hromádkami.
     _mineDrawCard(ds) {
         if (!this._mineTurn || !ds?.isStartOfTurn) return this.deck.draw();
-        // Pojistka: fáze lízání MUSÍ vždycky dojít do konce, jinak zůstane hra viset ve
-        // fázi DRAW (bot klika donekonečna). Odhoz sice `_startMineTurn` na celou fázi
-        // spočítal, ale úplně přesně to jít nemusí – proto se zbytek v nouzi dobere
-        // klasicky z balíčku.
+        // Došel odhoz → zbytek fáze 1 z dobíracího balíčku.
         return this.deck.discardPile.length ? this.deck.drawFromDiscard() : this.deck.draw();
     },
 
@@ -666,6 +646,17 @@ const FistfulMixin = {
         // modrou kartu, i zbraň) účinkují jako Vedle! – gtrReactOk (core/trainRobbery.js).
         if (fromBoard && this.gtrTrain && gtrReactOk(this, playerIdx, opts.cardId, opts.gtrVia)) {
             const isWeapon = !!p.weapon && p.weapon.id === opts.cardId;
+            const hi = isWeapon ? -1 : p.hand.findIndex(c => c && c.id === opts.cardId);
+            if (hi !== -1) {   // Služební vůz: modrá karta z ruky
+                const paid = p.hand.splice(hi, 1)[0];
+                this.deck.discard(paid);
+                this._gtrReacted(playerIdx, paid, opts.gtrVia);
+                this.logEvent('event', { card: 'Ruská ruleta', who: p.name, msg: `odhazuje ${paid.name}` });
+                this.checkSuzyLafayette(p);
+                this._mollyPlayedOutOfTurn(playerIdx, false);
+                this._rouletteAdvanceAfterDiscard();
+                return { card: paid, fromBoard: false, boardIdx: null };
+            }
             const bi = isWeapon ? -1 : p.board.findIndex(c => c && c.id === opts.cardId);
             const car = isWeapon ? p.weapon : p.board[bi];
             if (isWeapon) p.weapon = { id: -1, name: "Colt .45", type: CardType.WEAPON, props: { range: 1 } };

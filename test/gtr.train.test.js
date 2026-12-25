@@ -140,7 +140,7 @@ test('platba: Calamity zaměňuje BANG!/Vedle!; barva přes Požehnání; hodnot
     assert.equal(T.gtrCardPays(g, 0, 'SPADES', CAR(g, 'GTR_DINING')), false);
 });
 
-test('platba: kartou ze stolu (zbraň → Colt), Virginian City 2 karty, Tombrock 1 život', () => {
+test('platba: kartou ze stolu (zbraň → Colt), Yooma 2 karty, Tombrock 1 život', () => {
     const g = gtrGame(3, { pos: 1, costs: ['BLUE', 'TWO_ANY', 'LIFE'] });
     const p = g.players[0];
     const gun = mkCard(CardType.WEAPON, { name: 'Schofield', props: { range: 2 } });
@@ -149,7 +149,7 @@ test('platba: kartou ze stolu (zbraň → Colt), Virginian City 2 karty, Tombroc
     assert.equal(p.weapon.id, -1, 'zpátky Colt');
     assert.ok(g.deck.discardPile.includes(gun));
 
-    // Virginian City: 2 různé karty.
+    // Yooma: 2 různé karty.
     const g2 = gtrGame(3, { pos: 2, costs: ['BLUE', 'TWO_ANY', 'LIFE'] });
     const a = g2.players[0].hand[give(g2, 0, CardType.BANG)];
     const b = g2.players[0].hand[give(g2, 0, CardType.BEER)];

@@ -310,6 +310,15 @@ function _menuShadowToggle(act, on) {
         `<span>Stínoví pistolníci <span class="bu-label-aside">— vyřazení se na svůj tah vracejí jako stín</span></span></button>`;
 }
 
+// Přepínač „Události ve dvou balíčcích" (S11, S16) – jen když se hrají obě rozšíření.
+function _menuTwoDecksToggle(act, exps, oneDeck) {
+    if (!twoDecksVisible(exps)) return '';
+    const on = !oneDeck;
+    return `<button class="bu-extra${on ? ' on' : ''}" data-act="${act}" aria-pressed="${on}">` +
+        `<span class="bu-box">${on ? '✔' : ''}</span>` +
+        `<span>Události ve dvou balíčcích <span class="bu-label-aside">— vypnuté = High Noon a Fistful v jednom</span></span></button>`;
+}
+
 // Chystané rozšíření: stejná karta, ale bez data-act a `disabled` – klik nic nepošle.
 function _menuSoonCard(e) {
     return `<button class="bu-check soon" disabled aria-disabled="true" title="Rozšíření se připravuje">` +
@@ -420,7 +429,7 @@ const MENU_SCREENS = {
         const blocked = !!createGameBlocker(args);
         const open = !!App.createAdvanced;
         const advRows = visibleAdvancedOptions(exps)
-            .map(o => _menuCheck('bu-opt', 'createAdv', o.key, o.label, o.hint, !!opts[o.key])).join('');
+            .map(o => _menuCheck('bu-opt', 'createAdv', o.key, o.label, o.hint, advancedOptionOn(opts, o))).join('');
         return `
 ${_menuHead('Vytvořit novou hru', 'Nastavení platí od začátku hry a pak se nemění')}
 <div class="bu-scroll"><div class="bu-form">
@@ -463,7 +472,8 @@ ${_menuBar(esc(createGameSummary(args)),
             `<button class="bu-extra${extraOn ? ' on' : ''}" data-act="botHnExtra" aria-pressed="${extraOn}">` +
             `<span class="bu-box">${extraOn ? '✔' : ''}</span>` +
             `<span>Přibalené karty <span class="bu-label-aside">— Nová identita a Želízka z Fistfulu</span></span></button>`;
-        const shadows = _menuShadowToggle('botShadows', !!App.botGameShadows);
+        const shadows = _menuTwoDecksToggle('botOneDeck', exps, !!App.botGameOneDeck) +
+            _menuShadowToggle('botShadows', !!App.botGameShadows);
         return `
 ${_menuHead('Sledovat hru botů', 'Hra bez lidí · rozjede se hned')}
 <div class="bu-scroll"><div class="bu-form">
@@ -683,7 +693,8 @@ ${_menuBar(null, actions)}`;
             `<button class="bu-extra${extraOn ? ' on' : ''}" data-act="debugHnExtra" aria-pressed="${extraOn}">` +
             `<span class="bu-box">${extraOn ? '✔' : ''}</span>` +
             `<span>Přibalené karty <span class="bu-label-aside">— Nová identita a Želízka z Fistfulu</span></span></button>`;
-        const shadows = _menuShadowToggle('debugShadows', !!App.debugShadows);
+        const shadows = _menuTwoDecksToggle('debugOneDeck', App.debugExpansions, !!App.debugOneDeck) +
+            _menuShadowToggle('debugShadows', !!App.debugShadows);
         const sims = DEBUG_SIMS.map(a =>
             `<button class="bu-sim" data-act="${a.act}">${esc(a.label)}</button>`).join('');
         const rows = (App.socketLog || []).map(socketLogLine);
@@ -797,7 +808,12 @@ const MENU_ACTIONS = {
         _menuToggleExpansion(App.createOptions.expansions, key, () => { App.createOptions.highNoonExtra = true; });
     },
     createAdvOpen() { App.createAdvanced = !App.createAdvanced; renderUI(); },
-    createAdv(key) { App.createOptions[key] = !App.createOptions[key]; renderUI(); },
+    createAdv(key) {
+        const o = ADVANCED_OPTIONS.find(x => x.key === key);
+        if (!o) return;
+        App.createOptions[key] = !advancedOptionOn(App.createOptions, o);
+        renderUI();
+    },
     createGame() {
         const name = (App.createGameName || '').trim();
         if (createGameBlocker({ count: App.createPlayerCount, title: name, playerName })) return;
@@ -815,11 +831,12 @@ const MENU_ACTIONS = {
     },
     botHnExtra() { App.botGameHighNoonExtra = !App.botGameHighNoonExtra; renderUI(); },
     botShadows() { App.botGameShadows = !App.botGameShadows; renderUI(); },
+    botOneDeck() { App.botGameOneDeck = !App.botGameOneDeck; renderUI(); },
     startBotGame() {
         App.ignoreRoomId = null;   // vstupujeme do hry (jako u sledování) – filtr už nemá co blokovat
         socket.emit('create_bot_game', {
             count: App.botGameCount || 4,
-            options: botGameOptions(App.botGameExpansions, App.botGameHighNoonExtra, App.botGameShadows),
+            options: botGameOptions(App.botGameExpansions, App.botGameHighNoonExtra, App.botGameShadows, App.botGameOneDeck),
         });
     },
 
@@ -888,6 +905,7 @@ const MENU_ACTIONS = {
     },
     debugHnExtra() { App.debugHighNoonExtra = !App.debugHighNoonExtra; renderUI(); },
     debugShadows() { App.debugShadows = !App.debugShadows; renderUI(); },
+    debugOneDeck() { App.debugOneDeck = !App.debugOneDeck; renderUI(); },
     debugStart() {
         socket.emit('debug_start', debugStartPayload({
             count: App.debugPlayerCount || 4,
@@ -895,6 +913,7 @@ const MENU_ACTIONS = {
             exps: App.debugExpansions,
             hnExtra: App.debugHighNoonExtra,
             shadows: App.debugShadows,
+            oneDeck: App.debugOneDeck,
         }));
     },
 

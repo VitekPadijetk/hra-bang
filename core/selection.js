@@ -300,7 +300,9 @@ function decideCardClick(ctx) {
     // s cílem se míří (cíl podle kopírované karty – gtrBagTargetOk, view/board.js).
     if (card.type === "Pytel peněz") {
         const spec = gtrBagSpec(state);
-        return { type: 'SELECT', index, action: spec && spec.aim ? 'GTR_BAG' : 'PLAY_CARD' };
+        // Kopie Vodojemu a Výhybky se vybírá stejně jako originál (vagon / dvě karty).
+        const own = spec && { GTR_WATER: 'GTR_WATER', GTR_SWITCH: 'GTR_SWITCH' }[spec.effect];
+        return { type: 'SELECT', index, action: own || (spec && spec.aim ? 'GTR_BAG' : 'PLAY_CARD') };
     }
     return { type: 'SELECT', index, action: getActionForCard(card, abilitiesOf(me)) };
 }

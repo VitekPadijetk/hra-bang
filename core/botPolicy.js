@@ -44,6 +44,9 @@ if (typeof require === 'function') {
     if (typeof teamRole === 'undefined') {
         globalThis.teamRole = require('./roles.js').teamRole;
     }
+    if (typeof actingIdx === 'undefined') {
+        globalThis.actingIdx = require('./distance.js').actingIdx;
+    }
     if (typeof inPlayCount === 'undefined') {
         globalThis.inPlayCount = require('./distance.js').inPlayCount;
     }
@@ -301,6 +304,7 @@ if (typeof require === 'function') {
     if (typeof joshUsesThisTurn === 'undefined') {
         const __gr4 = require('./goldRush.js');
         globalThis.jackyMurietaOk = __gr4.jackyMurietaOk;
+        globalThis.jackyTargets = __gr4.jackyTargets;
         globalThis.joshMcCloudOk = __gr4.joshMcCloudOk;
         globalThis.joshUsesThisTurn = __gr4.joshUsesThisTurn;
         globalThis.raddieSnakeOk = __gr4.raddieSnakeOk;
@@ -545,7 +549,7 @@ function gtrBotBag(state, idx, beliefs, any) {
             if (t !== -1 && ok(t)) return { score: 24, aim: true, targetIdx: t };
         } else {
             const e = rankEnemies(state, idx, beliefs, false).find(x => ok(x.idx));
-            if (e) return { score: spec.aim === 'shoot' ? 40 : 28, aim: true, targetIdx: e.idx };
+            if (e) return { score: spec.aim === 'shoot' || spec.aim === 'knife' ? 40 : 28, aim: true, targetIdx: e.idx };
         }
         if (!any) return null;
         const t = (state.players || []).findIndex((p, i) => ok(i));
@@ -554,6 +558,33 @@ function gtrBotBag(state, idx, beliefs, any) {
     const DRAW = ['STAGECOACH', 'WELLS_FARGO', 'AD_CARAVAN', 'GTR_NEXT_STOP', 'STORE'];
     const HEAL = ['BEER', 'LAST_CALL', 'SALOON', 'heal_self_2', 'AD_NIP'];
     const AOE = ['INDIANS', 'GATLING', 'BANDIDOS', 'TORNADO', 'POKER', 'GTR_WANTED', 'brawl'];
+    // Kopie karet, které hýbou vlakem / stoly: volba jako u originálu, jen indexem Pytle.
+    const bi = me.hand.findIndex(c => c && c.type === 'Pytel peněz');
+    if (spec.effect === 'GTR_WATER') {
+        let best = null;
+        ((state.gtrTrain && state.gtrTrain.cars) || []).forEach((car, ci) => {
+            if (!gtrWaterOk(state, idx, ci)) return;
+            const tg = gtrPlaceTargets(state, idx, car);
+            const cv = gtrCarValue(state, idx, car, beliefs);
+            const good = !!cv.value && cv.placeOn != null && tg.includes(cv.placeOn);
+            if (!good && !any) return;
+            const v = good ? cv.value : 0;
+            const on = good ? cv.placeOn : tg.includes(idx) ? idx : tg[0];
+            if (on == null || (best && best.v >= v)) return;
+            best = { v, payload: { index: bi, gtrCar: ci, ...(car.placeAny ? { placeOn: on } : {}) } };
+        });
+        return best ? { score: 14 + best.v, aim: false, act: { event: 'play_card', payload: best.payload } } : null;
+    }
+    if (spec.effect === 'GTR_SWITCH') {
+        const sw = gtrBotSwitch(state, idx, beliefs, any);
+        return sw ? { score: 12 + sw.gain, aim: false, act: { event: 'gtr_switch',
+            payload: { cardIdx: bi, mineId: sw.mineId, targetIdx: sw.ti, theirsId: sw.theirsId } } } : null;
+    }
+    if (spec.effect === 'GTR_FULL_STEAM') {
+        const good = gtrIronGood(state, idx, beliefs);
+        return { score: good ? 24 : 5, aim: false,
+                 act: { event: 'play_card', payload: { index: bi, fullSteam: good ? 'double' : 'cancel' } } };
+    }
     if (DRAW.includes(spec.effect)) return { score: 30, aim: false };
     if (HEAL.includes(spec.effect) && canHeal(me) && me.health < me.maxHealth) return { score: 26, aim: false };
     if (AOE.includes(spec.effect)) {
@@ -612,7 +643,7 @@ function gtrBotUses(state, idx, beliefs) {
             case 'GTR_SLEEPER': {
                 // BANG! navíc za nejméně cennou modrou kartu (vlastní Vězení / Dynamit = zisk).
                 const pay = gtrBlueSources(state, idx, car.id)
-                    .map(c => ({ c, v: boardCardValue(c) })).sort((a, b) => a.v - b.v)[0];
+                    .map(c => ({ c, v: gtrBlueCost(me, c) })).sort((a, b) => a.v - b.v)[0];
                 if (!pay || pay.v > 1) return;
                 const tgt = shootTargets(state, idx, beliefs)
                     .find(e => gtrUseOk(state, idx, car, { targetIdx: e.idx, gtrPay: pay.c.id }));
@@ -667,13 +698,22 @@ function gtrBotUses(state, idx, beliefs) {
     return out;
 }
 
+// Kolik bota stojí modrá karta, kterou platí Služební / Spací vůz. Z ruky je levnější než
+// ze stolu (tam už slouží) – a kopie toho, co už leží na stole, nestojí nic.
+function gtrBlueCost(me, c) {
+    if (!(me.hand || []).includes(c)) return boardCardValue(c);
+    if ((me.board || []).some(b => b && b.name === c.name)) return 0;
+    return Math.max(0, boardCardValue(c)) * 0.75;
+}
+
 // Obrana vagonem (RESPOND): nejlevnější platba z gtrReactOptions, nebo null.
 function gtrBotReact(state, idx) {
     const me = state.players[idx];
     const opts = gtrReactOptions(state, idx);
     if (!opts.length) return null;
-    const card = (id) => (me.weapon && me.weapon.id === id) ? me.weapon : (me.board || []).find(c => c && c.id === id);
-    const best = opts.map(o => ({ o, v: boardCardValue(card(o.payId)) })).sort((a, b) => a.v - b.v)[0];
+    const card = (id) => (me.weapon && me.weapon.id === id) ? me.weapon
+        : (me.board || []).find(c => c && c.id === id) || (me.hand || []).find(c => c && c.id === id);
+    const best = opts.map(o => ({ o, v: gtrBlueCost(me, card(o.payId)) })).sort((a, b) => a.v - b.v)[0];
     return { event: 'respond_to_card', payload: { playerIdx: idx, cardIndex: null, boardCardId: best.o.payId,
                                                   ...(best.o.via !== best.o.payId ? { gtrVia: best.o.via } : {}) } };
 }
@@ -1696,6 +1736,7 @@ function forcedLawIntent(state, myIndex, beliefs, card, cardIdx) {
         case 'GTR_BAG': {
             const pk = gtrBotBag(state, myIndex, beliefs, true);
             if (!pk) return null;
+            if (pk.act) return pk.act;
             return pk.aim ? special(pk.targetIdx) : { event: 'play_card', payload: cardIdx };
         }
         // Velká vlaková loupež – Výhybka: vynucená → nejlepší dostupná výměna (i ztrátová).
@@ -1906,7 +1947,7 @@ function decidePlay(state, myIndex, beliefs) {
         // Velká vlaková loupež – Pytel peněz: kopie vrchní hnědé karty odhozu.
         if (action === 'GTR_BAG') {
             const pick = gtrBotBag(state, myIndex, beliefs, false);
-            if (pick) consider(pick.score, pick.aim
+            if (pick) consider(pick.score, pick.act ? pick.act : pick.aim
                 ? { event: 'play_special', payload: { attackerIdx: myIndex, targetIdx: pick.targetIdx, cardIdx: i } }
                 : { event: 'play_card', payload: i });
             return;
@@ -2206,7 +2247,7 @@ function decidePlay(state, myIndex, beliefs) {
 
     // ── Ozbrojení a nebezpeční – Mexicali Kid: výstřel za 2 žetony ──────────
     if (adMexicaliOk(state, myIndex)) {
-        const tg = shootTargets(state, myIndex, beliefs).find(e => adQuickTargets(state, myIndex).includes(e.idx));
+        const tg = shootTargets(state, myIndex, beliefs).find(e => adQuickTargets(state, myIndex, true).includes(e.idx));
         const pay = tg ? adBotPay(state, myIndex, AD_MEXICALI_COST) : null;
         if (tg && pay) consider(45 + (5 - Math.min(tg.health, 5)),
             { event: 'ad_mexicali', payload: { targetIdx: tg.idx, pay } });
@@ -2606,21 +2647,18 @@ function decidePlay(state, myIndex, beliefs) {
             joshUsesThisTurn(state, myIndex) < JOSH_BOT_CAP && spendOk(12)) {
             consider(12, { event: 'josh_mccloud', payload: {} });
         }
-        // Jacky Murieta: 2 valouny za BANG! navíc. Vyplatí se JEN když je limit už
-        // vyčerpaný a v ruce leží karta Bang! na někoho v dostřelu – jinak by si za
-        // valouny koupil právo, které neuplatní.
-        if (jackyMurietaOk(state, myIndex) && _nug - JACKY_COST >= _save && !bangLimitFree(state, me)) {
-            const _hasBang = me.hand.some(c => c && !c._placeholder && bangCardFromHand(state, me, myIndex, c)
-                                               && !preacherBlocks(state, me, myIndex, c));
-            const _tgt = _hasBang && shootTargets(state, myIndex, beliefs)
-                .find(e => computeCanHit(state, myIndex, e.idx));
-            if (_tgt) consider(19, { event: 'jacky_murieta', payload: {} });
+        // Jacky Murieta: 2 valouny za výstřel bez karty. Valoun se zásahem vrátí, takže
+        // na nepřítele v dostřelu se vyplatí skoro vždycky.
+        if (jackyMurietaOk(state, myIndex) && _nug - JACKY_COST >= _save) {
+            const _reach = jackyTargets(state, myIndex);
+            const _tgt = shootTargets(state, myIndex, beliefs).find(e => _reach.includes(e.idx));
+            if (_tgt) consider(19, { event: 'jacky_murieta', payload: { targetIdx: _tgt.idx } });
         }
     }
 
     if (hasAbility(me, 'Doc Holyday') && !me._docUsed && me.hand.length >= 3) {
         const reach = weaponReach(state, me.weapon);
-        const tgt = shootTargets(state, myIndex, beliefs).find(e => computeDistance(state, myIndex, e.idx) <= reach);
+        const tgt = shootTargets(state, myIndex, beliefs).find(e => computeDistance(state, myIndex, e.idx, { noBell: true }) <= reach);
         if (tgt) {
             // Zaplať dvěma nejméně cennými kartami.
             // Právo západu: vynucenou kartu zaplatit nelze – ze seznamu vypadne.
@@ -2733,7 +2771,7 @@ function _decideBotActionRun(state, myIndex, beliefs) {
             // Belle Star na svém tahu ruší cizí karty na stole → tehdy zelenou obranu nelze použít
             // (jinak by handleResponse kartu nespotřeboval a bot by ji zkoušel donekonečna = stall).
             const attacker = state.players[state.pendingResponse.originatorIdx];
-            const belleIgnores = state.pendingResponse.originatorIdx === state.currentPlayerIndex
+            const belleIgnores = state.pendingResponse.originatorIdx === actingIdx(state)
                 && hasAbility(attacker, 'Belle Star');
             // Laso (Fistful) ruší karty na stole úplně stejně – a ze stejného důvodu.
             if (req === T.MISSED && !belleIgnores && !boardDeadFor(state) && !_unavoidable && !adMuted(me)) {
@@ -2751,8 +2789,9 @@ function _decideBotActionRun(state, myIndex, beliefs) {
 
             // Pořád nelze uhnout — záchrana při posledním životě (Pivo / Sid Ketchum).
             const aliveCount = inPlayCount(state.players);   // duch se počítá (Město duchů)
-            if (me.health === 1 && aliveCount > 2 && !_rico) {
-                const beerIdx = beerBlockedFor(state) ? -1
+            if (me.health === 1 && !_rico) {
+                // Limit „ve dvou hráčích" platí jen na kartu Pivo, na Sida Ketchuma ne.
+                const beerIdx = (beerBlockedFor(state) || aliveCount <= 2) ? -1
                     : me.hand.findIndex(c => c.type === T.BEER && !suitBlockedFor(state, myIndex, c));
                 if (beerIdx !== -1) return { event: 'respond_with_beer', payload: { playerIdx: myIndex, cardIdx: beerIdx } };
                 if (gearRucksackSaveOk(state, myIndex)) return { event: 'gear_rucksack', payload: {} };
@@ -2991,6 +3030,7 @@ function _decideBotActionRun(state, myIndex, beliefs) {
             if (green) return { event: 'roulette_discard', payload: { cardId: green.id, fromBoard: true } };
             // Služební / Zavazadlový vůz (Velká vlaková loupež) – poslední možnost.
             const car = gtrBotReact(state, myIndex);
+            // (`fromBoard` platí i pro modrou z ruky – server kartu najde podle ID.)
             if (car) return { event: 'roulette_discard', payload: { cardId: car.payload.boardCardId, fromBoard: true,
                 ...(car.payload.gtrVia != null ? { gtrVia: car.payload.gtrVia } : {}) } };
             return null;

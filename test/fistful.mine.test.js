@@ -9,9 +9,8 @@
 // Vězení a Barel, schopnosti postav i pozůstalost vyřazeného hráče. Ostatní hráči
 // lížou a odhazují úplně normálně.
 //
-// Jestli se důl v tomhle tahu vůbec uplatní, se rozhodne JEDNOU, na začátku fáze
-// lízání: nejsou-li v odhozu karty na celé lízání, hráč si podle FAQ Q03 lízne
-// všechno z dobíracího balíčku a odhazuje normálně.
+// Dojdou-li v odhozu karty, zbytek se dobere z balíčku („pokud je to možné, táhne
+// z odhazovacího…"), a odhoz nad limit jde na balíček tak jako tak – platí to celý tah.
 const { test, before } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -61,23 +60,32 @@ test('Opuštěný důl: s dostatkem karet v odhozu se tah stane důlním', () =>
     assert.equal(g._mineTurn, true);
 });
 
-test('Opuštěný důl: málo karet v odhozu → celý tah bez dolu (FAQ Q03)', () => {
-    // „Když je v odhozu jen jedna karta, lízni obě z dobíracího balíčku a odhazuj jako
-    // vždycky." Rozhoduje se JEDNOU, na začátku fáze lízání.
+test('Opuštěný důl: málo karet v odhozu → zbytek se dobere z balíčku, odhoz nad limit jde na balíček', () => {
     const g = mkMine([{ role: 'Sheriff', health: 1 }, {}]);
     g.deck.discardPile = [C('2')];               // na dvě karty to nestačí
     g.deck.cards = [C('K'), C('Q'), C('J')];
     g.startDrawPhase();
-    assert.equal(g._mineTurn, false);
+    assert.equal(g._mineTurn, true);
     g.drawCard('deck'); g.drawCard('deck');
-    assert.deepEqual(g.players[0].hand.map(c => c.value), ['J', 'Q'], 'obě z balíčku');
-    assert.deepEqual(g.deck.discardPile.map(c => c.value), ['2'], 'odhozu se nikdo nedotkl');
+    assert.deepEqual(g.players[0].hand.map(c => c.value), ['2', 'J'], 'první z odhozu, druhá z balíčku');
+    assert.equal(g.deck.discardPile.length, 0);
 
-    // …a na konci tahu se odhazuje taky normálně, do odhozu.
+    // …a na konci tahu se odhazuje pořád na balíček.
     g.tryEndTurn();
     assert.equal(g.phase, 'DISCARD');
+    const gone = g.players[0].hand[0].id;
     g.discardCard(0);
-    assert.equal(g.deck.discardPile.length, 2, 'odhoz nad limit šel do odhozu');
+    assert.equal(g.deck.discardPile.length, 0, 'do odhozu nešlo nic');
+    assert.ok(g.deck._drawPile.some(c => c.id === gone));
+});
+
+test('Opuštěný důl: prázdný odhoz → líže se normálně z balíčku', () => {
+    const g = mkMine([{ role: 'Sheriff' }, {}]);
+    g.deck.cards = [C('K'), C('Q'), C('J')];
+    g.startDrawPhase();
+    g.drawCard('deck'); g.drawCard('deck');
+    assert.deepEqual(g.players[0].hand.map(c => c.value), ['J', 'Q']);
+    assert.equal(g.phase, 'PLAY');
 });
 
 test('Opuštěný důl: Žízeň (High Noon) sníží nárok na jednu kartu', () => {
@@ -139,14 +147,24 @@ test('Opuštěný důl: Kit Carlson odkrývá z odhozu a nevybrané tam i vrací
     assert.equal(g.deck.cards.length, 1, 'na dobírací balíček se nic nevrátilo');
 });
 
-test('Opuštěný důl: Kit potřebuje v odhozu všechny tři odkrývané karty', () => {
-    const g = mkMine([{ role: 'Sheriff', character: 'Kit Carlson' }, {}]);
-    g.deck.discardPile = [C('2'), C('3')];       // odkrývá 3, v odhozu jsou 2
-    g.deck.cards = [C('K'), C('Q'), C('J')];
-    g.startDrawPhase();
-    assert.equal(g._mineTurn, false);
-    g.drawCard('deck');
-    assert.deepEqual(g.kitCarlsonState.revealed.map(c => c.value), ['J', 'Q', 'K']);
+test('Opuštěný důl: Kit s krátkým odhozem odkryje zbytek z balíčku a nevybranou vrátí tam, odkud je', () => {
+    const run = (keep) => {
+        const g = mkMine([{ role: 'Sheriff', character: 'Kit Carlson' }, {}]);
+        g.deck.discardPile = [C('2'), C('3')];       // odkrývá 3, v odhozu jsou 2
+        g.deck.cards = [C('K'), C('Q'), C('J')];
+        g.startDrawPhase();
+        g.drawCard('deck');
+        assert.deepEqual(g.kitCarlsonState.revealed.map(c => c.value), ['3', '2', 'J']);
+        assert.equal(g.kitCarlsonState.anim.mineN, 2, 'klient ví, že dvě letí z odhozu');
+        keep.forEach(i => g.kitCarlsonPick(i));
+        return g;
+    };
+    const a = run([0, 1]);   // zbyla karta z balíčku
+    assert.deepEqual(a.deck._drawPile.map(c => c.value), ['K', 'Q', 'J']);
+    assert.equal(a.deck.discardPile.length, 0);
+    const b = run([0, 2]);   // zbyla karta z odhozu
+    assert.deepEqual(b.deck.discardPile.map(c => c.value), ['2']);
+    assert.deepEqual(b.deck._drawPile.map(c => c.value), ['K', 'Q']);
 });
 
 test('Opuštěný důl: Pedro Ramirez volbu odhozu nedostane (byla by to táž karta)', () => {

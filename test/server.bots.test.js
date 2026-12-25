@@ -1719,10 +1719,10 @@ test('hry jen botů, ve kterých mají VŠICHNI tutéž postavu Zlaté horečky'
             const room = { id: 'grchar' + k, players: [], gameState: gs, maxPlayers: n, options: opts };
             ctx.rooms.set(room.id, room);
             gs._onEvent = (e) => {
+                if (e && e.ev === 'bang' && e.card === 'Jacky Murieta') seen.jacky++;
                 if (!e || e.ev !== 'special') return;
                 if (e.card === 'Dutch Will') seen.dutch++;
                 if (e.card === 'Josh McCloud') seen.josh++;
-                if (e.card === 'Jacky Murieta') seen.jacky++;
                 if (e.card === 'Raddie Snake') seen.raddie++;
                 if (e.card === 'Madam Yto') seen.yto++;
             };
@@ -1732,11 +1732,14 @@ test('hry jen botů, ve kterých mají VŠICHNI tutéž postavu Zlaté horečky'
             for (let g = 0; g < 50 && gs.phase === 'CHARACTER_SELECT'; g++) ctx.runBotTickOnce(room);
             assert.ok(gs.players.every(pl => pl.character === name),
                 `${name}: všichni opravdu dostali tuhle postavu`);
+            let topped = null;
             const guard = pumpToWinner(ctx, room, () => {
                 // Stejný trik jako u stresu vybavení: bez valounů by placené schopnosti
                 // (Jacky, Josh, Raddie) v běžné hře padly jen výjimečně. Jen prvních 60
-                // tahů, ať se souboj 1 na 1 nedá léčit donekonečna.
-                if (gs.turnId <= 60) gs.players.forEach(p => { if (p.nuggets < 6) p.nuggets = 6; });
+                // tahů, ať se souboj 1 na 1 nedá léčit donekonečna – a jen JEDNOU za tah:
+                // dosypávání při každém kroku by Jackymu dalo nekonečno výstřelů a obránci
+                // nekonečno Batohů, takže by jediný tah nikdy neskončil.
+                if (gs.turnId <= 60 && gs.turnId !== topped && (topped = gs.turnId, true)) gs.players.forEach(p => { if (p.nuggets < 6) p.nuggets = 6; });
                 if (gs.phase === 'CHECK_DRAW' && gs.pendingCheckDraw?.reason === 'DON_BELL') seen.bell++;
             });
             assert.ok(gs.winner, `${name}: hra (${n}p) doběhla (guard=${guard}, phase=${gs.phase})`);

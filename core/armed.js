@@ -17,6 +17,7 @@ if (typeof require === 'function') {
     if (typeof boardDeadFor === 'undefined') globalThis.boardDeadFor = require('./highNoon.js').boardDeadFor;
     if (typeof effSuit === 'undefined') globalThis.effSuit = require('./highNoon.js').effSuit;
     if (typeof hasAbility === 'undefined') globalThis.hasAbility = require('./distance.js').hasAbility;
+    if (typeof actingIdx === 'undefined') globalThis.actingIdx = require('./distance.js').actingIdx;
     if (typeof computeCanHit === 'undefined') globalThis.computeCanHit = require('./distance.js').computeCanHit;
     if (typeof isVosGhost === 'undefined') globalThis.isVosGhost = require('./distance.js').isVosGhost;
 }
@@ -414,17 +415,18 @@ function adCrateOk(state, idx) {
         origIdx = pb.attackerIdx;
     } else return false;
     // Belle Star: v jejím tahu cizí karty na stole neplatí.
-    const cur = state.currentPlayerIndex;
+    const cur = actingIdx(state);
     if (origIdx === cur && cur !== idx && hasAbility(state.players[cur], 'Belle Star')) return false;
     return true;
 }
 
 // Rychlopalba a Mexicali Kid: kdo smí být cílem (jiní hráči v dostřelu zbraně). Na sebe
 // se jako u každého bang-efektu vystřelit smí, ale jen jedním výstřelem bez vylepšení.
-function adQuickTargets(state, idx) {
+// `ability` = výstřel schopnosti (Mexicali Kid) – Zvonice na něj neplatí.
+function adQuickTargets(state, idx, ability = false) {
     const out = [];
     ((state && state.players) || []).forEach((p, i) => {
-        if (i !== idx && isInPlay(p) && computeCanHit(state, idx, i)) out.push(i);
+        if (i !== idx && isInPlay(p) && computeCanHit(state, idx, i, undefined, ability ? { noBell: true } : null)) out.push(i);
     });
     return out;
 }
@@ -451,7 +453,7 @@ function adMexicaliOk(state, idx) {
     const p = state.players && state.players[idx];
     if (!p || !isInPlay(p) || !hasAbility(p, 'Mexicali Kid')) return false;
     if (p._adMexTurn === state.turnId) return false;
-    return adPayable(state, idx) >= AD_MEXICALI_COST && adQuickTargets(state, idx).length > 0;
+    return adPayable(state, idx) >= AD_MEXICALI_COST && adQuickTargets(state, idx, true).length > 0;
 }
 
 // ── Fáze A3: ruce a stoly (§4, §5) ──────────────────────────────────────────
@@ -634,7 +636,7 @@ function adRedrawOwner(state, checkerIdx) {
     const players = (state && state.players) || [];
     const n = players.length;
     if (!n || checkerIdx == null) return null;
-    const cur = state.currentPlayerIndex;
+    const cur = actingIdx(state);
     const belle = hasAbility(players[cur], 'Belle Star');
     for (let k = 0; k < n; k++) {
         const i = (checkerIdx + k) % n;
