@@ -200,6 +200,9 @@ function computeDistance(state, fromIdx, toIdx, opts = null) {
 //   `opts.noBell` = střílí schopnost, ne karta (viz computeDistance).
 function computeCanHit(state, attackerIdx, targetIdx, reachOverride, opts = null) {
     const attacker = state.players[attackerIdx];
+    // Divák (myIndex null) u stolu nesedí, takže nikoho netrefí. Deska se na cíl ptá při
+    // každém překreslení, i když nikdo nic nevybral.
+    if (!attacker) return false;
     // Údolí stínů – na Ducha se nestřílí: ve hře sice je (vzdálenost, Panika, Vězení…),
     // ale život ztratit nemůže, takže by výstřel nic neudělal. Tímhle dotazem se ptá
     // klient (zvýraznění cíle), bot i server, takže se nerozejdou.

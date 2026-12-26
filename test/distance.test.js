@@ -84,3 +84,9 @@ test('canHit zohledňuje dostřel zbraně (range i props.range)', () => {
     const withProps = [P({ weapon: { props: { range: 3 } } }), P(), P(), P()];
     assert.equal(computeCanHit(st(withProps), 0, 2), true);
 });
+
+test('divák (bez sedadla) nikoho netrefí a dotaz na dostřel nespadne', () => {
+    const s = st([P(), P(), P()]);
+    assert.equal(computeCanHit(s, null, 1), false);
+    assert.equal(computeCanHit(s, null, 1, Infinity), false);
+});

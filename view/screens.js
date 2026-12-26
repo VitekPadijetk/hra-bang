@@ -160,6 +160,22 @@ function renderWinnerScreen() {
 function renderCharacterSelectScreen() {
         const myPlayer = state.players[myIndex];
 
+        // Divák nemá sedadlo, takže si nic nevybírá – jen vidí, na koho se čeká.
+        if (!myPlayer) {
+            const waitFor = state.players.filter(p => !p.character || p._awaitingKeepChoice).map(p => p.name).join(', ');
+            const title = gameScene.add.text(960, 460, '⏳ Hráči si vybírají postavy…',
+                { fontFamily: THEME.fontUI, fontSize: '38px', color: THEME.color.textMuted, backgroundColor: 'rgba(0,0,0,0.7)', padding: 18 })
+                .setOrigin(0.5);
+            gameScene.cardsSprites.add(title);
+            if (waitFor) {
+                const sub = gameScene.add.text(960, 560, `Čeká se na: ${waitFor}`,
+                    { fontFamily: THEME.fontUI, fontSize: '26px', color: THEME.color.textMuted,
+                      align: 'center', wordWrap: { width: 1400 } }).setOrigin(0.5);
+                gameScene.cardsSprites.add(sub);
+            }
+            return;
+        }
+
         if (myPlayer._awaitingKeepChoice && myPlayer._survivorChar) {
             themeTitle(gameScene, 960, 120, 'Přežil jsi – nová role:', { fontSize: '40px' });
 
