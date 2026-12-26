@@ -84,6 +84,7 @@ const GoldRushMixin = {
         this.gearRow = [null, null, null];   // obchod: 3 karty lícem vzhůru
         this.gearPile = [];                  // odhozené: lícem vzhůru POD balíčkem
         this._goldRush = false;
+        this._zhAnim = null;
         this.pendingGearTarget = null;
         this._gearRumReveal = null;
         // Počítadlo Rýžovací mísy je klíčované `turnId`, který navazující hra čísluje
@@ -130,6 +131,7 @@ const GoldRushMixin = {
         const p = this.players[playerIdx];
         if (!p || n <= 0) return;
         p.nuggets = (p.nuggets || 0) + n;
+        this._nuggetFly(playerIdx, 'gain', n);
         this.logEvent('nuggets', { who: p.name, gain: n, total: p.nuggets });
     },
 
@@ -138,8 +140,19 @@ const GoldRushMixin = {
         const p = this.players[playerIdx];
         if (!p || n < 0 || (p.nuggets || 0) < n) return false;
         p.nuggets -= n;
+        this._nuggetFly(playerIdx, 'pay', n);
         if (n > 0) this.logEvent('nuggets', { who: p.name, pay: n, total: p.nuggets });
         return true;
+    },
+
+    // Let `n` valounů mezi společnou zásobou a hráčem – jen zápis, pošle ho flushNuggetAnim
+    // (server/anim.js) těsně před stavem. Všechno z jedné akce je jedna dávka. Strop
+    // chrání hru bez serveru (testy), kde dávku nikdo nevyzvedne.
+    _nuggetFly(playerIdx, dir, n) {
+        if (!this._zhAnim) this._zhAnim = { type: 'nuggets', flights: [] };
+        for (let i = 0; i < n && this._zhAnim.flights.length < 60; i++) {
+            this._zhAnim.flights.push({ seat: playerIdx, dir });
+        }
     },
 
     // Vyřazenému hráči valouny propadají (rozhodl uživatel). Volá handlePlayerDeath a odchod

@@ -9,7 +9,7 @@ const { sacaFlipMs, sacaStealExtraMs, helenaRevealMs, roleShuffleMs, rolePeekMs,
 const { vosAnimMs } = require('../core/vosAnim.js');
 const { adAnimMs } = require('../core/armedAnim.js');
 const { gtrAnimMs } = require('../core/trainAnim.js');
-const { gearAcquireMs, gearReleaseMs } = require('../core/goldRushAnim.js');
+const { gearAcquireMs, gearReleaseMs, nuggetsMs } = require('../core/goldRushAnim.js');
 const { gearHeldCard } = require('../core/goldRush.js');
 const { eventActive } = require('../core/highNoon.js');
 const { hasAbility, isInPlay } = require('../core/distance.js');
@@ -755,6 +755,19 @@ module.exports = function installAnimService(ctx) {
         if (hold) room._vosBlockUntil = Math.max(room._vosBlockUntil || 0, Date.now() + hold);
     }
 
+    // ── Zlatá horečka – lety valounů mezi zásobou a hráči ─────────────────────
+    // Zisk i platba nastávají v desítkách různých akcí, takže si je pravidla jen zapíšou
+    // (`_zhAnim`, logic/goldRush.js) a tady se pošlou těsně před stavem.
+    function flushNuggetAnim(room) {
+        const gs = room.gameState;
+        const a = gs && gs._zhAnim;
+        if (!a) return;
+        gs._zhAnim = null;
+        if (!a.flights.length) return;
+        emitAnim(room, a);
+        room._vosBlockUntil = Math.max(room._vosBlockUntil || 0, Date.now() + nuggetsMs(a));
+    }
+
     // ── Velká vlaková loupež – jízda vlaku, braní vagonu a platba stanice ───────
     // Vlak se posouvá na začátku šerifova tahu (krokovač startu tahu, uvnitř cizí akce)
     // i posunem zdarma uvnitř gtr_take – pravidla si animace jen zapíšou (`_gtrAnim`)
@@ -867,6 +880,7 @@ module.exports = function installAnimService(ctx) {
         flushLuckyDeal(room);
         flushVosAnim(room);
         flushAdAnim(room);
+        flushNuggetAnim(room);
         // Velká vlaková loupež: pojistka „vagon nikdy do ruky" (a doplnění vlaku), pak
         // animace jízdy a braní.
         room?.gameState?._gtrNormalize?.();

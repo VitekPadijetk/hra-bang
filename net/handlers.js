@@ -3179,6 +3179,10 @@ function _playCardAnim(data) {
         case 'ad_tokens':
             playAdTokens(data, { getBoardPos, sideAngle, sideScale });
             break;
+        // Zlatá horečka – valouny letí mezi společnou zásobou a hráčem.
+        case 'nuggets':
+            playNuggets(data);
+            break;
         // Údolí stínů – kolečko voleb (core/vosAnim.js).
         case 'tornado_pass':
             playTornadoPass(data, { sideAngle, sideScale });
@@ -3500,7 +3504,7 @@ function playGearRum(data) {
 // ── Ozbrojení a nebezpeční – lety kostiček žetonů (bug X, core/armedAnim.js) ────
 // Server pošle dávku `ad_tokens` (flushAdAnim) těsně před stavem, takže pod animací
 // leží ještě STARÝ stav: kostička vzlétne z místa, kde ji render naposledy kreslil
-// (App.adSpots z drawAdCubes / drawNuggets), a na zdroji hned zmizí (App.adTokOut).
+// (App.adSpots z drawAdCubes / drawAdLoadsLabel), a na zdroji hned zmizí (App.adTokOut).
 // Do zásoby dosedne a přičte se k počítadlu (App.adTokIn.S), na kartě/postavě zůstane
 // ležet jako vlastní sprite, dokud nedorazí stav – ten ji pak kreslí sám. Vyčerpané
 // karty odletí do odhozu (board_to_discard) až po poslední kostičce.
@@ -3514,6 +3518,64 @@ function _adTokReset() {
     App.adTokSprites = [];
     App.adTokOut = {};
     App.adTokIn = {};
+    _nugReset();
+}
+
+// ── Zlatá horečka – lety valounů (core/goldRushAnim.js) ─────────────────────
+// Stejný princip jako kostičky žetonů: dávka `nuggets` přijde těsně před stavem, pod
+// animací leží starý stav a hromádky ho opravují o App.nugOut / App.nugIn (nuggetCount
+// ve view/board.js). Zásoba uprostřed je jen ozdoba, její počet se nemění. S commitem
+// stavu všechno padá – generaci (adTokGen) sdílí s žetony.
+function _nugReset() {
+    (App.nugSprites || []).forEach(sp => {
+        try { gameScene?.tweens?.killTweensOf(sp); sp.destroy(); } catch (e) { /* scéna pryč */ }
+    });
+    App.nugSprites = [];
+    App.nugOut = {};
+    App.nugIn = {};
+}
+
+// Kde leží (nebo přistane) k-tý valoun hráče; hromádku kreslí a pamatuje si ji deska.
+function _nugPlace(seat, k) {
+    const spot = App.nugSpots[seat];
+    if (spot) return nuggetSpotPlace(spot, k);
+    const p = getSeatPortraitPos(state.players[seat], seat, myIndex === null ? 0 : myIndex);
+    return { x: p.x, y: p.y, size: 18, rot: 0 };
+}
+
+function playNuggets(data) {
+    if (!gameScene || !state || !gameScene.textures.exists('nugget')) return;
+    const gen = App.adTokGen;
+    const flights = data.flights || [];
+    flights.forEach((f, i) => {
+        gameScene.time.delayedCall(nuggetDelay(i, flights.length), () => {
+            if (gen !== App.adTokGen || !gameScene || !state?.players?.[f.seat]) return;
+            const sup = nuggetSupplySlot(currentLayout(), adOn(state));
+            const pile = { x: sup.x, y: sup.y - (App.storePileLiftY || 0) - sup.maxH * 0.6, size: sup.size, rot: 0 };
+            const have = nuggetCount(f.seat);
+            const pay = f.dir === 'pay';
+            // Víc valounů letí za sebou – každý další míří na další místo hromádky.
+            const inAir = App.nugSprites.filter(s => s._nugTo === f.seat).length;
+            const p0 = pay ? _nugPlace(f.seat, Math.max(0, have - 1)) : pile;
+            const p1 = pay ? pile : _nugPlace(f.seat, have + inAir);
+            if (pay) { App.nugOut[f.seat] = (App.nugOut[f.seat] || 0) + 1; renderUI(); }
+            const w = gameScene.textures.get('nugget').getSourceImage().width;
+            const spr = gameScene.add.image(p0.x, p0.y, 'nugget').setScale(p0.size / w)
+                .setAngle(p0.rot).setDepth(950);
+            if (!pay) spr._nugTo = f.seat;
+            App.nugSprites.push(spr);
+            gameScene.tweens.add({ targets: spr, x: p1.x, y: p1.y, scale: p1.size / w, angle: p1.rot,
+                duration: NUGGET_ANIM.flyMs, ease: 'Sine.easeInOut',
+                onComplete: () => {
+                    if (spr.active) spr.destroy();
+                    if (gen !== App.adTokGen) return;
+                    App.nugSprites = App.nugSprites.filter(x => x !== spr);
+                    if (pay) return;
+                    App.nugIn[f.seat] = (App.nugIn[f.seat] || 0) + 1;
+                    renderUI();
+                } });
+        });
+    });
 }
 
 function _adTokKey(addr) {
@@ -3537,7 +3599,7 @@ function _adTokShown(addr) {
 // Kde leží k-tá kostička místa `addr` → { x, y, scale, angle }.
 function _adTokPlace(addr, k, h) {
     if (!addr) {
-        const slot = adSupplySlot(currentLayout());
+        const slot = adSupplySlot(currentLayout(), goldRushOn(state));
         const s = slot.cube;
         return { x: slot.x, y: slot.y + slot.pyramidBottom - s * 0.62, scale: s / AD_CUBE_W, angle: 0 };
     }
@@ -4005,6 +4067,8 @@ function _animDurationMs(data) {
     }
     // Ozbrojení a nebezpeční – lety kostiček (stejný vzorec drží boty, flushAdAnim).
     if (data.type === 'ad_tokens') return adTokensMs(data);
+    // Zlatá horečka – lety valounů (boty drží flushNuggetAnim).
+    if (data.type === 'nuggets') return nuggetsMs(data);
     // Velká vlaková loupež – jízda vlaku a braní vagonu (core/trainAnim.js; boty drží
     // stejný vzorec, flushGtrAnim v server/anim.js).
     // Kompaktní stůl má kratší restart (bez kroků se stanicemi) – boti čekají na ten delší.

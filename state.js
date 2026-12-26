@@ -331,5 +331,11 @@ const App = {
     adTokOut: {},       // kolik kostiček z daného místa už odletělo (render je nekreslí); 'S' = zásoba
     adTokIn: {},        // kolik jich doletělo do zásoby (počítadlo zásoby je přičte)
     adTokSprites: [],   // letící / doletěné kostičky (zaniknou s commitem stavu)
+    // Zlatá horečka – lety valounů (playNuggets): kolik jich hráči už odletělo / přiletělo
+    // (sedadlo → počet) a kde naposledy ležela jeho hromádka. Platí do commitu stavu.
+    nugOut: {},
+    nugIn: {},
+    nugSpots: {},
+    nugSprites: [],
     adTokGen: 0,        // generace – zpožděný start letu ze staré dávky se po commitu nespustí
 };

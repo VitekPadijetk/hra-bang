@@ -113,7 +113,22 @@ function gearReleaseMs() {
     return gearUnderMs() + GEAR_ANIM.bufMs;
 }
 
+// ── Valouny: společná zásoba ↔ hromádka hráče (`nuggets`) ─────────────────────
+// Pravidla zapisují každý zisk i platbu do `_zhAnim` (logic/goldRush.js), hák před
+// broadcastem (flushNuggetAnim, server/anim.js) pošle dávku těsně před stavem a o stejnou
+// dobu drží boty. `flights` = [{ seat, dir: 'gain' | 'pay' }] po jednom valounu. Rozestup
+// se u velkých dávek (vyřazený boháč) zkrátí, ať hra nečeká.
+const NUGGET_ANIM = { flyMs: 420, staggerMs: 90, spreadMaxMs: 540, bufMs: 60 };
+function nuggetDelay(i, n) {
+    return n > 1 ? i * Math.min(NUGGET_ANIM.staggerMs, NUGGET_ANIM.spreadMaxMs / (n - 1)) : 0;
+}
+function nuggetsMs(a) {
+    const n = ((a && a.flights) || []).length;
+    return n ? nuggetDelay(n - 1, n) + NUGGET_ANIM.flyMs + NUGGET_ANIM.bufMs : 0;
+}
+
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = { RUM_ANIM, rumLandStartMs, rumRevealMs, rumSlotX, rumFlipAtMs, rumShuffleAtMs,
-                       GEAR_ANIM, gearUnderMs, gearAcquireMs, gearReleaseMs };
+                       GEAR_ANIM, gearUnderMs, gearAcquireMs, gearReleaseMs,
+                       NUGGET_ANIM, nuggetDelay, nuggetsMs };
 }

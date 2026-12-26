@@ -588,44 +588,95 @@ function drawLivesCounter(track, player, x, y) {
 
 // ── Zlatá horečka: zlaté valouny hráče ───────────────────────────────────────
 // „Své zlaté valouny pokládejte VIDITELNĚ PŘED SEBE" – jsou veřejné, vidí je celý stůl
-// (redakce je neskrývá, viz server/rooms.js). Kreslí se jako zlatý štítek vedle jména
-// hráče: jméno má každá ze čtyř větví okruhu, moje zóna i divák, takže je to jediné
-// místo, které se nemusí počítat pro každou stranu stolu zvlášť. Výjimkou je kompaktní
-// sloupec (mobil), kde je vedle jména místo přesně na jméno – tam štítek sedí v rohu
-// portrétu naproti hvězdě i počítadlu životů (stejný idiom jako drawLivesCounter).
-// Až dorazí ikona valounu (assets/other_cards/valoun.webp, plán §2.8), nahradí emoji.
+// (redakce je neskrývá, viz server/rooms.js). Každý hráč má hromádku přesně tolika
+// valounů, kolik jich vlastní, a u ní číslo: já mezi kartou role a postavou
+// (drawMyNuggets), ostatní i divák na tácku vedle jména (drawNuggetTray). Zásoba
+// uprostřed stolu (drawNuggetSupply) je bez limitu, tedy jen ozdoba. Rozmístění valounů
+// v hromádce počítá nuggetHeap (core/layout.js), lety mezi nimi playNuggets.
 //
-// Nula se nekreslí vůbec – bez zapnutého rozšíření (a na začátku hry s ním) by jinak
-// u každého hráče visela nula. Výjimkou je MŮJ štítek (`showZero`): kolik valounů mám,
-// potřebuju vědět i při nule, jinak nepoznám, jestli na nákup nemám, nebo se nic nekreslí.
-//
-// Ozbrojení a nebezpeční: ve stejném štítku leží i žetony nabití NA POSTAVĚ („💰3 ⛁2"),
-// takže je to pořád jediné místo pro všech šest míst volání. `showZeroLoads` = můj štítek
-// se zapnutým rozšířením (kolik žetonů mám, potřebuju vědět i při nule).
-function drawNuggets(player, x, y, originX = 1, originY = 0, showZero = false, showZeroLoads = false) {
-    const n = (player && player.nuggets) || 0;
+// Kolik valounů hráč právě UKAZUJE: stav pod animací opravený o to, co už odletělo/přiletělo.
+function nuggetCount(seat) {
+    const n = state?.players?.[seat]?.nuggets || 0;
+    return Math.max(0, n - (App.nugOut[seat] || 0) + (App.nugIn[seat] || 0));
+}
+// Místo k-tého valounu hromádky (`spot` = { x, y, size, cols, maxH }, x/y = střed spodní hrany).
+function nuggetSpotPlace(spot, k) {
+    const heap = nuggetHeap(k + 1, spot);
+    const p = heap[heap.length - 1];
+    return { x: spot.x + p.x, y: spot.y + p.y, size: spot.size, rot: p.rot };
+}
+function drawNuggetHeap(spot, n, depth, alpha = 1) {
+    if (!gameScene.textures.exists('nugget')) return;
+    const scale = spot.size / gameScene.textures.get('nugget').getSourceImage().width;
+    nuggetHeap(n, spot).forEach((p, k) => {
+        const img = gameScene.add.image(spot.x + p.x, spot.y + p.y, 'nugget')
+            .setScale(scale).setAngle(p.rot).setAlpha(alpha).setDepth(depth + k * 0.001);
+        gameScene.cardsSprites.add(img);
+    });
+}
+const NUGGET_TEXT = { fontFamily: THEME.fontUI, fontSize: '17px', color: '#ffd24d', fontStyle: 'bold' };
+
+// Moje hromádka. Nula se kreslí taky (vybledlý valoun): kolik mám na nákup, potřebuju vědět vždy.
+function drawMyNuggets(L) {
+    if (!goldRushOn(state)) return;
+    const spot = myNuggetSlot(L);
+    App.nugSpots[myIndex] = spot;
+    const n = nuggetCount(myIndex);
+    drawNuggetHeap(spot, n || 1, STAR_DEPTH, n ? 1 : 0.3);
+    const txt = gameScene.add.text(spot.x, spot.labelY, String(n),
+        { ...NUGGET_TEXT, fontSize: '20px', backgroundColor: 'rgba(0,0,0,0.7)', padding: { x: 7, y: 2 } })
+        .setOrigin(0.5, 0.5).setDepth(STAR_DEPTH + 1);
+    gameScene.cardsSprites.add(txt);
+}
+
+// Tácek soupeře: [hromádka číslo] vlevo od jmenovky; co by vlevo přeteklo přes `minX`
+// (okraj jeviště / sloupce), jde na pravou stranu. Hráč bez valounů tácek nemá, ale místo
+// se zapamatuje, ať první valoun ví, kam letí.
+function drawNuggetTray(seat, nameTxt, minX = stageLeft() + 4) {
+    if (!goldRushOn(state)) return;
+    const n = nuggetCount(seat);
+    const b = nameTxt.getBounds();
+    const size = 17, pad = 5;
+    // Dvě řady; od 7 valounů se rozšiřuje, strop 5 sloupců drží maxH (řady se zhustí).
+    const cols = Math.min(5, Math.max(2, Math.ceil((n + 1) / 2)));
+    const heapW = size * (1 + (cols - 1) * 0.84);
+    const num = gameScene.add.text(0, b.centerY, String(n), NUGGET_TEXT).setOrigin(0, 0.5).setDepth(STAR_DEPTH + 1);
+    const w = pad + heapW + 4 + num.width + pad;
+    let x = b.left - 5 - w;
+    if (x < minX) x = b.right + 5;
+    const spot = { x: x + pad + heapW / 2, y: b.bottom - 1, size, cols, maxH: Math.max(32, b.height + 5) };
+    App.nugSpots[seat] = spot;
+    if (!n) { num.destroy(); return; }
+    num.setX(x + pad + heapW + 4);
+    const h = b.height;
+    const plate = gameScene.add.graphics().setDepth(STAR_DEPTH);
+    plate.fillStyle(0x000000, 0.7).fillRoundedRect(x, b.top, w, h, 6);
+    gameScene.cardsSprites.add(plate);
+    gameScene.cardsSprites.add(num);
+    drawNuggetHeap(spot, n, STAR_DEPTH + 0.5);
+}
+
+// Společná zásoba uprostřed stolu (pod žetony nabití). `lift` = zvednutí při hokynářství.
+function drawNuggetSupply(L, lift = 0) {
+    if (!goldRushOn(state)) return;
+    const s = nuggetSupplySlot(L, adOn(state));
+    drawNuggetHeap({ ...s, y: s.y - lift }, s.n, 2);
+}
+
+// Ozbrojení a nebezpeční: žetony nabití na postavě jako štítek „⛁2" – jen kompaktní
+// sloupec (mobil), kde je portrét na kostičky malý. Nula se nekreslí.
+function drawAdLoadsLabel(player, x, y) {
     // Bug X: kostičky, které z postavy právě odletěly (playAdTokens), se už nepočítají.
     const seat = (player && state?.players) ? state.players.indexOf(player) : -1;
     const key = seat >= 0 ? 'c' + seat : null;
     const loads = Math.max(0, ((player && player.adLoads) || 0) - ((key && App.adTokOut[key]) || 0));
-    const parts = [];
-    if (n || showZero) parts.push('💰' + n);
-    if (loads || showZeroLoads) parts.push('⛁' + loads);
-    if (!parts.length) {
-        // Odkud/kam letí kostičky postavy, i když štítek zrovna není (nula žetonů).
-        if (key) App.adSpots[key] = { x: x + (0.5 - originX) * 34, y: y + (0.5 - originY) * 26, label: true };
-        return null;
-    }
-    const txt = gameScene.add.text(x, y, parts.join(' '),
-        { fontFamily: THEME.fontUI, fontSize: '17px', color: '#ffd24d', fontStyle: 'bold',
-          backgroundColor: 'rgba(0,0,0,0.7)', padding: { x: 5, y: 3 } })
-        .setOrigin(originX, originY).setDepth(STAR_DEPTH);
+    // Odkud/kam letí kostičky postavy, i když štítek zrovna není (nula žetonů).
+    if (key) App.adSpots[key] = { x, y, label: true };
+    if (!loads) return;
+    const txt = gameScene.add.text(x, y, '⛁' + loads,
+        { ...NUGGET_TEXT, backgroundColor: 'rgba(0,0,0,0.7)', padding: { x: 5, y: 3 } })
+        .setOrigin(0.5, 0.5).setDepth(STAR_DEPTH);
     gameScene.cardsSprites.add(txt);
-    if (key) {
-        const c = txt.getCenter();
-        App.adSpots[key] = { x: c.x, y: c.y, label: true };
-    }
-    return txt;
 }
 
 // ── Ozbrojení a nebezpeční: žetony nabití na kartách ve hře ──────────────────
@@ -794,7 +845,7 @@ function adDuckPlay(upgraded) {
 // test/positions.test.js. `lift` = zvednutí balíčků při hokynářství.
 function drawAdSupply(L, lift = 0) {
     if (!adOn(state) || !gameScene.textures.exists('ad_cube')) return;
-    const slot = adSupplySlot(L);
+    const slot = adSupplySlot(L, goldRushOn(state));
     // Bug X: kostičky, které ze zásoby právě vyletěly / do ní doletěly (playAdTokens).
     const supply = Math.max(0, adSupply(state) - (App.adTokOut.S || 0) + (App.adTokIn.S || 0));
     const s = slot.cube, scale = s / AD_CUBE_W;
@@ -1904,7 +1955,7 @@ function drawOpponents(ctx) {
                       backgroundColor: 'rgba(0,0,0,0.7)', padding: { x: 6, y: 3 } })
                     .setOrigin(0.5, 0).setDepth(50);
                 gameScene.cardsSprites.add(nameTxt);
-                drawNuggets(Object.assign({}, player, { adLoads: 0 }), nameTxt.x - nameTxt.width / 2 - 5, nameY);
+                drawNuggetTray(actualIdx, nameTxt);
                 if (isWaiting && _wst.text) {
                     let stTxt = gameScene.add.text(charX, nameY + 30, '⏳ ' + _wst.text,
                         { fontSize: '15px', color: '#ffcc44',
@@ -1980,7 +2031,7 @@ function drawOpponents(ctx) {
                       backgroundColor: 'rgba(0,0,0,0.7)', padding: { x: 6, y: 3 } })
                     .setOrigin(0.5, 0).setDepth(50);
                 gameScene.cardsSprites.add(nameTxt);
-                drawNuggets(Object.assign({}, player, { adLoads: 0 }), nameTxt.x - nameTxt.width / 2 - 5, nameY);
+                drawNuggetTray(actualIdx, nameTxt);
                 if (isWaiting && _wst.text) {
                     let stTxt = gameScene.add.text(charX, nameY + 30, '⏳ ' + _wst.text,
                         { fontSize: '15px', color: '#ffcc44',
@@ -2056,7 +2107,7 @@ function drawOpponents(ctx) {
                       backgroundColor: 'rgba(0,0,0,0.7)', padding: { x: 6, y: 3 } })
                     .setOrigin(0.5, 0).setDepth(50);
                 gameScene.cardsSprites.add(nameTxt);
-                drawNuggets(Object.assign({}, player, { adLoads: 0 }), nameTxt.x - nameTxt.width / 2 - 5, nameY);
+                drawNuggetTray(actualIdx, nameTxt);
                 if (isWaiting && _wst.text) {
                     let stTxt = gameScene.add.text(charX, nameY + 30, '⏳ ' + _wst.text,
                         { fontSize: '15px', color: '#ffcc44',
@@ -2151,8 +2202,8 @@ function drawCompactOpponent(ctx) {
     // Sloupec je široký jednu kartu, takže se dráha životů nedělí – nad 5 se dopíše
     // číslo do rohu naproti hvězdě (viz drawLivesCounter / R11 plánu).
     drawLivesCounter(livesT, player, charOpp.x + cardH * 0.4, charOpp.y + cardW * 0.34);
-    // Valouny (Zlatá horečka) do zbylého rohu – vedle jména na ně ve sloupci místo není.
-    drawNuggets(player, charOpp.x - cardH * 0.4, charOpp.y - cardW * 0.3, 0.5, 0.5);
+    // Žetony nabití na postavě do zbylého rohu; valouny leží na tácku u jména (níž).
+    drawAdLoadsLabel(player, charOpp.x - cardH * 0.4, charOpp.y - cardW * 0.3);
 
     // Vyložené karty stojí (angle 0) v jedné řadě – čitelné stejně jako moje.
     displayCards.forEach((card, bIdx) => {
@@ -2175,6 +2226,7 @@ function drawCompactOpponent(ctx) {
               backgroundColor: 'rgba(0,0,0,0.7)', padding: { x: 6, y: 3 } })
             .setOrigin(0.5, 0).setDepth(50);
         gameScene.cardsSprites.add(nameTxt);
+        drawNuggetTray(actualIdx, nameTxt, compactColLeft(anchor, m));
         if (isWaiting && waiting.text) {
             let stTxt = gameScene.add.text(nameX, nameY + 30, '⏳ ' + waiting.text,
                 { fontSize: '15px', color: '#ffcc44',
@@ -2267,18 +2319,9 @@ function drawMyArea(ctx) {
             roleImg.on('pointerover', () => startCardZoom(roleTex, 'role:' + myIndex));
             roleImg.on('pointerout', scheduleZoomFade);
         }
-        // Zlatá horečka: moje valouny (bug 69). Štítek vedle jména tu nestačí – jméno sedí
-        // na desktopu POD kartou role, tedy za spodním okrajem jeviště 16:9, takže počet
-        // valounů nebyl vidět nikde kromě obchodu. Leží proto v levém horním rohu karty
-        // role (ta je vidět vždycky) a kreslí se i nula, dokud je rozšíření zapnuté.
-        // Žetony nabití na mé postavě tu nejsou – leží kostičkami přímo na ní (bug W,
-        // drawAdCubes u charImg).
-        if (goldRushOn(state)) {
-            const _roleSrc = gameScene.textures.exists(roleTex)
-                ? gameScene.textures.get(roleTex).getSourceImage() : null;
-            const _rw = (_roleSrc?.width || 250) * scaleMe, _rh = (_roleSrc?.height || 389) * scaleMe;
-            drawNuggets(Object.assign({}, me, { adLoads: 0 }), roleX - _rw / 2 + 4, myBaseY - _rh / 2 + 4, 0, 0, true);
-        }
+        // Zlatá horečka: moje valouny (bug 69) – hromádka mezi kartou role a postavou.
+        // Žetony nabití na mé postavě leží kostičkami přímo na ní (drawAdCubes u charImg).
+        drawMyNuggets(L);
 
         {
             const isCurrentMe = state.currentPlayerIndex === myIndex;
@@ -4966,7 +5009,7 @@ function drawSpectatorPlayer(ctx) {
             { fontSize: '17px', color: isCurrent ? '#ffff88' : '#ccc',
               backgroundColor: 'rgba(0,0,0,0.65)', padding: { x: 5, y: 3 } }).setOrigin(0.5, 1);
         gameScene.cardsSprites.add(specNameTxt);
-        drawNuggets(Object.assign({}, player, { adLoads: 0 }), specNameTxt.x - specNameTxt.width / 2 - 5, specNameTxt.y, 1, 1);
+        drawNuggetTray(0, specNameTxt);
 
         const texOf = (c) => c._pseudo ? c._tex : getTex(c.id);
         // Skrytá při letu Paniky/Cat Balou i při odhazování karet po smrti; karta role
@@ -6071,6 +6114,8 @@ function drawDrawPiles(ctx) {
 
     // Ozbrojení a nebezpeční: zásoba žetonů nabití leží mezi oběma balíčky a zvedá se s nimi.
     drawAdSupply(ctx.L || currentLayout(), _lift);
+    // Zlatá horečka: společná zásoba valounů hned pod nimi.
+    drawNuggetSupply(ctx.L || currentLayout(), _lift);
 
     const pxPerCard = 0.25;   // tenčí hromádky (dříve 0.5)
     const stackTop = (count) => deckY - (count - 1) * pxPerCard / 2;

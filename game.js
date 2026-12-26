@@ -2567,6 +2567,7 @@ const EXPANSION_LOADERS = {
         const data = scene.cache.json.get('cards_zlata_horecka_data') || [];
         // Rub je vidět hned v intru (míchání balíčku vybavení), takže jde první.
         loadAsset(scene, 'image', 'zh_back', 'assets/other_cards/zlata_horecka/zlata_horecka_back.webp');
+        loadAsset(scene, 'image', 'nugget', 'assets/other_cards/valoun.webp');   // valoun ze skenu ceny na kartách
         data.forEach(c => { if (c.art) loadAsset(scene, 'image', gearArtKey(c), `assets/zlata_horecka_cards/${c.art}.webp`); });
         // …a 8 postav rozšíření (portréty 042–049, řazené podle abecedy jako v characters.json).
         for (let i = 42; i <= 49; i++) {
@@ -2578,7 +2579,7 @@ const EXPANSION_LOADERS = {
         loadAsset(scene, 'image', 'role_shadow_outlaw', 'assets/roles/odpadlik_stin_bandita.webp');
         return {
             // Líce kritické nejsou – do dotažení za ně stojí štítek.
-            critical: ['zh_back'],
+            critical: ['zh_back', 'nugget'],
             done: () => {
                 // Dodané ve 2× (650×1000) → srovnat na 325×500 jako ostatní karty.
                 normalizeTexture(scene, 'zh_back');
@@ -2893,35 +2894,44 @@ function buildAdCubeTexture(scene) {
 // texturu `ad_cube`. Kostička tak sedí, ať je text kdekoli (zarovnání, zalomení,
 // padding, rozlišení), a jede s ním i při tweenech, průhlednosti a zničení. `.text`
 // dál vrací původní řetězec s ⛁. Dokud textura není (před create()), zůstane znak.
-const AD_CUBE_CHAR = '⛁', AD_CUBE_GAP = ' ';
-(function installAdCubeText() {
+//
+// Stejně se kreslí i valoun Zlaté horečky za znak 💰 (textura `nugget`). Každý symbol má
+// vlastní mezeru širokou 1 em, podle které se v řádku pozná, co do ní patří.
+const TEXT_ICONS = [
+    { char: '⛁', gap: '\u2003', key: 'ad_cube', h: 0.95 },
+    { char: '💰', gap: '\u2001', key: 'nugget', h: 1.05 },
+];
+(function installTextIcons() {
     if (typeof Phaser === 'undefined' || !Phaser.GameObjects?.Text) return;
     const proto = Phaser.GameObjects.Text.prototype;
     const orig = proto.updateText;
     proto.updateText = function () {
         const src = this._text;
         const tex = this.scene?.sys?.textures;
-        if (typeof src !== 'string' || src.indexOf(AD_CUBE_CHAR) < 0 || !tex || !tex.exists('ad_cube')) {
-            return orig.apply(this, arguments);
-        }
-        const img = tex.get('ad_cube').getSourceImage();
+        const icons = typeof src !== 'string' || !tex ? []
+            : TEXT_ICONS.filter(ic => src.indexOf(ic.char) >= 0 && tex.exists(ic.key));
+        if (!icons.length) return orig.apply(this, arguments);
         const ctx = this.context;
         const fs = parseFloat(this.style.fontSize) || 16;
         const fill = ctx.fillText;
         ctx.fillText = function (line, x, y) {
             fill.apply(this, arguments);
-            if (typeof line !== 'string' || line.indexOf(AD_CUBE_GAP) < 0) return;
-            const gapW = this.measureText(AD_CUBE_GAP).width;
-            const h = fs * 0.95, w = h * AD_CUBE_W / AD_CUBE_H;
+            if (typeof line !== 'string') return;
             const align = this.textAlign;   // Phaser kreslí vždy zleva (left/start)
-            for (let i = line.indexOf(AD_CUBE_GAP); i >= 0; i = line.indexOf(AD_CUBE_GAP, i + 1)) {
-                const left = align === 'right' || align === 'end'
-                    ? x - this.measureText(line.slice(i)).width
-                    : x + this.measureText(line.slice(0, i)).width;
-                this.drawImage(img, left + (gapW - w) / 2, y - fs * 0.36 - h / 2, w, h);
-            }
+            icons.forEach(ic => {
+                if (line.indexOf(ic.gap) < 0) return;
+                const img = tex.get(ic.key).getSourceImage();
+                const gapW = this.measureText(ic.gap).width;
+                const h = fs * ic.h, w = h * img.width / img.height;
+                for (let i = line.indexOf(ic.gap); i >= 0; i = line.indexOf(ic.gap, i + 1)) {
+                    const left = align === 'right' || align === 'end'
+                        ? x - this.measureText(line.slice(i)).width
+                        : x + this.measureText(line.slice(0, i)).width;
+                    this.drawImage(img, left + (gapW - w) / 2, y - fs * 0.36 - h / 2, w, h);
+                }
+            });
         };
-        this._text = src.split(AD_CUBE_CHAR).join(AD_CUBE_GAP);
+        this._text = icons.reduce((s, ic) => s.split(ic.char).join(ic.gap), src);
         try { return orig.apply(this, arguments); }
         finally { this._text = src; delete ctx.fillText; }
     };

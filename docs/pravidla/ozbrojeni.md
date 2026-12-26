@@ -170,8 +170,8 @@ R13; každý druh tam musí být – hlídá strukturální test v `test/ad.load
   null, adLoads }, true)` – `id: null` = rezervace platby z postavy, `true` = kostičky
   i na mobilu); během posunu životů se nekreslí, po dojezdu přijde renderUI. Soupeři
   v okruhu (PC) i pohled diváka mají totéž s `seat` = jejich sedadlo; dokud portrét
-  klouže (statický je skrytý), kostičky se nekreslí. Štítek „💰3 ⛁2" u portrétu
-  (`drawNuggets`) zůstal jen v kompaktní řadě na mobilu.
+  klouže (statický je skrytý), kostičky se nekreslí. Štítek „⛁2" u portrétu
+  (`drawAdLoadsLabel`) zůstal jen v kompaktní řadě na mobilu.
 - **Mobilní profil**: na kompaktním profilu stojí místo kostiček na kartě soupeře štítek
   „⛁3" (`drawAdCubes`), pyramida zásoby `adSupplySlot` s invarianty pro oba profily
   (`test/positions.test.js`). Bannery rozmístění/platby leží na `x = 960` jako u ostatních
@@ -193,7 +193,7 @@ R13; každý druh tam musí být – hlídá strukturální test v `test/ad.load
 - **Časování** `core/armedAnim.js` (`AD_ANIM`, `adTokensMs`, `adAnimMs`) – klient
   (`_animDurationMs`), server drží boty (`flushAdAnim` → `room._vosBlockUntil`).
 - **Klient** (`playAdTokens`, net/handlers.js): pod animací leží STARÝ stav. Kde se
-  žetony kreslí, si pamatuje render (`App.adSpots` z `drawAdCubes`/`drawNuggets`, klíč
+  žetony kreslí, si pamatuje render (`App.adSpots` z `drawAdCubes`/`drawAdLoadsLabel`, klíč
   `'k'+cardId` / `'c'+seat`); odlétající kostička na zdroji hned zmizí (`App.adTokOut`),
   doletěná do zásoby se přičte k počítadlu (`App.adTokIn.S`), na kartě/postavě leží jako
   vlastní sprite. Všechno shodí commit stavu (`_adTokReset` v `room_update`). Právě

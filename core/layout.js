@@ -640,12 +640,62 @@ function gearSlot(L) {
 // takže nezabírá místo, o které se přetahují balíčky událostí, obchod Zlaté horečky ani
 // řada Pokeru. `cube` = šířka kostičky, `pyramidBottom` / `labelY` = posun spodní řady
 // a popisku od středu, `rect` = obálka pro invarianty (test/positions.test.js).
-const AD_SUPPLY_CUBE = 20;
-function adSupplySlot(L) {
+// `gold` = hraje se i Zlatá horečka: pod pyramidou leží hromádka valounů (nuggetSupplySlot),
+// takže se zásoba žetonů o kus zvedne.
+const AD_SUPPLY_CUBE = 20, AD_SUPPLY_GOLD_LIFT = 34;
+function adSupplySlot(L, gold = false) {
     const P = L || LAYOUT_DESKTOP;
-    const x = P.centerX, y = P.pileY;
+    const x = P.centerX, y = P.pileY - (gold ? AD_SUPPLY_GOLD_LIFT : 0);
     return { x, y, cube: AD_SUPPLY_CUBE, pyramidBottom: 5, labelY: 38,
              rect: { x0: x - 30, x1: x + 30, y0: y - 34, y1: y + 52 } };
+}
+
+// ── Zlatá horečka: hromádky valounů ──────────────────────────────────────────
+// Valoun na šířku `size` je vysoký size × NUGGET_ASPECT (poměr stran textury `nugget`).
+const NUGGET_ASPECT = 90 / 72;
+
+// Hromádka `n` valounů: kreslí se jich PŘESNĚ tolik, kolik jich je (strop nemá). Vrací
+// posuny středů od středu spodní hrany hromádky ({ x, y, rot } – y záporné = nahoru),
+// v pořadí kreslení. Řady se střídají po `cols` a `cols − 1`; co by přerostlo `maxH`, se
+// svisle zhustí. Pozice k-tého valounu na `n` nezávisí, dokud se hromádka nezhustí,
+// takže při příletu dalšího valounu ostatní neposkočí. Natočení je pevné podle pořadí.
+function nuggetHeap(n, { size, cols, maxH }) {
+    const c = Math.max(1, cols | 0), h = size * NUGGET_ASPECT;
+    const out = [];
+    for (let row = 0; out.length < (n | 0); row++) {
+        const cnt = (row % 2 && c > 1) ? c - 1 : c;
+        // Řada se plní od středu ke krajům: jediný valoun lichého základu leží uprostřed.
+        const xs = Array.from({ length: cnt }, (_, i) => i - (cnt - 1) / 2)
+            .sort((a, b) => Math.abs(a) - Math.abs(b) || a - b);
+        for (const x of xs) {
+            if (out.length >= n) break;
+            out.push({ row, x: x * size * 0.84, rot: ((out.length * 47) % 31) - 15 });
+        }
+    }
+    const rows = out.length ? out[out.length - 1].row : 0;
+    const step = rows ? Math.min(size * 0.55, Math.max(0, maxH - h) / rows) : 0;
+    return out.map(p => ({ x: p.x, y: -h / 2 - p.row * step, rot: p.rot }));
+}
+
+// Moje valouny leží v mezeře mezi kartou role a kartou životů. Na mobilu je mezera úzká
+// (43 px proti 83), takže hromádka má jen dva sloupce. `y` = spodní hrana hromádky.
+function myNuggetSlot(L) {
+    const P = L || LAYOUT_DESKTOP;
+    const gap = Math.abs(P.roleOffX) - CARD_ART_W * P.scaleMe;
+    const wide = gap >= 70;
+    return { x: P.livesX + P.roleOffX / 2, y: P.myBaseY + 48, size: wide ? 30 : 23, cols: wide ? 3 : 2,
+             maxH: 130, labelY: P.myBaseY + 68, gap };
+}
+
+// Společná zásoba valounů: mezi dobíracím balíčkem a odhozem, pod žetony nabití
+// (`withAd`), jinak uprostřed mezery. Zásoba nemá limit (R4), takže je hromádka jen
+// ozdoba s pevným počtem – a cíl/zdroj letů valounů.
+const NUGGET_SUPPLY = { n: 9, size: 21, cols: 4, maxH: 54 };
+function nuggetSupplySlot(L, withAd = false) {
+    const P = L || LAYOUT_DESKTOP;
+    const x = P.centerX, y = P.pileY + (withAd ? 78 : 27);   // spodní hrana hromádky
+    return { x, y, ...NUGGET_SUPPLY,
+             rect: { x0: x - 41, x1: x + 41, y0: y - NUGGET_SUPPLY.maxH, y1: y } };
 }
 
 // Údolí stínů – Poker: řada vyložených karet, ze které si hráč bere (fáze POKER_TAKE),
@@ -891,7 +941,7 @@ if (typeof module !== 'undefined' && module.exports) {
         LAYOUT_PROFILES, getLayout, currentLayout, pickLayoutProfile, shouldAskLayout,
         resolveLayout, stretchAnchors, boardRowLimit, myHandRow, myHandSlotX,
         boardBand, boardSlot,
-        gearSlot, adSupplySlot, pokerRow, pokerSlotX, abilExtraSlot, ABIL_EXTRA_W,
+        gearSlot, adSupplySlot, nuggetHeap, NUGGET_ASPECT, myNuggetSlot, nuggetSupplySlot, pokerRow, pokerSlotX, abilExtraSlot, ABIL_EXTRA_W,
         GTR_TRAIN_CROP, trainStrip,
         TABLE_SHIFT_Y, TABLE_TOP_END, TABLE_LOW_START, tableBand, tableBandSupported, pickTableMode, withTableBand,
         stageCX, stageCY,

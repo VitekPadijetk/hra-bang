@@ -267,3 +267,27 @@ V režimu „celý stůl" (rozlozeni.md) leží rub i tři nabídky uprostřed s
   nepřehrává).
 - **Intro**: balíček se míchá rovnou na svém místě (`introGearDeckPos`) a nabídka se z něj
   rozdá (`row` v beatu `shuffle_gear`).
+
+## Valouny na stole: hromádky, zásoba a lety
+
+- **Textura** `nugget` = `assets/other_cards/valoun.webp` (72×90): valoun pod cenou na kartách
+  vybavení, složený ze skenů set22/set23. Pod číslem není vidět na žádné kartě, střed je
+  proto dopočítaný z okolní textury. V textech ho kreslí znak 💰 (`TEXT_ICONS`, game.js),
+  stejně jako ⛁ kostičku žetonu.
+- **Hromádka má přesně tolik valounů, kolik jich hráč má**, strop není. Rozmístění počítá
+  `nuggetHeap` (core/layout.js): řady po `cols` a `cols − 1`, co přeroste `maxH`, se zhustí.
+  - já: mezi kartou role a kartou životů (`myNuggetSlot`; na mobilu jen dva sloupce), kreslí
+    se i nula (vybledlý valoun);
+  - soupeři a divák: tácek „hromádka + číslo" vlevo od jmenovky (`drawNuggetTray`), když se
+    vlevo nevejde, tak vpravo; nula se nekreslí;
+  - zásoba uprostřed (`nuggetSupplySlot`) je bez limitu, tedy jen ozdoba s pevným počtem.
+    Žetony nabití se kvůli ní zvednou (`adSupplySlot(L, gold)` – druhý parametr předává
+    každý, kdo na zásobu žetonů míří).
+- **Každá změna valounů letí.** Zapisují ji samy `_gainNugget`/`_payNuggets` (`_nuggetFly` →
+  `_zhAnim`), takže nový spouštěč nic dělat nemusí – `player.nuggets` se ale nesmí měnit
+  jinudy. `flushNuggetAnim` (server/anim.js) pošle dávku `nuggets` těsně před stavem a drží
+  boty, časuje `NUGGET_ANIM`/`nuggetsMs` (core/goldRushAnim.js).
+- **Klient** (`playNuggets`, net/handlers.js): pod animací leží STARÝ stav, hromádky ho
+  opravují o `App.nugOut`/`App.nugIn` – počet proto vždy přes `nuggetCount(seat)`. Kde
+  hromádka leží, si pamatuje render (`App.nugSpots`). Vše shodí commit stavu (`_adTokReset`).
+- Testy: `test/goldRush.anim.test.js`.
